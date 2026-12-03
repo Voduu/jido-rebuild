@@ -23,6 +23,7 @@ Usage:
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 # The pinned source file (design doc 4.5).
@@ -88,17 +89,23 @@ NOT_PRESENT: tuple[str, ...] = (
     "学校する",  # suffix fallback: stem lacks a vs code, no match
 )
 
+# Exit codes. 2 is left out because argparse exits with 2 on a usage
+# error, and a caller must be able to tell the two apart.
 EXIT_SUCCESS = 0
 EXIT_SOURCE_MISMATCH = 1
-EXIT_NOT_PRESENT_FOUND = 2
+EXIT_NOT_PRESENT_FOUND = 3
+EXIT_WORD_MISSING = 4
 
 # The JSON layout of the extract. One space per level keeps the diff
 # of a re-pinned extract readable without making the file large.
 OUTPUT_INDENT = 1
 
 
-def parse_arguments(argv: list[str]) -> argparse.Namespace:
-    """Read the full-file path and the optional output path."""
+def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
+    """Read the full-file path and the optional output path.
+
+    With argv None, argparse reads the command line (sys.argv).
+    """
     parser = argparse.ArgumentParser(
         description="Cut the pinned JMdict test extract."
     )
@@ -205,19 +212,26 @@ def write_extract(extract: dict[str, object], path: Path) -> None:
 
 
 def print_match_table(matches: dict[str, list[str]]) -> None:
-    """Print each word's entry count and ids; warn on zero matches."""
+    """Print each word's entry count and entry ids."""
     word_width = max(len(word) for word in matches)
     print(f"{'word':<{word_width}}  entries  ids")
     for word, entry_ids in matches.items():
         ids_text = ", ".join(entry_ids)
         print(f"{word:<{word_width}}  {len(entry_ids):>7}  {ids_text}")
-    for word, entry_ids in matches.items():
-        if not entry_ids:
-            print(f"WARNING: {word} matched no entry", file=sys.stderr)
 
 
-def main(argv: list[str]) -> int:
-    """Cut the extract and return the exit code."""
+def find_missing_words(matches: dict[str, list[str]]) -> list[str]:
+    """Return the words that matched no entry, in WORDS order."""
+    return [word for word, entry_ids in matches.items() if not entry_ids]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Cut the extract and return the exit code.
+
+    With argv None, the arguments come from the command line. Every
+    failure returns before the output file is written, so a failed
+    run never replaces a good extract.
+    """
     arguments = parse_arguments(argv)
     dictionary = load_dictionary(arguments.full_file)
 
@@ -248,12 +262,24 @@ def main(argv: list[str]) -> int:
         return EXIT_NOT_PRESENT_FOUND
 
     kept, matches = select_entries(entries, WORDS)
-    write_extract(build_extract(dictionary, kept), arguments.output_file)
-
     print_match_table(matches)
+
+    # A golden word without an entry would leave a hole in the
+    # extract, so the run stops instead of writing it.
+    missing = find_missing_words(matches)
+    if missing:
+        for word in missing:
+            print(f"{word} matches no entry", file=sys.stderr)
+        print(
+            "The extract was not written. Check WORDS against this file.",
+            file=sys.stderr,
+        )
+        return EXIT_WORD_MISSING
+
+    write_extract(build_extract(dictionary, kept), arguments.output_file)
     print(f"Wrote {len(kept)} entries to {arguments.output_file}")
     return EXIT_SUCCESS
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

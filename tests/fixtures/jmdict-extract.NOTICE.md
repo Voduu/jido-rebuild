@@ -37,12 +37,17 @@ as the development default), run from the project root:
         "${JIDO_DATA_DIR:-./data}/jmdict-eng-3.6.2.json"
 
 The output goes to `tests/fixtures/jmdict-extract.json` by default. A
-second argument names another output path. The script stops with a
-nonzero exit code when the file's dictDate or entry count differs from
-the pinned values, or when a word in its `NOT_PRESENT` constant (the
-no-match word 世界文化遺産 and the typed suffix forms 友好的な, 勉強する
-and 学校する) is a written form in the full file.
-The same source file always gives a byte-identical extract.
+second argument names another output path. The script stops without
+writing the extract, and with a nonzero exit code, in these cases:
+
+| Exit code | Reason |
+|---|---|
+| 1 | The file's dictDate or entry count differs from the pinned values. |
+| 3 | A word in its `NOT_PRESENT` constant (the no-match word 世界文化遺産 and the typed suffix forms 友好的な, 勉強する and 学校する) is a written form in the full file. |
+| 4 | A word in its `WORDS` constant matches no entry in the full file. Each missing word is printed. |
+
+Exit code 2 is argparse's code for a usage error, such as a missing
+path. The same source file always gives a byte-identical extract.
 
 To re-pin to a newer file, change `EXPECTED_DICT_DATE` and
 `EXPECTED_ENTRY_COUNT` in the script, run it, and update this notice.

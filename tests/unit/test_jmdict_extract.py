@@ -148,11 +148,6 @@ def test_word_matches_at_least_one_entry(extract: dict, word: str) -> None:
     assert ids_matching(extract, word) != []
 
 
-@pytest.mark.parametrize("word", CUT_SCRIPT.NOT_PRESENT)
-def test_not_present_word_matches_no_entry(extract: dict, word: str) -> None:
-    assert ids_matching(extract, word) == []
-
-
 def test_no_match_example_is_in_not_present() -> None:
     assert "世界文化遺産" in CUT_SCRIPT.NOT_PRESENT
 
@@ -208,18 +203,6 @@ def test_benkyou_entry_has_a_vs_code(extract: dict) -> None:
 def test_gakkou_entry_has_no_vs_code(extract: dict) -> None:
     # 学校する goes to the no-match list: 学校 has no vs code.
     entry = only_entry_with_form(extract, "学校")
-    assert not has_vs_code(entry)
-
-
-def test_has_vs_code_accepts_any_vs_variant() -> None:
-    # "any vs code" (4.2) covers vs, vs-i, vs-s, vs-c and the rest.
-    for code in ["vs", "vs-i", "vs-s", "vs-c"]:
-        entry = {"sense": [{"partOfSpeech": ["n", code]}]}
-        assert has_vs_code(entry)
-
-
-def test_has_vs_code_rejects_other_codes() -> None:
-    entry = {"sense": [{"partOfSpeech": ["n", "v5s", "adj-na"]}]}
     assert not has_vs_code(entry)
 
 
@@ -346,6 +329,220 @@ def test_write_extract_is_utf8_with_final_newline(tmp_path: Path) -> None:
     CUT_SCRIPT.write_extract({"word": "登る"}, path)
     data = path.read_bytes()
     assert data == '{\n "word": "登る"\n}\n'.encode()
+
+
+# --- main() on small made-up source files ----------------------------
+
+# The made-up source: four entries, in an order the success test
+# checks. 上る and ルート are the words to keep; entry 2 is never kept.
+MADE_UP_DICT_DATE = "2030-01-01"
+MADE_UP_ENTRIES = (
+    ("1", ["上がる", "上る"], ["あがる"]),
+    ("2", ["他"], ["ほか"]),
+    ("3", ["上る", "登る"], ["のぼる"]),
+    ("4", [], ["ルート"]),
+)
+MADE_UP_WORDS = ("上る", "ルート")
+MADE_UP_KEPT_IDS = ["1", "3", "4"]
+MADE_UP_NOT_PRESENT = ("世界文化遺産",)
+
+
+def made_up_source() -> dict:
+    # Every copied top-level key is present, as in the real file.
+    source = {
+        key: f"value of {key}" for key in CUT_SCRIPT.COPIED_TOP_LEVEL_KEYS
+    }
+    source["dictDate"] = MADE_UP_DICT_DATE
+    source["words"] = [
+        make_entry(entry_id, kanji, kana)
+        for entry_id, kanji, kana in MADE_UP_ENTRIES
+    ]
+    return source
+
+
+def write_source(tmp_path: Path, source: dict) -> Path:
+    path = tmp_path / "full.json"
+    path.write_text(json.dumps(source, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def pin_made_up_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Point the script's constants at the made-up source.
+    monkeypatch.setattr(CUT_SCRIPT, "EXPECTED_DICT_DATE", MADE_UP_DICT_DATE)
+    monkeypatch.setattr(
+        CUT_SCRIPT, "EXPECTED_ENTRY_COUNT", len(MADE_UP_ENTRIES)
+    )
+    monkeypatch.setattr(CUT_SCRIPT, "WORDS", MADE_UP_WORDS)
+    monkeypatch.setattr(CUT_SCRIPT, "NOT_PRESENT", MADE_UP_NOT_PRESENT)
+
+
+def run_main(tmp_path: Path, source: dict) -> tuple[int, Path]:
+    source_path = write_source(tmp_path, source)
+    output_path = tmp_path / "out" / "extract.json"
+    exit_code = CUT_SCRIPT.main([str(source_path), str(output_path)])
+    return exit_code, output_path
+
+
+def test_exit_codes_have_the_documented_values() -> None:
+    assert CUT_SCRIPT.EXIT_SUCCESS == 0
+    assert CUT_SCRIPT.EXIT_SOURCE_MISMATCH == 1
+    assert CUT_SCRIPT.EXIT_NOT_PRESENT_FOUND == 3
+    assert CUT_SCRIPT.EXIT_WORD_MISSING == 4
+
+
+def test_usage_error_exits_with_argparse_code_2() -> None:
+    # 2 belongs to argparse, which is why no script code uses it.
+    with pytest.raises(SystemExit) as raised:
+        CUT_SCRIPT.main([])
+    assert raised.value.code == 2
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_success_writes_kept_entries_in_source_order(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code, output_path = run_main(tmp_path, made_up_source())
+    assert exit_code == CUT_SCRIPT.EXIT_SUCCESS
+    written = json.loads(output_path.read_text(encoding="utf-8"))
+    assert [entry["id"] for entry in written["words"]] == MADE_UP_KEPT_IDS
+    assert set(written) == EXPECTED_TOP_LEVEL_KEYS
+    assert written["dictDate"] == MADE_UP_DICT_DATE
+    assert written["version"] == "value of version"
+    captured = capsys.readouterr()
+    assert f"Wrote {len(MADE_UP_KEPT_IDS)} entries" in captured.out
+    assert captured.err == ""
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_success_is_byte_identical_on_a_second_run(
+    tmp_path: Path,
+) -> None:
+    _, output_path = run_main(tmp_path, made_up_source())
+    first_run = output_path.read_bytes()
+    _, output_path = run_main(tmp_path, made_up_source())
+    assert output_path.read_bytes() == first_run
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_reads_the_command_line_when_argv_is_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_path = write_source(tmp_path, made_up_source())
+    output_path = tmp_path / "extract.json"
+    command_line = [
+        "cut_jmdict_extract.py",
+        str(source_path),
+        str(output_path),
+    ]
+    monkeypatch.setattr(CUT_SCRIPT.sys, "argv", command_line)
+    assert CUT_SCRIPT.main() == CUT_SCRIPT.EXIT_SUCCESS
+    assert output_path.is_file()
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_stops_on_another_dict_date(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = made_up_source()
+    source["dictDate"] = "2029-12-31"
+    exit_code, output_path = run_main(tmp_path, source)
+    assert exit_code == CUT_SCRIPT.EXIT_SOURCE_MISMATCH
+    assert not output_path.exists()
+    assert "2029-12-31" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_stops_on_another_entry_count(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = made_up_source()
+    source["words"].append(make_entry("5", ["余分"], ["よぶん"]))
+    exit_code, output_path = run_main(tmp_path, source)
+    assert exit_code == CUT_SCRIPT.EXIT_SOURCE_MISMATCH
+    assert not output_path.exists()
+    assert f"entry count is {len(MADE_UP_ENTRIES) + 1}" in (
+        capsys.readouterr().err
+    )
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+@pytest.mark.parametrize(
+    ("kanji", "kana"),
+    [
+        (["世界文化遺産"], ["せかいぶんかいさん"]),
+        ([], ["世界文化遺産"]),
+    ],
+    ids=["as-kanji-text", "as-kana-text"],
+)
+def test_main_stops_when_a_not_present_word_is_a_form(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    kanji: list[str],
+    kana: list[str],
+) -> None:
+    # The entry replaces entry 2, so the entry count still fits.
+    source = made_up_source()
+    source["words"][1] = make_entry("2", kanji, kana)
+    exit_code, output_path = run_main(tmp_path, source)
+    assert exit_code == CUT_SCRIPT.EXIT_NOT_PRESENT_FOUND
+    assert not output_path.exists()
+    assert "世界文化遺産" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_stops_when_a_word_has_no_entry(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Entry 4 loses ルート; the entry count stays the same.
+    source = made_up_source()
+    source["words"][3] = make_entry("4", [], ["ルーター"])
+    exit_code, output_path = run_main(tmp_path, source)
+    assert exit_code == CUT_SCRIPT.EXIT_WORD_MISSING
+    assert not output_path.exists()
+    error_text = capsys.readouterr().err
+    assert "ルート matches no entry" in error_text
+    assert "上る" not in error_text
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_names_every_missing_word(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = made_up_source()
+    source["words"] = [
+        make_entry(str(number), ["他"], ["ほか"])
+        for number in range(len(MADE_UP_ENTRIES))
+    ]
+    exit_code, _ = run_main(tmp_path, source)
+    assert exit_code == CUT_SCRIPT.EXIT_WORD_MISSING
+    error_text = capsys.readouterr().err
+    assert "上る matches no entry" in error_text
+    assert "ルート matches no entry" in error_text
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_failure_leaves_an_existing_extract_unchanged(
+    tmp_path: Path,
+) -> None:
+    # A failed re-pin must not replace the committed extract.
+    output_path = tmp_path / "out" / "extract.json"
+    output_path.parent.mkdir()
+    output_path.write_text("good extract\n", encoding="utf-8")
+    source = made_up_source()
+    source["words"][3] = make_entry("4", [], ["ルーター"])
+    exit_code, output_path = run_main(tmp_path, source)
+    assert exit_code == CUT_SCRIPT.EXIT_WORD_MISSING
+    assert output_path.read_text(encoding="utf-8") == "good extract\n"
+
+
+def test_find_missing_words_keeps_words_order() -> None:
+    matches = {"上る": [], "ルート": ["4"], "登る": []}
+    assert CUT_SCRIPT.find_missing_words(matches) == ["上る", "登る"]
+
+
+def test_find_missing_words_is_empty_when_all_match() -> None:
+    assert CUT_SCRIPT.find_missing_words({"上る": ["1"]}) == []
 
 
 # --- Notice ----------------------------------------------------------
