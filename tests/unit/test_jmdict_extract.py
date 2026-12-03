@@ -389,6 +389,7 @@ def test_exit_codes_have_the_documented_values() -> None:
     assert CUT_SCRIPT.EXIT_SOURCE_MISMATCH == 1
     assert CUT_SCRIPT.EXIT_NOT_PRESENT_FOUND == 3
     assert CUT_SCRIPT.EXIT_WORD_MISSING == 4
+    assert CUT_SCRIPT.EXIT_FILE_ERROR == 5
 
 
 def test_usage_error_exits_with_argparse_code_2() -> None:
@@ -536,6 +537,266 @@ def test_main_failure_leaves_an_existing_extract_unchanged(
     assert output_path.read_text(encoding="utf-8") == "good extract\n"
 
 
+# --- main() on file errors (exit code 5) -----------------------------
+
+
+def run_main_on_text(tmp_path: Path, data: bytes) -> tuple[int, Path]:
+    # Write raw bytes as the source, so broken files can be made.
+    source_path = tmp_path / "full.json"
+    source_path.write_bytes(data)
+    output_path = tmp_path / "out" / "extract.json"
+    exit_code = CUT_SCRIPT.main([str(source_path), str(output_path)])
+    return exit_code, output_path
+
+
+def error_lines(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    return capsys.readouterr().err.splitlines()
+
+
+def files_in(folder: Path) -> list[str]:
+    return sorted(path.name for path in folder.iterdir())
+
+
+def test_main_missing_input_returns_file_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source_path = tmp_path / "no-such-file.json"
+    output_path = tmp_path / "out" / "extract.json"
+    exit_code = CUT_SCRIPT.main([str(source_path), str(output_path)])
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert not output_path.parent.exists()
+    lines = error_lines(capsys)
+    assert len(lines) == 1
+    assert str(source_path) in lines[0]
+    assert "No such file or directory" in lines[0]
+
+
+def test_main_input_that_is_a_folder_returns_file_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output_path = tmp_path / "out" / "extract.json"
+    exit_code = CUT_SCRIPT.main([str(tmp_path), str(output_path)])
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert not output_path.exists()
+    lines = error_lines(capsys)
+    assert len(lines) == 1
+    assert str(tmp_path) in lines[0]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [b"", b"{", b'{"words": [}', b"not json"],
+    ids=["empty", "unclosed-object", "bad-list", "plain-text"],
+)
+def test_main_invalid_json_returns_file_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], data: bytes
+) -> None:
+    exit_code, output_path = run_main_on_text(tmp_path, data)
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert not output_path.exists()
+    lines = error_lines(capsys)
+    assert len(lines) == 1
+    assert str(tmp_path / "full.json") in lines[0]
+
+
+def test_main_invalid_utf8_returns_file_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # 0xff never appears in UTF-8.
+    exit_code, output_path = run_main_on_text(tmp_path, b'{"a": "\xff"}')
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert not output_path.exists()
+    lines = error_lines(capsys)
+    assert len(lines) == 1
+    assert "utf-8" in lines[0]
+
+
+@pytest.mark.parametrize(
+    ("data", "found"),
+    [
+        (b"[]", "list"),
+        (b'["words"]', "list"),
+        (b'"words"', "str"),
+        (b"3", "int"),
+        (b"null", "NoneType"),
+    ],
+    ids=["empty-list", "list", "string", "number", "null"],
+)
+def test_main_top_level_not_an_object_returns_file_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    data: bytes,
+    found: str,
+) -> None:
+    exit_code, output_path = run_main_on_text(tmp_path, data)
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert not output_path.exists()
+    lines = error_lines(capsys)
+    assert len(lines) == 1
+    assert f"the top level is a {found}" in lines[0]
+
+
+@pytest.mark.parametrize(
+    ("words_value", "found"),
+    [({}, "dict"), ("entries", "str"), (3, "int"), (None, "NoneType")],
+    ids=["object", "string", "number", "null"],
+)
+def test_main_words_not_a_list_returns_file_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    words_value: object,
+    found: str,
+) -> None:
+    source = made_up_source()
+    source["words"] = words_value
+    exit_code, output_path = run_main(tmp_path, source)
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert not output_path.exists()
+    lines = error_lines(capsys)
+    assert len(lines) == 1
+    assert f'the "words" value is a {found}' in lines[0]
+
+
+def test_main_missing_words_key_returns_file_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A file without "words" is not a JMdict-simplified file at all.
+    source = made_up_source()
+    del source["words"]
+    exit_code, _ = run_main(tmp_path, source)
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert 'the "words" value is a NoneType' in capsys.readouterr().err
+
+
+def test_shape_check_accepts_an_object_with_a_words_list() -> None:
+    assert CUT_SCRIPT.find_shape_problem({"words": []}) is None
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_output_path_that_is_a_folder_returns_file_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source_path = write_source(tmp_path, made_up_source())
+    output_path = tmp_path / "out"
+    output_path.mkdir()
+    exit_code = CUT_SCRIPT.main([str(source_path), str(output_path)])
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert output_path.is_dir()
+    assert files_in(output_path) == []
+    assert files_in(tmp_path) == ["full.json", "out"]
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1
+    assert str(output_path) in lines[0]
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_output_folder_that_is_a_file_returns_file_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The parent "folder" is a file, so mkdir fails.
+    source_path = write_source(tmp_path, made_up_source())
+    blocker = tmp_path / "out"
+    blocker.write_text("not a folder\n", encoding="utf-8")
+    output_path = blocker / "extract.json"
+    exit_code = CUT_SCRIPT.main([str(source_path), str(output_path)])
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert blocker.read_text(encoding="utf-8") == "not a folder\n"
+    assert len(capsys.readouterr().err.splitlines()) == 1
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_failed_replace_keeps_the_old_extract(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    output_path = tmp_path / "out" / "extract.json"
+    output_path.parent.mkdir()
+    old_bytes = "good extract 登る\n".encode()
+    output_path.write_bytes(old_bytes)
+
+    def failing_replace(source: object, target: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(CUT_SCRIPT.os, "replace", failing_replace)
+    exit_code, output_path = run_main(tmp_path, made_up_source())
+    assert exit_code == CUT_SCRIPT.EXIT_FILE_ERROR
+    assert output_path.read_bytes() == old_bytes
+    assert files_in(output_path.parent) == ["extract.json"]
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1
+    assert str(output_path) in lines[0]
+    assert "No space left on device" in lines[0]
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_success_leaves_no_temporary_file(tmp_path: Path) -> None:
+    exit_code, output_path = run_main(tmp_path, made_up_source())
+    assert exit_code == CUT_SCRIPT.EXIT_SUCCESS
+    assert files_in(output_path.parent) == ["extract.json"]
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_success_replaces_an_existing_extract(tmp_path: Path) -> None:
+    output_path = tmp_path / "out" / "extract.json"
+    output_path.parent.mkdir()
+    output_path.write_text("old extract\n", encoding="utf-8")
+    exit_code, output_path = run_main(tmp_path, made_up_source())
+    assert exit_code == CUT_SCRIPT.EXIT_SUCCESS
+    written = json.loads(output_path.read_text(encoding="utf-8"))
+    assert [entry["id"] for entry in written["words"]] == MADE_UP_KEPT_IDS
+
+
+def test_write_extract_failed_write_removes_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The failure comes while the temporary file is being written.
+    output_path = tmp_path / "extract.json"
+    output_path.write_text("old extract\n", encoding="utf-8")
+    original_write_text = Path.write_text
+
+    def failing_write_text(
+        self: Path, *args: object, **kwargs: object
+    ) -> None:
+        original_write_text(self, "half", encoding="utf-8")
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_text", failing_write_text)
+    with pytest.raises(OSError):
+        CUT_SCRIPT.write_extract({"word": "登る"}, output_path)
+    monkeypatch.undo()
+    assert output_path.read_text(encoding="utf-8") == "old extract\n"
+    assert files_in(tmp_path) == ["extract.json"]
+
+
+def test_write_extract_interrupt_removes_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Ctrl-C is not an OSError; the temporary file still goes away.
+    output_path = tmp_path / "extract.json"
+    output_path.write_text("old extract\n", encoding="utf-8")
+
+    def interrupted_replace(source: object, target: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(CUT_SCRIPT.os, "replace", interrupted_replace)
+    with pytest.raises(KeyboardInterrupt):
+        CUT_SCRIPT.write_extract({"word": "登る"}, output_path)
+    assert output_path.read_text(encoding="utf-8") == "old extract\n"
+    assert files_in(tmp_path) == ["extract.json"]
+
+
+def test_temporary_path_is_hidden_in_the_output_folder(
+    tmp_path: Path,
+) -> None:
+    output_path = tmp_path / "extract.json"
+    temporary_path = CUT_SCRIPT.temporary_path_for(output_path)
+    assert temporary_path.parent == output_path.parent
+    assert temporary_path.name.startswith(".extract.json.")
+    assert temporary_path.name.endswith(".tmp")
+    assert temporary_path != output_path
+
+
 def test_find_missing_words_keeps_words_order() -> None:
     matches = {"上る": [], "ルート": ["4"], "登る": []}
     assert CUT_SCRIPT.find_missing_words(matches) == ["上る", "登る"]
@@ -550,6 +811,10 @@ def test_find_missing_words_is_empty_when_all_match() -> None:
 
 def test_notice_file_exists() -> None:
     assert NOTICE_PATH.is_file()
+
+
+def test_notice_lists_the_file_error_exit_code() -> None:
+    assert "| 5 |" in NOTICE_PATH.read_text(encoding="utf-8")
 
 
 def test_notice_mentions_edrdg() -> None:

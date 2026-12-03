@@ -22,6 +22,7 @@ Usage:
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -95,6 +96,10 @@ EXIT_SUCCESS = 0
 EXIT_SOURCE_MISMATCH = 1
 EXIT_NOT_PRESENT_FOUND = 3
 EXIT_WORD_MISSING = 4
+# The input file cannot be read or does not have the JMdict-simplified
+# shape, or the output file cannot be written. Kept apart from 1 so a
+# mistyped path or a broken download never looks like another release.
+EXIT_FILE_ERROR = 5
 
 # The JSON layout of the extract. One space per level keeps the diff
 # of a re-pinned extract readable without making the file large.
@@ -124,10 +129,47 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def load_dictionary(path: Path) -> dict[str, object]:
-    """Read and parse the full dictionary file."""
+def load_dictionary(path: Path) -> object:
+    """Read and parse the full dictionary file.
+
+    Raise OSError when the file cannot be read, and ValueError when it
+    is not valid UTF-8 or not valid JSON. The result is whatever the
+    JSON holds; find_shape_problem checks it.
+    """
     with path.open(encoding="utf-8") as source:
         return json.load(source)
+
+
+def find_shape_problem(dictionary: object) -> str | None:
+    """Return why the parsed file is not a JMdict-simplified file.
+
+    The file must be a JSON object whose "words" value is a list.
+    Return None when it is.
+    """
+    if not isinstance(dictionary, dict):
+        found = type(dictionary).__name__
+        return f"the top level is a {found}, expected a JSON object"
+    entries = dictionary.get(ENTRIES_KEY)
+    if not isinstance(entries, list):
+        found = type(entries).__name__
+        return f'the "{ENTRIES_KEY}" value is a {found}, expected a list'
+    return None
+
+
+def describe_file_error(error: Exception) -> str:
+    """Return a one-line reason for a failed file operation.
+
+    An OSError's own text repeats the path, which the caller prints
+    already, so only its reason (strerror) is used when it has one.
+    """
+    if isinstance(error, OSError) and error.strerror:
+        return error.strerror
+    return str(error)
+
+
+def print_file_error(path: Path, reason: str) -> None:
+    """Print one line to stderr that names the path and the reason."""
+    print(f"{path}: {reason}", file=sys.stderr)
 
 
 def find_source_mismatches(dictionary: dict[str, object]) -> list[str]:
@@ -204,11 +246,34 @@ def build_extract(
     return extract
 
 
+def temporary_path_for(path: Path) -> Path:
+    """Return the temporary file's path, in the output's folder.
+
+    The same folder keeps os.replace() a rename on one file system.
+    The process id keeps two runs from sharing one temporary file.
+    """
+    return path.with_name(f".{path.name}.{os.getpid()}.tmp")
+
+
 def write_extract(extract: dict[str, object], path: Path) -> None:
-    """Write the extract as UTF-8 JSON ending in a newline."""
+    """Write the extract as UTF-8 JSON ending in a newline.
+
+    The text goes to a temporary file first, which then replaces the
+    output file in one step. A failed write or replace removes the
+    temporary file and leaves an existing output file unchanged.
+    Raise OSError when the folder or a file cannot be written.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(extract, ensure_ascii=False, indent=OUTPUT_INDENT)
-    path.write_text(text + "\n", encoding="utf-8")
+    temporary_path = temporary_path_for(path)
+    try:
+        temporary_path.write_text(text + "\n", encoding="utf-8")
+        os.replace(temporary_path, path)
+    except BaseException:
+        # BaseException also covers Ctrl-C, so an interrupted run
+        # leaves no temporary file behind. The error is re-raised.
+        temporary_path.unlink(missing_ok=True)
+        raise
 
 
 def print_match_table(matches: dict[str, list[str]]) -> None:
@@ -229,11 +294,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Cut the extract and return the exit code.
 
     With argv None, the arguments come from the command line. Every
-    failure returns before the output file is written, so a failed
-    run never replaces a good extract.
+    check runs before the output file is written, and the write
+    replaces the output in one step, so a failed run never replaces
+    a good extract.
     """
     arguments = parse_arguments(argv)
-    dictionary = load_dictionary(arguments.full_file)
+    try:
+        dictionary = load_dictionary(arguments.full_file)
+    except (OSError, ValueError) as error:
+        # ValueError covers invalid JSON (json.JSONDecodeError) and
+        # invalid UTF-8 (UnicodeDecodeError).
+        print_file_error(arguments.full_file, describe_file_error(error))
+        return EXIT_FILE_ERROR
+
+    shape_problem = find_shape_problem(dictionary)
+    if shape_problem is not None:
+        print_file_error(arguments.full_file, shape_problem)
+        return EXIT_FILE_ERROR
 
     mismatches = find_source_mismatches(dictionary)
     if mismatches:
@@ -276,7 +353,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return EXIT_WORD_MISSING
 
-    write_extract(build_extract(dictionary, kept), arguments.output_file)
+    extract = build_extract(dictionary, kept)
+    try:
+        write_extract(extract, arguments.output_file)
+    except OSError as error:
+        print_file_error(arguments.output_file, describe_file_error(error))
+        return EXIT_FILE_ERROR
     print(f"Wrote {len(kept)} entries to {arguments.output_file}")
     return EXIT_SUCCESS
 

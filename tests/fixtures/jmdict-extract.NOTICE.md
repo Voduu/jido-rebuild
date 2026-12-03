@@ -45,9 +45,11 @@ writing the extract, and with a nonzero exit code, in these cases:
 | 1 | The file's dictDate or entry count differs from the pinned values. |
 | 3 | A word in its `NOT_PRESENT` constant (the no-match word 世界文化遺産 and the typed suffix forms 友好的な, 勉強する and 学校する) is a written form in the full file. |
 | 4 | A word in its `WORDS` constant matches no entry in the full file. Each missing word is printed. |
+| 5 | The full file does not exist or cannot be read, is not valid UTF-8 or JSON, or is not a JSON object with a `words` list; or the output file cannot be written. One line names the path and the reason. The script writes to a temporary file and then replaces the output, so an existing extract keeps its old content. |
 
-Exit code 2 is argparse's code for a usage error, such as a missing
-path. The same source file always gives a byte-identical extract.
+Exit code 2 is argparse's code for a usage error, such as no path on
+the command line. A path that does not exist gives code 5. The same
+source file always gives a byte-identical extract.
 
 To re-pin to a newer file, change `EXPECTED_DICT_DATE` and
 `EXPECTED_ENTRY_COUNT` in the script, run it, and update this notice.
