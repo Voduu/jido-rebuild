@@ -94,16 +94,20 @@ NOT_PRESENT: tuple[str, ...] = (
     "学校する",  # suffix fallback: stem lacks a vs code, no match
 )
 
-# Exit codes. 2 is left out because argparse exits with 2 on a usage
-# error, and a caller must be able to tell the two apart.
+# Exit codes. 1 is left out because Python exits with 1 when the
+# script crashes on an error it does not catch, so 1 always means
+# "the script crashed". 2 is left out because argparse exits with 2
+# on a usage error. A caller must be able to tell these apart.
 EXIT_SUCCESS = 0
-EXIT_SOURCE_MISMATCH = 1
 EXIT_NOT_PRESENT_FOUND = 3
 EXIT_WORD_MISSING = 4
 # The input file cannot be read or does not have the JMdict-simplified
-# shape, or the output file cannot be written. Kept apart from 1 so a
-# mistyped path or a broken download never looks like another release.
+# shape, or the output file cannot be written. Kept apart from
+# EXIT_SOURCE_MISMATCH so a mistyped path or a broken download never
+# looks like another release.
 EXIT_FILE_ERROR = 5
+# The file's dictDate or entry count differs from the pinned values.
+EXIT_SOURCE_MISMATCH = 6
 
 # The JSON layout of the extract. One space per level keeps the diff
 # of a re-pinned extract readable without making the file large.
@@ -210,13 +214,19 @@ def find_present_words(
 ) -> dict[str, list[str]]:
     """Return the ids of the entries that contain each given word.
 
-    Only words with at least one entry appear in the result.
+    Only words with at least one entry appear in the result. The
+    words are in sorted order and each word's ids in source order, so
+    the report is the same on every run.
     """
     present: dict[str, list[str]] = {}
     for entry in entries:
-        for word in entry_forms(entry) & set(words):
+        # A set's order can change between runs (Python randomises
+        # string hashes), so the forms are walked in sorted order.
+        for word in sorted(entry_forms(entry) & set(words)):
             present.setdefault(word, []).append(entry["id"])
-    return present
+    # Sorting the forms inside one entry is not enough: a word found
+    # in a later entry may sort before one found earlier.
+    return {word: present[word] for word in sorted(present)}
 
 
 def select_entries(

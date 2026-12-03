@@ -308,6 +308,47 @@ def test_find_present_words_finds_a_forbidden_word() -> None:
     assert present == {"世界文化遺産": ["2"]}
 
 
+# The four NOT_PRESENT-style words, in sorted (code point) order:
+# 世 U+4E16, 勉 U+52C9, 友 U+53CB, 学 U+5B66.
+SORTED_FORBIDDEN_WORDS = ["世界文化遺産", "勉強する", "友好的な", "学校する"]
+
+
+def test_find_present_words_sorts_forms_found_in_one_entry() -> None:
+    # One entry holds all four words. Without the sort, they would
+    # come out in set order, which changes with the string hash seed.
+    entry = make_entry(
+        "1", ["学校する", "友好的な", "勉強する"], ["世界文化遺産"]
+    )
+    present = CUT_SCRIPT.find_present_words(
+        [entry], tuple(reversed(SORTED_FORBIDDEN_WORDS))
+    )
+    assert list(present) == SORTED_FORBIDDEN_WORDS
+
+
+def test_find_present_words_sorts_words_found_in_different_entries() -> None:
+    # Each entry holds one word, in reverse sorted order, so the order
+    # of first appearance is the reverse of the sorted order.
+    entries = [
+        make_entry(str(number), [word], [])
+        for number, word in enumerate(reversed(SORTED_FORBIDDEN_WORDS))
+    ]
+    present = CUT_SCRIPT.find_present_words(
+        entries, tuple(SORTED_FORBIDDEN_WORDS)
+    )
+    assert list(present) == SORTED_FORBIDDEN_WORDS
+
+
+def test_find_present_words_keeps_ids_in_source_order() -> None:
+    # Ids come from the entry list, not from a set; source order stays.
+    entries = [
+        make_entry("30", ["学校する"], []),
+        make_entry("10", ["学校する"], []),
+        make_entry("20", ["学校する"], []),
+    ]
+    present = CUT_SCRIPT.find_present_words(entries, ("学校する",))
+    assert present == {"学校する": ["30", "10", "20"]}
+
+
 def test_find_present_words_is_empty_when_absent() -> None:
     entries = [make_entry("1", ["世界"], ["せかい"])]
     assert CUT_SCRIPT.find_present_words(entries, ("世界文化遺産",)) == {}
@@ -386,10 +427,22 @@ def run_main(tmp_path: Path, source: dict) -> tuple[int, Path]:
 
 def test_exit_codes_have_the_documented_values() -> None:
     assert CUT_SCRIPT.EXIT_SUCCESS == 0
-    assert CUT_SCRIPT.EXIT_SOURCE_MISMATCH == 1
     assert CUT_SCRIPT.EXIT_NOT_PRESENT_FOUND == 3
     assert CUT_SCRIPT.EXIT_WORD_MISSING == 4
     assert CUT_SCRIPT.EXIT_FILE_ERROR == 5
+    assert CUT_SCRIPT.EXIT_SOURCE_MISMATCH == 6
+
+
+def test_no_exit_code_uses_python_crash_code_1() -> None:
+    # Python exits with 1 on an uncaught error; no script code may
+    # use it, or a crash would look like a deliberate result.
+    exit_codes = [
+        value
+        for name, value in vars(CUT_SCRIPT).items()
+        if name.startswith("EXIT_")
+    ]
+    assert 1 not in exit_codes
+    assert len(exit_codes) == len(set(exit_codes))
 
 
 def test_usage_error_exits_with_argparse_code_2() -> None:
@@ -489,6 +542,28 @@ def test_main_stops_when_a_not_present_word_is_a_form(
     assert exit_code == CUT_SCRIPT.EXIT_NOT_PRESENT_FOUND
     assert not output_path.exists()
     assert "世界文化遺産" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("pin_made_up_source")
+def test_main_reports_present_words_in_sorted_order(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Entry 1 holds the last word in sorted order, entry 2 the other
+    # three; the entry count stays the same.
+    monkeypatch.setattr(
+        CUT_SCRIPT, "NOT_PRESENT", tuple(reversed(SORTED_FORBIDDEN_WORDS))
+    )
+    source = made_up_source()
+    source["words"][0] = make_entry("1", ["学校する"], [])
+    source["words"][1] = make_entry(
+        "2", ["友好的な", "勉強する"], ["世界文化遺産"]
+    )
+    exit_code, _ = run_main(tmp_path, source)
+    assert exit_code == CUT_SCRIPT.EXIT_NOT_PRESENT_FOUND
+    reported = [line.split()[0] for line in error_lines(capsys)]
+    assert reported == SORTED_FORBIDDEN_WORDS
 
 
 @pytest.mark.usefixtures("pin_made_up_source")
@@ -815,6 +890,17 @@ def test_notice_file_exists() -> None:
 
 def test_notice_lists_the_file_error_exit_code() -> None:
     assert "| 5 |" in NOTICE_PATH.read_text(encoding="utf-8")
+
+
+def test_notice_lists_the_source_mismatch_as_exit_code_6() -> None:
+    text = NOTICE_PATH.read_text(encoding="utf-8")
+    assert "| 6 | The file's dictDate or entry count differs" in text
+    assert "| 1 |" not in text
+
+
+def test_notice_says_exit_code_1_is_a_crash() -> None:
+    text = NOTICE_PATH.read_text(encoding="utf-8")
+    assert "Exit code 1 means the script crashed" in text
 
 
 def test_notice_mentions_edrdg() -> None:
