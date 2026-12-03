@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jido"
+version = "0.1.0"
+description = "Generates Anki Japanese vocabulary cards."
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jido"]
+
+[tool.ruff]
+line-length = 79
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "D", "ANN"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 72
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# importlib mode does not add test folders to sys.path, so tests
+# import shared helpers as "support.<module>" through this entry.
+pythonpath = ["tests"]
+addopts = "-ra --strict-markers --import-mode=importlib -m 'not live'"
+markers = [
+    "live: calls Anthropic or Azure; run by hand",
+]
+xfail_strict = true
+filterwarnings = ["error"]

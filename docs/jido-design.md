@@ -1,0 +1,1605 @@
+# Jido Design Document
+
+Draft 18 · 2026-12-02 · Basis for the rebuild of Jido (自動)
+
+Status tags used throughout:
+- **Decided**: stated by Devonte.
+- **Proposed**: suggested by Claude, awaiting confirmation.
+- **Open**: unresolved.
+
+Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes since Draft 17
+
+- Avoid words (6.5): the exemption for the card's target word is Decided, and the sentence about known words is reworded.
+- Second review of Draft 18 (2026-11-30): reading and sense restrictions (4.2, 14.1, 14.3); SQLite concurrency, the atomic snapshot, the last sync time and the stale-mirror statement (10, 11.2, 11.4, 13.1, 14.3); failed steps and audio transfer in the add-on (8, 10, 14.3); HTML escaping of outside text (5.1, 13.2); a 30-sentence review in slice 3 (14.3); the audio retry wording (8); the backup checks (10, 14.3).
+- Repository layout (2026-12-02): 11.10 shows the layout that Claude Code proposed in slice 1 and Devonte approved, and 14.4 sets the export format for the parity test.
+- Sentence check (2026-12-02): a ninth add-on action tags the notes whose sentence has words outside the known set and reports the unknown words by frequency (10, item 9, 11.5, 14.3).
+- Another review of Draft 18 (2026-11-30): the write window is the progress window that `CollectionOp` shows by default, verified in slice 9, with an own application-modal dialog as the replacement (10, 14.3, 15). A fallback sentence must contain the target or an accepted form of it, and a reply without the target gives an empty card (6.6, 12.2, 12.3, 14.3). The recent-words window counts each expression and reading pair once, and a generation that never became a card stays in the window as an accepted limitation (6.5, 11.2, 14.3).
+- Further review of Draft 18 (2026-11-30): every created card contributes its target to the recent-words window (6.5, 11.2). Structural failures of a reply use the retries, and the kept attempt follows an order: valid structure, then a flagged sentence with a highlight problem, then an empty card for the add-on's sentence action (6.6, 6.9, 11.2, 12.2, 12.3, 14.3). The add-on saves audio after the final check and uses the file name that Anki returns (8, 10, 14.3, 15). The final check compares field contents and runs with the write in one operation behind a modal write window (10, 14.3, 15). The explanation of the dropped `settings` table is updated (11.2).
+- Recent-words window (6.5, 11.2): the window holds the target words of recently generated cards (the `word` and `reading` columns of kept rows), and the words that appear inside sentences no longer count. The `sentence_words` column is removed.
+- Audio (8): the `<phoneme>` listening test is done. A `'` downstep marker does not change the pitch of ja-JP-NanamiNeural, and the tag controls the reading (札). Expression audio stays on `<sub alias>`, and sentence audio gets no `<phoneme>`.
+- Extra-known words (6.5): the starting list is 41 words after Devonte's review. The file is `extra_known_words.txt` in the outputs of the design chat.
+- Add-on dialogs (10): one reused question window per run, highlight then Enter, keys 1 to 9, `S` and `M`, a pitch prompt with links to OJAD and Bunpro, a duplicate prompt with Skip as the default, a non-modal progress display, the summary and info windows, and the menu layout (now Decided).
+- Decision payloads (4.4): an optional `suggested` field, which subtitle import accepts automatically (13.2).
+- Subtitle and text import (13.2, new): tentative defaults, revisited when the feature is designed. The LLM picks the entry, reading and sense with no prompts, and only a word it marks unsure prompts.
+- Open questions: items 14, 16 and 29 are resolved. Nothing is open before the build (15).
+- Appendix A (`CLAUDE.md`): one line tells Claude Code to find a section by its numbered heading with grep and read that range.
+
+## Changes in Draft 17
+
+- Claude Code setup (14.7, new): a Stop hook that runs `ruff check`, `ruff format --check` and `pytest` in full after every turn, deny rules for secrets (the `data/` folder stays readable), allow rules for `ruff`, `pytest` and read-only git commands, Manual permission mode as the default, `/code-review` in a fresh session before every pull request, and one `CLAUDE.md`.
+- Appendix A (`CLAUDE.md`): the finish check mentions the Stop hook, and the Git workflow gains the review step. Section 14.3 working rules gain the same step.
+- Open questions: item 33 is resolved (15).
+
+## Changes in Draft 16
+
+- CLI (13.1): one `jido` command with `--deck` and `--output`, and a session loop with the commands `import <file>`, `status`, `export` and `exit`. A list of the words that failed prints at the end of each import, and `status` prints it for the whole session. `exit` asks about unexported cards. The screen uses colors, a word header with a counter, and a live bottom line. The slice 8 list is updated (14.3).
+- Settings: `deck_name` is added to `jido.toml`. The `data_dir` setting is removed, because the file that holds it lives inside the folder it names. The program finds the data folder through the environment variable `JIDO_DATA_DIR` (11.7, 11.8, 11.10).
+- Folder layout: the repository and the data folder, with their locations on the PC and on Unraid (11.10).
+- Katakana: the checker treats a token written wholly in katakana as known, and a hand-edited file `avoid_words.txt` holds the exceptions (6.5, 6.6, 6.10, 11.7, 11.8, 14.2, 14.3). It also covers the never-use list of item 23.
+- Extra-known words: a starting list of 55 words is drafted from the existing sentences and waits for Devonte's review (6.5, item 16).
+- Open questions: item 23 is resolved, item 29 is reduced to the add-on dialogs and the subtitle import, and item 33 (Claude Code setup) is added (15).
+
+## Changes in Draft 15
+
+- Settings: `input_delimiter` (a new line by default) and `timezone` are added to `jido.toml`. The delimiter prompt is removed, and `continue_every` is confirmed as a setting. Leading and trailing whitespace on each token is ignored (4.1, 11.7).
+- Entry order at the entry prompt is decided: common entries first, then entries where the typed form is the first-listed written form, then dictionary order (4.2, 14.1).
+- Duplicate check: the same-run check is decided. The genanki GUID note is reworded to describe the CLI path (4.6).
+- Extra-known words: a line without a reading accepts every reading of every matching JMdict entry (6.5).
+- Statuses: the validation loop and its matching rules are marked Decided (6.6), timestamps as UTC Unix seconds are Decided (11.2), and the furigana rule of no fallback to other written forms is Decided (7).
+- Wording: a note at the top of 3.2 on what the rebuild changes, the textbook-grammar ownership note (6.2), the Reading field for kana-only words (7), sentence audio repair by retyping the one word (8), the JMdict refresh cadence (4.5), template location (5.2), and the `generation_attempts` columns (11.2). Section 6.12 is condensed.
+- Audio: the parked `<phoneme>` item becomes a test planned before the build (8, 15). A repaired expression audio file is saved through Anki's media API, and the card uses the file name that Anki returns, with a check in slice 9 (10, 14.3, 15).
+- Section 13 carries status labels: CLI and subtitle import planned, browser extension possible, web app not planned.
+- Section 15 gets a status tag on every item and a summary at the top. Item 32 is added (Anki collection backup).
+
+## Changes in Draft 14
+
+- Build process: the document is the reference, and each slice is cut into prompt-sized tasks in the chat with Devonte just before the slice starts. One task is one prompt to Claude Code, one reviewed result, and one commit. A branch holds one concept and reaches `main` through a pull request (2, 14.3, Appendix A).
+- Tests: Claude Code writes them, and they are thorough. Devonte reads them and learns from them (2, 14.3, Appendix A).
+- 14.3 gains a paragraph on why the slices are in this order and a list of working rules.
+- Appendix A (`CLAUDE.md`): the opening, the finish check, the branch rule, and the testing line follow the process above.
+- Open questions: item 15 is fully resolved, and item 30 is resolved with the repository plan: build in `jido-rebuild`, then swap the names (15).
+- JMdict file: section 4.5 states the 2026-11-23 file (219,205 entries). The log header and the `jmdict_version` column record the version together with the dictDate, and the pinned extract is cut from that file (4.5, 11.2, 12.2, 12.3).
+
+## Changes in Draft 13
+
+- Decision-request payloads: resolve returns one decision at a time, the add-on resends its choices with each call, and the resolved object holds finished values as in the reference (4.4).
+- Fields that stay the same between runs and fields that vary (5.4).
+- Test doubles: saved Anthropic replies, a fake Azure client with saved mp3 files, and hand-run live tests (14.6).
+- Deployment: one Docker image holding the server and the CLI, a mapped data folder, and a build on Unraid (11.8). The database runs in WAL mode (11.4).
+- Backups and migrations: the Appdata Backup plugin covers the data folder, and migrations are numbered SQL files with a backup before each (11.9).
+- A done-when list for each slice (14.3).
+- Add-on: item 8 writes Audio only when the field is empty, item 6 is kept, the info function changes only the Notes field, and the menu layout stays open (10).
+- `CLAUDE.md` is decided, with its text in Appendix A, and the code conventions in section 2 are extended.
+- Open questions: item 15 is resolved except the brief for slice 1, and items 30 and 31 are added (15).
+
+## Changes in Draft 12
+
+- Add-on build order is decided: known-word sync, recolor, audio from the reading, sentence action, info function, browser button (10, 14.3).
+- Add-on configuration layout is decided: server address, timeout, known-word decks, and a field mapping per note type (10, 6.5).
+- The info function runs on a chosen deck or on the notes selected in the browser. Both note types have a Notes field (9, 10, item 5).
+- Crash recovery: none. A crashed run is redone from the start (12.5).
+- Open questions: items 22 and 24 are resolved, and item 29 (front ends) is added (15).
+
+## Changes in Draft 11
+
+- The add-on is a thin client of the Jido server. The server runs the lookup, checker, generation, audio, kanji blocks, and recoloring. The add-on shows dialogs and edits notes (10).
+- The add-on talks to the server in two stateless calls, resolve and generate. Each word's generate call goes out as soon as its choices are made (4.4, 10, 11.5).
+- The server is reachable on the home network only. The sentence about the Cloudflare Tunnel is removed, and the shared secret on the endpoints is lower priority (11.4, 11.5, 15).
+- The sentence action has a list of checks. A blank Pitch Type counts as 0 and is written into the field, and a final Pitch Type of 0 clears the Pitch Accent field (10, item 8).
+- Section 7 separates Kanjium's downstep number from the card's Pitch Type values (7).
+- Cleaning of old notes moves out of the add-on into one-time Find and Replace passes. The Sentence-field brackets are cleaned (done) (10, items 2 and 4).
+- The old-note conversion flow is confirmed for 352 notes (10, item 4).
+- Known-word sync: the add-on sends the raw Reading, the server converts it, and the known rule reads the review log. Open item 4 is resolved (6.5, 10, item 3).
+- Duplicate check: a free-text meaning on the existing note raises the prompt, and a note being regenerated is never its own duplicate (4.6).
+- The deck-wide info function takes its data from the server (10, item 5).
+- The recolor action is decided (10, item 7).
+- One summary dialog before writing, with a modified-since-read check (10).
+- One voice for every card (8).
+- Open questions are updated (15).
+
+## Changes in Draft 10
+
+- The database has two tables, `known_words` and `generation_attempts`. The `settings` table and the `attempt_unknown_words` table are dropped (11.1, 11.2).
+- `known_words` stores one `is_known` flag set by the add-on, with no state column and no known-since date (11.2).
+- `generation_attempts` stores the unknown words as a JSON column, adds a `sentence_words` column for the recent-words window, and uses a `kept` flag in place of the accepted flag. There is no run ID (11.2, 6.5).
+- Settings live in a hand-edited file, `jido.toml`, next to the other hand-edited files. Keys stay in `.env` (11.7).
+- Duplicate check: the existing card's meaning is shown when expression and reading match, and a sense comparison applies only where the meaning is a JMdict sense (4.6).
+- Open questions: the database discussion is resolved, and a discussion of the voice setting is added (15).
+
+## Changes in Draft 9
+
+- Words with no dictionary entry have no manual path. They go to the no-match list, and the add-on gets a sentence action for hand-made notes (4.3, 10, 15).
+- Kana fallback: a kana word whose entry uses kanji is matched through a second index, with the entry prompt when several entries match (4.2, 14.1).
+- Cleaning rules for the old Front fields are decided, with numbers from the export (10).
+- Log layout is decided: a header with model and versions, a sentences line, a group for sentences kept with unknown words, and attempts, unknown words, and rescues in the detailed log (12.2, 12.3). Prompt-only mode is removed, and a run with no known words refuses to start (6.7, 14.3).
+- Prompt v4 is accepted, with results from four runs (6.13, 14.5). The checker blanks the target with the noun ゲーム instead of 、, which fixed a false rejection of より (6.6).
+- Generation time and worker count: measured times, the reference's pool of 5, and a worker-count setting with a default of 10 (6.14).
+- Audio: a burst test passed 60 calls from 5 threads on one shared synthesizer. The documented free-tier limit of 20 calls per 60 seconds is not observed on this resource (8, 14.3).
+- Open questions: the add-on discussion and the database discussion are added (15).
+
+## Changes in Draft 8
+
+- Saved choices are dropped, with the `expressions` and `meanings` tables and the reference's `/data` endpoints (11.1, 11.2, 11.5, 15).
+- Suffix fallback is decided: a trailing な or する is stripped only when the typed word matches nothing, the stem must carry the matching part-of-speech code, and the card shows the stripped form (4.2, 5.1, 14.1).
+- Allowed vocabulary for a sentence has four sources: known words, words from sentences accepted in the last N days (default 14), every word in the file being imported, and `extra_known_words.txt`. This replaces the rule that excluded the chapter's own words (6.5, 6.7, 6.8, 11.3).
+- The known rule requires that Card 2 has ever reached review and is not suspended (6.5).
+- Open questions: crash recovery and the window setting are added (15).
+
+## Changes in Draft 7
+
+- Grammar: the prompt reads one hand-edited file, `known_grammar.txt`, seeded once from the textbook files. The study route, the textbook catalog, the position setting, the import format, and JLPT mode are dropped (6.2, 6.3, 6.7, 14.3).
+- Pitch color: the model always writes the type-0 color, and the code sets the final color after generation. The Pitch Formatting Number leaves the prompt and the user message (6.9, 6.13). A recolor action is proposed for the add-on (10).
+- Meaning sent to generation: one chosen sense as a flat list joined by "; ", as in the reference. Prompt v4 is defined and untested (6.13).
+- The Expression field shows what the user typed, with no exception for usually-kana words (4.2, 5.1). The doc's claim that the exception matched the reference is corrected (4.2, 8).
+- Furigana is "not applicable" when the Expression on the card has no kanji (7).
+- `extra_known_grammar.txt` is renamed `checker_stems.txt`, and its use is described (6.5, 6.6).
+- Findings from a review of the reference code are recorded (3.3, 4.6, 8).
+- Open questions are updated (15).
+
+## Changes in Draft 6
+
+- Model: `claude-sonnet-5-5` is decided for sentence generation (6.13). Its first-attempt pass rate on the vocabulary check was about 98%, against 67 to 71% for Haiku (14.5).
+- Prompt: a rewrite (v3) is tested and adopted as the working prompt. It adds a vocabulary rule, a target-expression section, a highlight rule, and a translation rule (6.13). Findings from the test runs are recorded in 6.13.
+- Meaning sent to generation: the sense chosen at the sense prompt (4.3). Testing used the first three senses of the JMdict entry (6.13).
+- Checker rules: a target-in-span check against the written forms of the entry, phrase matching by reading, a grammar stems file, and other rules found in testing (6.6, 6.9).
+- Extra-known files are renamed `extra_known_words.txt` and `extra_known_grammar.txt`. The words file format is decided, and the duplicate check ignores it (6.5).
+- The prompt's known list carries expressions only, with no meanings (6.5, 6.8). The sense problem for known words stays open until it appears (15).
+- Retry limit: 3 stays as a setting, with test evidence (6.6, 14.5).
+- 14.5 is done, with results.
+- Saved choices (11.1, job 3): proposed to drop.
+- Open questions are updated (15).
+
+## Changes in Draft 5
+
+- Sentence cache: dropped (11.3). The `sentences` table is dropped. Saved choices (11.1, job 3) is open.
+- Also-known file: a hand-edited list of known words that have no card. It joins the known set (6.5).
+- Study-path vocabulary is removed from the sentence prompt. The prompt receives grammar only, and the fallback order becomes an empty-set guard (6.2, 6.7).
+- Retry limit of 3 is accepted for now, as a setting (6.6).
+- Checker matching rules found in testing are recorded (6.6, 14.2).
+- Proxy test of the generation loop: 27 of 28 first attempts passed the vocabulary check (6.12). A pre-build test with Haiku is decided (14.5).
+- Sentence audio: no tooling in Jido. The `<phoneme>` pitch spike is parked (8).
+- Open questions are updated (15).
+
+## Changes in Draft 4
+
+- Multi-sense cards: a follow-up prompt asks which sense the sentence is generated from (4.3). This replaces the "first selected sense" proposal.
+- Kanji meanings: the source is decided as the local KANJIDIC2 file, with a cap of 3 meanings, one kanji per line, placed after the part-of-speech line, and an optional override file (9). The character count in section 9 is corrected.
+- Audio: expression audio stays as it is today, and a new add-on action repairs a mispronounced card from its Reading field (8, 10). An automatic alias rule and a persistent override list for expression audio are rejected.
+- Open questions are updated (15).
+
+## Changes in Draft 3
+
+- Lookup source decided: a local JMdict-simplified file replaces the Jisho API for lookup (4.5). The file is refreshed monthly or less often, and tests use a small pinned extract.
+- Matching rewritten (4.2). Every written form is indexed, senses are filtered by their restrictions, and an alternate form such as 登る resolves. This replaces Draft 2's "preserve behavior" decision.
+- The card shows the word as typed, and furigana, pitch, and audio use that form (4.2, 7, 8). Pitch falls back to other written forms of the same entry (7).
+- Skip and "enter my own meaning" choices at the reading and sense prompts (4.3).
+- The import log is reorganized (12).
+- A one-time parity test checks the new lookup against the existing deck (14.4).
+- Sentence generation: the model keeps wrapping the target in a span, and the code checks only that a span exists. A gloss check on the highlighted span was considered and rejected. The prompt needs a major rewrite, and quality findings are recorded as examples (6.9, 6.11).
+- Kanji meanings and a deck-wide add-on function are described, with the data source still open (9, 10).
+- Azure TTS findings are recorded as open items (8).
+- The license wording in 4.5 is corrected.
+- Open questions are updated (15).
+
+## Changes in Draft 2
+
+- Scope is personal use by one user. Multi-user support is dropped, with no user ID columns and no per-user settings tables.
+- The database stays SQLite. Its main job is the mirror of the Anki deck.
+- Duplicate handling is decided (section 4.6).
+- Known words come from two note types, Jido Model and Japanese vocab, in the main vocab deck. The Yomitan mining deck and the Animal Crossing deck are outside version one (section 6.5).
+- Textbook lists follow a documented import format. A Claude-based import assistant is out of scope (section 6.2).
+- Quartet Vol 1 covers chapters 1 to 6 and Vol 2 covers chapters 7 to 12. A third textbook is planned.
+- The rebuild's module layout is chosen by Claude Code. The reference layout is documentation only.
+- Old-note conversion flow, expression cleaning, and the add-on config mapping are described in section 10.
+
+---
+
+## 1. Purpose and scope
+
+Jido generates Anki flashcards for Japanese vocabulary from a list of words. Each textbook chapter adds roughly 70 to 120 words, and each card has several elements. Making a chapter's cards by hand took about 6 hours. Jido produces them in under 10 minutes.
+
+Goals of the rebuild:
+- Rebuild Jido from scratch with Claude Code, one slice at a time, comparing each slice against the reference implementation and reviewing every diff.
+- Add features that the current structure makes slow: kanji info on cards, multiple senses per card, duplicate detection, sentences built from words the user knows, deck sync through an Anki add-on, an installable CLI, and later text and subtitle import and a web app.
+- Build for Devonte's own use. The app has one user.
+
+Everything in this document is in scope for the rebuild. The build order follows slices (section 14).
+
+## 2. Constraints and conventions
+
+**Decided**
+- Single user. No user ID columns, user tables, or multi-user hosting.
+- No hard-coded study level. The grammar list is a file (section 6.2).
+- No manual Anki re-export as the deck grows.
+- Conventional methods are preferred. Interfaces and tables for later features go in from the start so later features do not force rewrites of earlier ones.
+- Claude Code chooses the rebuild's module structure. The reference repository is read for behavior, and its layout is not carried over.
+- Automation is the aim. The program reduces manual steps where data allows, for example a pitch lookup in a browser tab.
+
+**Proposed**
+- Place tables and interfaces early. Build features slice by slice.
+
+**Code conventions**
+- Python 3.12 or later, PEP 8, 79-character lines, relative imports within packages, descriptive variable names, code that reads and explains itself.
+- Type hints on every function, PEP 257 docstrings, and comments within 72 characters. `ruff check`, `ruff format`, and `pytest` pass before a slice is finished.
+- `main` is protected, and work reaches it through pull requests that pass CI, with one branch per concept. Commits are short imperative sentences. Branch prefixes `feature/`, `fix/`, `chore/`, `docs/`. The full text is Appendix A.
+- Claude Code writes the tests, and they are thorough. Devonte reads them and learns from them.
+
+---
+
+## 3. Reference implementation (as-is)
+
+This section documents the existing Jido so the rebuild can match its behavior. The module table describes the reference layout. The rebuild does not have to reproduce it.
+
+### 3.1 Modules
+
+| Module | Role |
+|---|---|
+| `cli.py` | Prompts (deck name, output name, study system and level), word loop, file import, resolve and generate orchestration, export |
+| `jisho.py` | Jisho lookup and matching, reading and sense prompts, furigana lookup, part-of-speech labels |
+| `pitch.py` | Kanjium lookup, manual downstep prompt, pitch type, SVG |
+| `sentences.py` | Anthropic call, JSON parse, span check, one retry |
+| `audio.py` | Azure TTS for expression and sentence audio, one retry each |
+| `card.py` | Card object, genanki note creation |
+| `session.py` | Session state, genanki model, study-level prompt assembly |
+| `export.py` | `.apkg` output and import log |
+| `api.py` | FastAPI and SQLite: GET, POST, PATCH on `/data` |
+| `schema.sql` | Tables `expressions`, `meanings`, `sentences` |
+
+### 3.2 Flow
+
+This section describes the reference as it is. The rebuild differs in three places: no study-system prompts (6.2), a local JMdict lookup in place of Jisho (4.5), and a different database role (11).
+
+1. Prompts: deck name, output name, study system (JLPT, Genki, Quartet) and level.
+2. Word entry, one word at a time or from a file.
+3. Resolve, on the main thread and interactive: Jisho lookup, reading choice, sense choice, database lookup, pitch accent (Kanjium or manual entry).
+4. Generate, in a pool of 5 worker threads: furigana, sentence, expression audio, sentence audio, database insert (only when Jisho, sentence, and both audios succeeded), genanki note.
+5. Export an `.apkg` file and a log.
+
+### 3.3 Known limitations in the reference
+
+- Pitch accent data is not fully accurate and can vary by meaning. No verification method exists.
+- Generated sentences vary in quality (section 6.11).
+- Expression audio is rarely mispronounced for kanji with several readings (about 10 of 2,316 notes).
+- Jisho slug inconsistencies. The match compares the input only to the slug and never to the other written forms of an entry, so an alternate form fails with "no match found". Examples from the 2026-11-21 run: 登る (slug 上る), ご来光 (the entry's primary form is 御来光), and その他に. A kana-form slug such as 居なくなる may also fail when typed in kanji.
+- The match never reads which written form a sense applies to. Jisho lists 8 senses for 上る, including "to be promoted", which applies only to 昇る.
+- `except (json.JSONDecodeError, KeyError, Exception)` in `sentences.py` catches every exception without distinguishing causes.
+- Duplicates are not detected.
+- The Jisho API error path appends to `jido_session.card_failed`, a typo for `cards_failed`, so a Jisho API error raises `AttributeError`. The second lookup after stripping な or する is not guarded against the same error.
+- The log calls every card with a step that did not complete a "partial failure", including cases that need no data (furigana for a katakana word) and manual pitch entries.
+
+---
+
+## 4. Input and resolution
+
+### 4.1 Input contract (Decided)
+
+A file is read whole and split on the delimiter set by `input_delimiter` in `jido.toml` (11.7), a new line by default. Each token is one word, called `user_input`: kanji, kana, or mixed. There is one column and nothing else. Blank tokens are skipped. Words can also be entered one at a time. The user is asked every `continue_every` words (default 25) whether to continue.
+
+**Decided (Draft 15):** leading and trailing whitespace on each token is ignored, including a carriage return from Windows line endings, so a block of words copied from the log's no-match list can be pasted into a file and imported without cleanup.
+
+### 4.2 Matching (Decided: local JMdict; replaces Draft 2's "preserve behavior")
+
+The lookup runs on the local JMdict-simplified file (4.5). At startup the code builds an index from every `kanji[].text` and every `kana[].text` to the entries that contain it. A query is a lookup of the typed string in that index.
+
+**Kanji or mixed input.** The typed string matches every entry that lists it as a written form, whether it is the primary form or an alternate. Typing 登る finds entry 1352570 (written forms 上る, 登る, 昇る; reading のぼる).
+
+**Kana input.** The typed kana matches an entry only when the entry has no kanji forms (for example ありがとう) or when a sense carries the `uk` tag. The file's tag table describes `uk` as "word usually written using kana alone". In the first lookup, kana input never matches an entry whose normal spelling uses kanji (the kana fallback below handles those). Typing おいしい finds entry 1486650 (美味しい). Typing のぼる matches nothing in the first lookup, because that entry has no `uk` sense, and the kana fallback then lists the entries with that reading. For a usually-kana match, only the `uk` senses are listed (carried from the reference).
+
+**Sense filtering.** A sense is listed when its `appliesToKanji` contains `*` or the typed form (for kana input, `appliesToKana`). Sense numbers keep the dictionary's numbering, so a filtered list can skip numbers.
+- 登る: 1 sense (to ascend; to go up; to climb).
+- 昇る: senses 2 and 4 (to ascend as a natural process; to be promoted).
+- 上る: 7 senses in the のぼる entry (sense 4, "to be promoted", applies only to 昇る).
+
+**Reading and sense restrictions (Decided 2026-11-30).** A reading applies to a typed kanji form when the reading's `appliesToKanji` contains `*` or the typed form. A reading with an empty list applies to no kanji form and is offered only for kana input. The reading prompt offers only the readings that apply to the typed form. After the reading is chosen, a sense is listed only when its `appliesToKana` contains `*` or the chosen reading. 今日 with きょう omits sense 2 ("these days"), which applies only to こんにち, and 明日 with あした omits sense 2 ("near future"), which applies only to あす. In the 2,387-note deck export, 23 of the 1,913 expressions that match a kanji form would be offered a reading that does not apply, and 32 would be offered a sense that does not apply to the chosen reading. The dictionary has 4,767 readings limited to listed written forms and 714 entries with kanji and a sense limited to some readings.
+
+**Several entries.** A typed form can belong to several entries. 上る belongs to the のぼる entry and the あがる entry (id 1352290, 26 senses). The entry prompt lists each entry with its readings and written forms. **Decided:** katakana variant readings (アガる, オイシイ) are hidden. **Decided (Draft 15):** the entry prompt orders entries by three rules: common entries first, then entries where the typed form is the first-listed written form, then dictionary order. The order is display only. The user chooses the entry at the entry prompt (4.3) before generation, so generation never needs an automatic choice between entries. Example: 上る belongs to the あがる entry (written forms 上がる, 上る, 騰がる) and the のぼる entry (上る, 登る, 昇る). Both are common, and the のぼる entry is listed first because 上る is its first-listed form.
+
+**Suffix fallback (Decided).** The reference retries an input that ends in な or する without the suffix, and the rebuild keeps that behavior with one added check.
+1. The typed string is looked up as typed.
+2. When it matches nothing and ends in な or する, the suffix is removed and the stem is looked up.
+3. A stem match counts only when the entry has the matching part-of-speech code on a listed sense: any `vs` code for する, `adj-na` for な. The reference accepts any stem match.
+4. The card shows the stripped form (勉強する gives a card for 勉強), because the suffix is not part of the word the card teaches. The reference does the same, since it builds the card from the stripped string.
+5. A word with no match, even after the fallback, goes to the no-match list as typed, with its suffix.
+
+Devonte builds word lists by taking a textbook screenshot and having an LLM extract the expressions, so suffixes appear in his input. He enters adjective-na words without the な (友好的), and that form matches an entry directly.
+
+**Kana fallback (Decided).** Textbook lists print some words in kana whose entries use kanji (にごす for 濁す, のがれる for 逃れる), and the first lookup does not match them.
+1. The order is: as typed, then the suffix fallback, then the kana fallback.
+2. The app builds a second index at startup, from every `kana[].text` to all entries that contain it. The fallback looks the typed kana up there.
+3. One matching entry is accepted without a prompt. Several matching entries go to the entry prompt like any multi-entry word.
+4. The card keeps the kana as typed, the same rule as for usually-kana words (Typed form below). Furigana does not apply, and pitch uses the fallback in section 7.
+5. A word with no match in either index stays in the no-match list.
+
+The entry prompt orders entries as described under Several entries above. Each line has the written forms, the readings in brackets, the first gloss, and a marker for common entries. The longest case in the textbook lists is どうし with 12 entries (同士 is entry 2). Layout illustration, with the glosses and the other entries left out:
+
+```
+どうし matches 12 entries:
+  1. ...
+  2. 同士 [どうし]  <first gloss>  *common
+  ...
+Choose 1-12, or skip:
+```
+
+Measured over the vocabulary of the Genki and Quartet files (3,432 words), 109 words (3.2%) reach the fallback. 83 match one entry, 12 match two, 9 match three to five, and 5 match six or more (はく 13, せき 13, どうし 12, たつ 11, すく 7). About 26 words in 3,432 (0.8%) need the prompt. 369 words match nothing even then (phrases, suffix forms, names) and stay in the no-match list. The fallback costs one index lookup per word that failed the first lookup.
+
+**Typed form (Decided).** The Expression field shows exactly what the user typed, so the card never shows a different spelling. The one exception is a stripped する or な (the suffix fallback above). There is no exception for kana input that matches a usually-kana word: typing おいしい gives a card that shows おいしい, and typing 美味しい gives 美味しい. In the reference the Expression field is also the typed text, and only the pitch and audio lookups used the Jisho slug. Draft 3 considered an exception that shows the entry's first kanji form for kana input, and it is rejected. The first kanji form can be a rare spelling (ありがとう would show 有難う), the user could no longer produce a kana card for such a word, the new cards would differ in spelling from the older deck and could slip past the duplicate check, and audio from kana input is read more predictably. Furigana, pitch, and audio all use the Expression on the card. Pitch has a fallback to the entry's other written forms (section 7). A usually-kana word typed in kana has no furigana, because the card has no kanji.
+
+**Return shape (illustration).** For 登る: match type "alternate_form", entry id, typed form, readings, and a list of senses with their dictionary numbers, glosses, and part-of-speech codes.
+
+### 4.3 Decision points (Decided)
+
+1. **Entry and reading choice** when the typed form belongs to several entries or an entry has several readings (for example 開く: ひらく and あく). Each choice shows its readings.
+2. **Sense choice.** Senses with part of speech "Wikipedia definition" are excluded (carried from the reference; check against JMdict-simplified data in slice 1). Senses are filtered as in 4.2.
+3. **Duplicate prompt** after the sense choice, when the word matches an existing note (section 4.6).
+4. **Pitch downstep** when no pitch data is found, even after the fallback in section 7: enter a number from 0 to the mora count, or skip.
+5. **Continue prompt** every `continue_every` words (default 25) in file import.
+
+**Skip and own meaning (Decided in principle).** The reading prompt and the sense prompt offer two more choices: skip this word, and "none of these fit, enter my own meaning". The prompt layout is in section 13.1.
+- A skipped word creates no card, and the log records it with the stage where it was skipped (section 12).
+- An entered meaning becomes the card's Meaning field, and sentence generation targets it. The part-of-speech notes are empty because no dictionary sense was chosen. For the duplicate check, the typed meaning text acts as the sense identity.
+- **Decided:** a word with no dictionary entry at all (世界文化遺産, 吉田ルート) has no manual path. The import never asks for a meaning or a reading for it. The word goes to the no-match list, and the add-on's sentence action (section 10, item 8) completes a hand-made note. Imports stay hands-off, because a file can hold many such words and a prompt for each would remove the time the tool saves. The skip and own-meaning choices above appear only at prompts that already exist for a matched word.
+
+**Multi-sense cards (Decided).** The user can select several senses for one card, and the Meaning field holds the selected senses joined. When more than one sense is selected, a follow-up prompt asks which sense the sentence is generated from, and the sentence prompt receives only the glosses of that sense. A card with one sense shows no follow-up. The extra step is acceptable because multi-sense cards are expected to be rare. The glosses of a single sense can still differ in nuance (the 付録 card used the last gloss of its one sense), and that drift belongs to the prompt rewrite (6.11).
+
+**Skipped pitch.** A skipped pitch is stored as type 0 with an empty Pitch Accent field, and flagged. When the same word comes up again, the user is asked again.
+
+### 4.4 Decision-request interface (Decided in principle)
+
+The core never calls `input()`. It raises a decision request, and each front end answers it its own way: a CLI prompt, an Anki dialog, or a web form. Resolution runs one word at a time. Generation runs concurrently.
+
+**Add-on route (Decided 2026-11-27).** The add-on answers decision requests through two stateless calls to the server (section 10). The resolve call returns the decisions one word needs, and the generate call carries the finished choices. The server keeps no session between them.
+
+**Payloads (Decided 2026-11-28).** Resolution is sequential: the sense list depends on the entry, the duplicate check depends on the reading and the sense, and pitch depends on the reading. The server keeps no session, so the add-on sends the choices made so far with every resolve call, and the server returns the next decision or the finished resolution (illustration):
+
+```
+POST /resolve
+{ "word": "上る",
+  "choices": { "entry_id": 1352570, "reading": "のぼる" },
+  "regenerating_note_id": null }
+
+→ { "status": "needs_decision",
+    "decision": { "kind": "sense",
+                  "options": [ { "number": 1,
+                                 "glosses": ["to ascend", "to go up"] }, ... ],
+                  "allow_multiple": true,
+                  "extras": ["skip", "own_meaning"] } }
+```
+
+`status` is one of `needs_decision`, `resolved`, `no_match`, and `skipped`. The decision `kind` is one of `entry`, `reading`, `sense`, `sense_for_sentence`, `duplicate`, and `pitch`. A decision may also carry an optional `suggested` field that names the option the LLM picked. Only subtitle import fills it (13.2), and the CLI accepts it without asking, except for a word the LLM marked unsure, which arrives with no `suggested` value and gets the normal prompt. A front end that shows prompts may highlight the option. A front end that ignores the field behaves as before. `regenerating_note_id` carries the note under regeneration, so the duplicate check ignores it (4.6). The CLI runs the same loop in the same process.
+
+A `resolved` response carries the object that goes to the generate call (illustration). It holds the values that the reference's `Card` object holds when resolve hands it to the worker pool, plus the entry ID and the chosen sentence sense:
+
+```
+"resolved": {
+  "user_input": "登る",         "entry_id": 1352570,
+  "reading": "のぼる",          "meaning": "to ascend; to go up; to climb",
+  "sentence_meaning": "to ascend; to go up; to climb",
+  "notes": "五段動詞／自動詞",    "pitch_type": 1,
+  "pitch_svg": "<svg ...>",     "pitch_manual": false
+}
+```
+
+The add-on holds the object between the two calls and sends it unchanged to generate. Generate returns the furigana Reading, the sentence and its translation, the audio, and the kanji block. `entry_id` lets the server read the entry's written forms for the target check (6.9). A meaning the user entered travels as text, so the object holds finished values and the server does no second lookup of senses. Pitch is resolved before generation, as in the reference. In the CLI the object passes in memory, as in the reference.
+
+### 4.5 Lookup source (Decided: local JMdict-simplified)
+
+The lookup uses the JMdict-simplified JSON release (scriptin/jmdict-simplified), replacing the unofficial Jisho API for lookup. This replaces `fetch_word` (about 220 lines that rebuild written forms, readings, and the usually-kana tag from Jisho JSON) with a lookup over structured data, and removes the dependence on an unofficial service.
+
+**File (checked 2026-11-28).** The file Devonte uploaded is release 3.6.2 with dictDate 2026-11-23 and has 219,205 entries. The English JSON is about 118 MB (11.5 MB zipped). An earlier download labeled 3.6.2 has dictDate 2026-10-26 and 218,963 entries, so the version number alone does not identify a file.
+
+**Schema (checked against the file).** A word has `id`, `kanji[]` (`common`, `text`, `tags`), `kana[]` (`common`, `text`, `tags`, `appliesToKanji`), and `sense[]`. A sense has `partOfSpeech` (codes, never empty), `appliesToKanji`, `appliesToKana` (`*` means all), `related`, `antonym`, `field`, `dialect`, `misc` (holds `uk`), `info`, `languageSource`, and `gloss[]` (`lang`, `gender`, `type`, `text`). The top level has `version`, `languages`, `commonOnly`, `dictDate`, `dictRevisions`, and `tags` (a code-to-description table).
+
+**Update routine (Decided).** The file is refreshed when Devonte chooses, a few times a year at most. The JMdict version and dictDate are recorded in the generation log. Tests run against a small pinned extract cut from the 2026-11-23 file, so a refresh never changes a test result.
+
+**License.** JMdict derivatives, including this file, fall under the EDRDG license, and attribution is required (section 16). Kanjidic derivatives are CC BY-SA 4.0.
+
+**JLPT and similar tags.** Jisho shows JLPT and WaniKani tags, and the JMdict-simplified file does not carry them. A JLPT field would come from another data source through the deck-wide info function (section 10).
+
+### 4.6 Duplicate handling (Decided)
+
+- **When.** The check runs after the reading choice and the sense choice, before the pitch prompt and before any Anthropic or Azure call, so a duplicate costs no API usage.
+- **Identity.** A duplicate has the same expression, the same reading, and the same sense. A different reading or a different sense is a new card, never a duplicate (for example 開く as ひらく and as あく). The sense comparison works where the existing note's Meaning is a JMdict sense (notes made by Jido and old notes after conversion). For a note whose Meaning is free text, a match on expression and reading raises the prompt with that note's meaning shown, and Devonte decides. Old notes that were never converted can slip past the check, and that is accepted.
+- **Action.** On a match, the prompt shows the existing card's meaning and offers skip or continue. The default is skip.
+- **Batches.** Nothing is skipped silently. Each duplicate in a file import raises the same prompt.
+- **Checked against.** The deck mirror in the database (section 11), which holds every note of the configured note types in any state. **Decided (Draft 15):** also the words earlier in the same run, so a word that appears twice in one file raises the duplicate prompt the second time. Notes added in Anki since the last sync are not in the mirror, and "Sync known words now" (10, item 3) refreshes it.
+- **Free-text meanings and regeneration (Decided 2026-11-27).** When the existing note's Meaning is free text, the check cannot tell whether it is the same sense, so an expression and reading match always raises the prompt, with the existing meaning shown and skip as the default. When a JMdict-sense meaning differs from the sense chosen, no prompt appears and a second card is created. A note being regenerated is never counted as its own duplicate: the check compares notes by `note_id` and ignores the note under regeneration.
+- **Open:** an "add a new sense to the existing card" action. It needs to edit an existing note, so it exists only in the add-on.
+- **genanki GUIDs.** genanki derives the default note GUID from all fields. A word run again through the CLI therefore imports into Anki as a new note, not an update, because its sentence differs. Regeneration in the add-on edits notes in place and is not affected. This check is the guard against repeats.
+
+---
+
+## 5. Card data
+
+### 5.1 Note type "Jido Model"
+
+| Field | Content | Source |
+|---|---|---|
+| Expression | The word as typed, minus a stripped する or な (4.2) | User |
+| Meaning | Selected sense definitions joined by `; `, or the meaning the user entered | JMdict, user |
+| Reading | Reading with furigana after each kanji, for example `漢[かん]字[じ]`, segments separated by spaces | JmdictFurigana, plain kana when no data |
+| Sentence | Japanese sentence with the target in a colored span | Claude |
+| Sentence Meaning | English translation with the target in a colored span | Claude |
+| Pitch Accent | Inline SVG | Generated from Kanjium or manual entry |
+| Pitch Type | 0 unknown or skipped, 1 heiban, 2 atamadaka, 3 nakadaka, 4 odaka | Derived |
+| Audio | `[sound:...]` for the expression | Azure TTS |
+| Sentence Audio | `[sound:...]` for the sentence, tags stripped before synthesis | Azure TTS |
+| Notes | Part-of-speech labels in Japanese joined by `／` (for example 一段動詞／他動詞), then the kanji info block (section 9) | JMdict, KANJIDIC2 |
+
+Color by pitch type: 0 `rgb(177, 156, 217)`, 1 `rgb(141, 211, 111)`, 2 `rgb(255, 105, 97)`, 3 `rgb(111, 168, 220)`, 4 `rgb(255, 179, 71)`.
+
+The genanki model ID is 1098463829.
+
+**HTML escaping (Decided 2026-11-30).** Anki fields hold HTML. Text that comes from outside the model is HTML-escaped before it goes into a field: a typed meaning, JMdict glosses (62 contain `&`, such as R&D, and 3 contain `<` or `>`), and a subtitle line (13.2). A subtitle line also has its formatting codes (SRT `<i>` tags, ASS `{\an8}` codes) removed first. The model's sentences get no validation beyond the span and target checks of 6.9, because hundreds of cards have produced no malformed HTML. A malformed card found later gets a failing test first (Appendix A).
+
+### 5.2 Card templates
+
+- **Card 1 (recognition).** The front shows the Reading field without furigana, with a "Show reading" button that reveals furigana. The back shows expression, reading, pitch diagram, meaning, sentence, sentence meaning, notes, and both audios. The practice goal is to recognize the expression without furigana.
+- **Card 2 (audio).** The front plays the expression audio, a silence file, and the sentence audio. The back shows expression, reading, pitch, meaning, sentence, sentence meaning, and notes. The practice goal is to recognize the word by ear and draw its kanji.
+
+In the reference, templates and CSS live in `data/templates/` (`card1_front.html`, `card1_back.html`, `card2_front.html`, `card2_back.html`, `model_css.txt`). A sample card is in `assets/sample_card.png`. The rebuild's repository layout is settled at slice 1. The templates ship with the code, and only user data lives in the mapped data folder (11.8).
+
+### 5.3 Note type changes
+
+Anki matches note types by ID on import. Forum reports say existing notes cannot update when a note type's fields have changed, and a name clash creates a suffixed duplicate note type. The genanki model has a fixed ID. Adding a field through `.apkg` import risks either result. For this reason kanji info goes inside Notes (section 9). **Open:** a separate field added in place by the add-on later (the Anki Python API has `models.add_field`).
+
+### 5.4 Fields that stay the same between runs (Decided 2026-11-28)
+
+| Fixed for a given word | Varies on every run |
+|---|---|
+| Expression, Meaning, Reading (with furigana), Notes and the kanji block, Pitch Accent, Pitch Type, Audio (the expression recording) | Sentence, Sentence Meaning, Sentence Audio |
+
+The fixed fields follow from choices the user makes (Expression, Meaning, Reading) or from the Expression itself (Notes, the kanji block, pitch, expression audio). The varying fields come from the model, which writes a new sentence on each run. A rerun writes the expression audio under the same hash name and overwrites the earlier file (12.5).
+
+Two later changes can alter a fixed field on an existing card: an edit to the kanji override file, and a JMdict refresh. The info function reruns the kanji block (10, item 5). A card's Meaning is text copied when the card was made, so a JMdict refresh changes only cards made afterward, unless the browser button reruns the card (10, item 1).
+
+Tests (14.6) check the fixed fields for exact values. For the varying fields they check conditions: a span in both sentences, a passing vocabulary check, and the target inside the highlight.
+
+---
+
+## 6. Sentence generation
+
+### 6.1 Reference behavior
+
+- Model `claude-haiku-4-5-20251001`, `max_tokens` 1000.
+- System prompt is `data/system_prompt.txt` plus the study-level text, prompt-cached.
+- The user message is `Expression: <typed word>; Meaning: <glosses of the selected sense joined by "; ">; Pitch Formatting Number: <0-4>`. The model receives the glosses of the one selected sense and chooses among them.
+- The response is JSON with `japanese` and `english`. The call succeeds when both contain `<span`. The check looks only for the presence of a span. One retry on failure (two attempts in total).
+- Prompt sections: grammar and vocabulary scope, output format, sentence requirements (including a cap of one subordinate or embedded clause structure), language, pitch formatting.
+- Study context for Genki and Quartet: the last 5 chapters of the chosen textbook, chapters `max(1, N-4)` through N, with vocab and grammar in the same file. JLPT mode passes only the level.
+- Observed issues: the prompt says the combined vocabulary and grammar list is closed, but every bullet defines grammar scope, so no vocabulary rule is stated outright. Sentences used words the user did not know. Named people from vocab lists appeared in unrelated sentences (fixed by removing names from Quartet chapter 1 vocab).
+
+### 6.2 Grammar file (Decided)
+
+The prompt receives the grammar points Devonte knows from one hand-edited text file, `known_grammar.txt`. It has one point per line in the format of the textbook entries (for example `～てから (after doing)`). Lines that start with `#` are comments and are not sent. When he learns a new point, from Quartet or from anywhere else, he adds a line.
+
+The app has no study-level prompt, no study position setting, no textbook catalog, and no textbook import format. The reference's JLPT mode and study-system prompt are dropped, since the app has one user. A study source other than textbooks later means editing the file.
+
+**Seeding.** `seed_known_grammar.py` runs once. It copies the `Grammar:` lines of Genki 1 to 23 and Quartet 1 to 3 from the textbook files in `data/levels/` into `known_grammar.txt` (179 points). After that the app does not read the textbook files, and their `Vocabulary:` sections are unused. The sentence prompt never receives textbook vocabulary, because the known set from the deck and `extra_known_words.txt` supply the vocabulary (6.5).
+
+**Upkeep.** A point missing from the file only restricts the model, which is the safe direction, and the checker gives no signal. Before generating a chapter's words, add that chapter's grammar points.
+
+**Ownership.** `known_grammar.txt` is Devonte's own list. It was seeded once from the textbook grammar lists and grows by hand. It is not committed to the repository (Appendix A).
+
+### 6.3 Grammar size (Decided)
+
+The prompt sends the whole file. With Genki 1 to 23 and Quartet 1 to 3 the seeded file has 179 points. The model tests so far sent grammar through Quartet 9, 11, and 12 (about 266 entries and 6,500 characters), which is a larger list than the file holds. The v4 test round used the file (6.13).
+
+### 6.4 Vocabulary scope (Decided goal)
+
+A sentence uses only words the user knows, plus the target word, particles, and similar function words.
+
+### 6.5 Known words (Decided)
+
+**Source.** Version one reads known words from the user's Anki deck through the add-on (section 10), restricted to two note types in the main vocab deck: Jido Model and Japanese vocab. The two have the same structure. The CLI reads the known set from the database, which reflects the last desktop sync.
+
+**Outside version one.**
+- The Yomitan mining deck. Its note structure differs too much from the Jido structure. Words known only from mining count as unknown to the checker. That causes occasional extra retries, and the fewest-unknown fallback (section 6.6) handles the result. The mining deck can return as its own config entry once it grows or once its structure is mapped.
+- The Animal Crossing deck. Devonte has not reviewed it for months. It can be added to the deck list later.
+- Setup screens and mappings for other people's note types.
+
+**Config mapping.** A lookup in the add-on config (Tools → Add-ons → Config) maps a note type name to its word field, its reading field, and the rule for the deciding card. Preconfigured entries:
+- `Jido Model`: Expression, Reading, Card 2.
+- `Japanese vocab`: Expression, Reading, Card 2.
+
+The deck list in the same config holds the main vocab deck. Adding a deck or note type later means one config entry. A later entry may omit the meaning field. Actions address fields by name and leave every other field untouched. One of Devonte's notes has a Screenshot field that is not part of 5.1, so a position-based mapping would break. The config therefore names the fields each action reads or writes, per note type. The layout is in section 10.
+
+**Definition.** A note is known when its Card 2 has ever reached review and is not suspended. Card 2 decides because the sentences are heard. A card in relearning counts as known.
+
+**Resets and suspended cards (Decided, verified 2026-11-27).** Both cards are reset when a kanji is studied formally, and the word stays known because the rule counts a word whose Card 2 ever reached review, using Anki's review history. The add-on applies the rule, since it has access to the review history. A suspended Card 2 excludes the word. A word that keeps causing problems is suspended and left until Devonte is ready for it, with no reset to new. Unsuspending returns the word to the known set. **Verified** on 2026-11-27: Devonte resets with Reset in the browser, with "Restore original position" and "Reset repetition and lapse counts" ticked, and Card Info on a reset card still lists all earlier reviews. The rule therefore reads the review log. Card 2 counts as having ever reached review when its log has a row of type review or relearn, or a row with a positive interval, and its queue is not suspended (a buried card still counts). The sync build tests the assumption that graduation from learning is logged with a positive interval, by comparing the rule's count with Devonte's own sense of the deck (15, item 28).
+
+**Entry contents.** Expression, reading, and meaning are stored. **Decided for now:** the prompt's known list carries the expression only, and the checker matches on expression plus reading. A sentence can therefore use a sense of a known word that Devonte has not learned, and the checker cannot detect it. This stays as a risk until it becomes a problem (15, item 18).
+
+**Reading conversion.** The Reading field holds furigana in bracket format. The add-on sends the field as it is, and the server converts each reading to plain kana (one code path for the sync, the sentence action, and any import of old data), because the checker compares against the kana reading that UniDic returns. Each kanji-plus-bracket pair becomes the bracket contents, kana outside brackets stays, and the separating spaces are removed. 食[た]べる becomes たべる. The converted reading is stored with the expression and is also what the duplicate check compares. UniDic returns readings in katakana, so the checker converts a hiragana reading to katakana before comparing, and a reading written in katakana (ルート) matches the same way. Kana in the sentence action's reading check (10, item 8) means hiragana, katakana, and ー.
+
+**Known-word and checker files (Decided).** Three hand-edited text files.
+- `extra_known_words.txt`: words Devonte knows that have no card in the deck (山, 川, 街 are examples). One word per line, with an optional reading after a tab, so a word written in kana in a sentence (やま) matches its kanji form (山). Lines that start with `#` are comments. The checker needs no definitions. The file merges into the known set before the prompt's known list is built and before the checker runs, so the model may use these words and the checker accepts them. It starts with a list of 41 words, taken from the existing sentences (words used three or more times without a card, minus katakana words and name fragments) and reviewed by Devonte, and it grows as sentences are checked and from the unknown words that the log reports (15, item 16). **Decided (Draft 15):** a line with a reading uses only that reading. A line without one accepts every reading of every JMdict entry that has that written form (for example 山 accepts やま, さん, ざん and むれ, and 今日 accepts きょう, こんにち, こんち and こんじつ).
+- `checker_stems.txt`: grammar stems that UniDic splits into pieces that look like unknown words (かもしれ, from かもしれない, where しれ resolves to the verb 知れる). The checker deletes each listed string from a sentence before it tokenizes. The model never sees this file, and it is separate from `known_grammar.txt` (6.2), which is the list sent to the model. A line is added when a rejected sentence names an unknown word that is a piece of a grammar pattern Devonte knows. The log lists the unknown words for every rejected attempt. The line is the text as it appears in the sentence, one stem per line, with `#` for comments. Entries are whole stems. A short fragment (しれ) would also delete the real word from every sentence and hide genuinely unknown words. A word Devonte knows as vocabulary goes into `extra_known_words.txt`.
+- `avoid_words.txt` (Decided 2026-11-29): words that a sentence must not use. One word per line, with `#` for comments. The checker rejects a sentence that contains a listed word, even when the word is otherwise known (it has a card, it is in `extra_known_words.txt`, or it is written in katakana), and names it among the unknown words. **Decided 2026-11-30:** the target word of the card is exempt. Without the exemption, a card whose target is on the list would fail every attempt, because the sentence has to contain the target, and it would end up flagged with unknown words each time. A word is added when it shows up on a card, for example カンニング, which means cheating on a test.
+
+**Katakana words (Decided 2026-11-29).** The checker treats a token written wholly in katakana as known, and the prompt gets one line that allows katakana loanwords (6.10).
+- **Why.** In the 2,003 sentences of the export, 100 of the 518 distinct words with no card are katakana, and they account for 146 of the 830 uses (18%). Most are everyday loanwords (タバコ, バター, チーズ, タクシー, パスポート, エレベーター) that sound close to their English source and are easy to understand by ear. Listing each one in `extra_known_words.txt` would add 100 or more lines for this sample alone.
+- **Exceptions.** The `wasei` flag in JMdict-simplified cannot separate misleading words from ordinary loanwords. カンニング and マンション both carry `wasei: false`, and 32,134 of the 37,821 katakana-only entries have no language-source data at all. Exceptions therefore go in `avoid_words.txt`.
+- **Side effects.** Katakana-written Japanese words (ダメ, コツ) and onomatopoeia (ワクワク) also pass. A misleading word shows up on a card before it is listed. Devonte adds it to the file and regenerates the card with the sentence action (10, item 8).
+
+**Decided:** the duplicate check (4.6) reads the deck mirror only, so a word in the words file can still get a card. Devonte may make cards for words he already knows.
+
+**Export findings.** The export Devonte supplied (2,387 notes) yields 4,266 known forms and 2,354 distinct expressions after cleaning. 354 notes have an empty Reading field, and a kana column in the export supplies their reading, so the known-set builder reads both. The export includes words from the most recent chapters (登山, 富士山, 付録), so it covers either the whole deck or cards that have not graduated. The list sent to the model must come from cards that meet the known rule above, and the add-on applies that rule.
+
+**Allowed vocabulary for a sentence (Decided).** A sentence may use words from four sources:
+1. Known words from the deck (the definition above).
+2. Recent words: the target words of the cards generated within the last N days, read from the `word` and `reading` columns of the kept rows in the generation log (11.2). Every created card contributes its target word, including a card whose sentence kept unknown words and a card with no sentence. No word from inside a sentence enters the window, so a word that appeared in a sentence without a card of its own never does. The window reads each expression and reading pair once, so a card generated several times, which has several kept rows, adds one entry to the allowed vocabulary. N is the setting `window_days` (11.7), with a default of 14. N of 0 turns tiers 2 and 3 off and gives strict mode.
+3. Every word in the file being imported, including a word that later fails lookup. Resolution and generation overlap (4.4), so the app cannot know at the start which words will fail.
+4. `extra_known_words.txt`.
+
+Tiers 2 and 3 let related words from one chapter support each other's sentences (a mountain-climbing chapter gets mountain-climbing sentences), and they cover a word added alone a few days after its batch. Devonte learns a chapter's words together, so a sentence that uses a related new word adds context. His cycle is the chapter's vocabulary in one batch, the kanji practice words (about 5 per kanji, from Quartet and the Kodansha book) over the following days, and occasional stragglers, all inside 14 days. Tier 2 reads the log and needs no Anki sync, so a batch imported minutes earlier counts at once. The log records no deletions, so a card deleted in Anki stays in the window until N days pass, and the add-on's regenerate action fixes any sentence that used it. The same holds for a generation that never became a card, for example an add-on run canceled at the summary dialog, because the log is written at generation and the notes are written after the dialog is confirmed (**Decided 2026-11-30:** accepted, with no extra tracking). Regenerating a card adds new rows, and its N days start again from the newest row. After N days the review rule alone decides, and that rule is the long-term filter for the whole deck, including cards from other sources.
+
+### 6.6 Validation loop (Decided)
+
+1. After each generation, tokenize the sentence with fugashi and a UniDic dictionary.
+2. Skip particles, auxiliaries, and punctuation by part of speech.
+3. Treat numerals as known. Treat a numeral plus counter as known when the counter is in the user's deck.
+4. Match every remaining word by lemma and reading against the known set plus the target. Multi-word expressions (頭がいっぱい, 風邪をひく) need phrase matching in addition to single-word matching.
+5. When unknown words remain, or the reply fails the structural check (6.9: invalid JSON, a missing field, no span in a sentence, or the target outside the Japanese span), retry and name the unknown words or the problem in the instruction. A structural failure uses one of the `sentence_retries` like any other failed attempt. Network errors keep their own handling (6.14) and use none.
+6. After the maximum number of retries, keep one attempt and flag it in the log, in this order (**Decided 2026-11-30**): the reply with valid structure and the fewest unknown words; if no reply had valid structure, the reply that holds both sentences, has the target expression or an accepted form of it in its Japanese sentence (the forms of the target rules in 6.6 and 6.9, matched anywhere in the sentence, so a malformed or missing highlight does not matter), and has the fewest unknown words, flagged with its structural problem (a card with a highlight problem still works); ties go to the earlier attempt. If no attempt returned a sentence that contains the target, the card is created with Sentence, Sentence Meaning, and Sentence Audio empty, and the step is logged as failed with the reasons of the attempts. The summary lists that card in the "Cards created" group (12.2), and the add-on's sentence action (10, item 8) fills the fields later, so Devonte does not retype the expression, reading, or meaning.
+
+Names, compounds, counters, and phrases need rules built through testing (section 14.2). **Decided:** 3 retries after the first attempt, so at most 4 generations per word, as a setting. In testing Sonnet needed at most 2 retries, and Haiku needed 3 once (循環). The number stays at 3 until real runs show otherwise (14.5).
+
+**Matching rules found in testing (Decided).** A throwaway prototype checker was run against the existing sentences in Devonte's export. Each rule below was needed to keep correct sentences from failing:
+- Skip prefixes, suffixes, proper nouns, and numerals.
+- Join adjacent tokens that form a known compound (自転+車, 美容+院), up to 4 tokens.
+- Accept a small allow list of grammar-like words: 成る, 為, 無い, 仕舞う, 積り, 済む, 未だ, そう, 方, 気, つ, さ, 余り, 有る, 居る, 来る, 為る, 事, 物, 其の, 此の, 彼.
+- Variants of known words: a known word also matches with する, に, は, or な removed, and with the final い changed to く. Many words count as unknown only because the deck stores them with a suffix (勉強する, 練習する, 緊張する, 本当に, 一緒に, 多い).
+- Cut UniDic lemmas at the hyphen (`引く-他動詞` becomes 引く).
+- Compare a kanji lemma with a kana deck entry through the UniDic reading (居る and いる).
+
+With these rules added in turn, the share of existing sentences that pass rose from 40.3% to 69.0%. These figures measure sentences written without a known-word constraint. The words still unknown are mostly words the deck lacks, such as 監督, 素晴らしい, 山, 川, 色々, チーム, loanwords, and names (宮崎駿 from Quartet chapter 1). The extra-known words file covers these.
+
+**Rules added in the model tests (Decided 2026-11-26).** The checker was extended while testing Haiku and Sonnet sentences for target words from Quartet chapters 9, 11, and 12:
+- **Target forms.** The typed target is tokenized, and its surface, lemma, written form, and reading are accepted in the sentence, together with the variants above. A conjugated target (思い切って, に対して) passes. A ［…］ bracket in the typed word is removed before lookup.
+- **Auxiliary join.** A word followed by up to two auxiliaries is also checked as one unit (つまらない, so that it does not resolve to 詰まる).
+- **Blanking (changed 2026-11-27).** The typed target is replaced by the placeholder noun ゲーム when it appears verbatim in the highlighted span (よきにはからえ), and the checker always accepts ゲーム. A noun keeps a following particle tagged as a particle. With 、 in its place, UniDic tagged より as an adverb in 英語の、は日本語の、より多いです, and the checker rejected a correct 母音 sentence. Devonte confirmed on his machine that the 、 version gives 副詞 for より and the ゲーム version gives 助詞. Offline, over 376 Sonnet sentences from the test runs, 物 and 本 created new false flags by joining the next kanji (人物, 物音), and ＸＸ and ホゲ were flagged as unknown words themselves. ゲーム changed the 母音 sentence from rejected to accepted and flagged nothing new. A single kana in quotes is blanked (「お」), and stems from `checker_stems.txt` are replaced with 、.
+- **Phrase matching.** A known expression with 2 or 3 content words (particles, auxiliaries, prefixes, and suffixes skipped) is indexed by its sequence of readings. This handles UniDic's lemma variation (つく for 吐く, 付く, and つく). The index is built when the known list changes and runs only on words already flagged unknown: windows of 3 and then 2 content words around the flagged word are looked up, and a match accepts the word. Rescues are logged. Known phrases such as シャワーを浴びる, 人気がある, 背が高い, and うそをつく were wrongly flagged in 6 of 10 test sentences without this rule. Limit: an adverb inserted into a phrase breaks the match, and the cost is one retry. Devonte keeps adding phrases to the deck as units, and adds individually known words to the extra-known words file.
+- **Katakana (Decided 2026-11-29).** A token written wholly in katakana counts as known, unless the word is in `avoid_words.txt` (6.5). Proper nouns were already skipped.
+- **Known gap.** A bare list of single kana (あ、い、う、え、お) is flagged.
+- **Tokenizer versions.** UniDic versions can tokenize a bare kana verb differently (にごす splits as に + ごす on Devonte's machine). The app compares against the written forms of the chosen entry, so this does not arise there.
+
+### 6.7 Known-set source and empty-set guard (Decided)
+
+1. The allowed vocabulary is the four sources in 6.5.
+2. The prompt carries the grammar from `known_grammar.txt` (6.2) and no textbook vocabulary.
+3. **Decided:** when the known words from the deck mirror and `extra_known_words.txt` are both empty (a new install or a failed sync), the run refuses to start and tells the user to sync first. Generation never runs without the checker, so there is no prompt-only mode.
+
+The earlier minimum known-word count and the textbook-vocabulary fallback are dropped. The known set is large (2,354 distinct expressions in the current export), and the single user adds words to the extra-known words file.
+
+### 6.8 Prompt size (Decided for now)
+
+The known list holds expressions only (6.5). The recent and batch words (tiers 2 and 3) add to it, and they go in the system prompt so caching covers a run. With 2,358 expressions and the cumulative grammar list, the test prompt is about 21,600 to 21,800 characters, and meanings are not sent. The v4 test prompt, with the 179-point grammar file, is 20,011 characters. Measure tokens with the token-counting endpoint once the app builds the real prompt. Prompt caching is already in use.
+
+### 6.9 Formatting and highlighting (Decided)
+
+The colored-span method stays. The model wraps the target word in a span in both the Japanese and the English sentence, and the reference code checks only that a span exists in each. Across hundreds of generated cards this has worked with very few misses.
+
+**Target check (Decided).** The rebuild also checks that the Japanese span holds the target. The span passes when it contains the typed word, or when it shares a written form or reading with a content word of the chosen entry. Any written form of the entry counts (kana or kanji), and the typed spelling is not required, because the same word in another spelling is the same word. In the app the forms come from the chosen JMdict entry. The English span is checked for presence only, since translations do not map one to one.
+
+**Pitch color (Decided).** The model always writes its spans in the type-0 color, and the code sets the final color after generation. One function finds each `color: rgb(...)` inside a span in the Japanese and English sentences and replaces it with the color for the card's pitch type (5.1). The match accepts any spacing in the rgb value, because the reference's exact-string swap fails if the model writes `rgb(177,156,217)`. A reply with no colored span in either sentence, or with the target outside the Japanese span, fails the structural check and goes through the retry loop (6.6). The reference already swaps colors in code for cards loaded from the database. The pitch is resolved before generation, so the type is known when the sentence arrives. The Pitch Formatting Number leaves the prompt and the user message.
+
+**Rejected: a gloss check on the highlighted English span.** The idea was to require the highlighted English words to contain a word from the selected sense's glosses. The English highlight is often a paraphrase (for 格が上がる, "to be promoted to a higher rank", a sentence highlighted "raises his status"), so such a check would reject correct sentences and push the model toward literal wording. Highlight quality is handled in the prompt and through review tags (6.11).
+
+### 6.10 Other open prompt items
+
+- Style examples in the prompt, so sentences read like the textbooks' example sentences.
+- Moving the grammar-scope check to the end of the prompt.
+- A stated vocabulary rule: done in v3 (6.13).
+- A line that allows katakana loanwords: decided 2026-11-29 (6.5), written and tested in slice 3.
+- A line saying the learner hears the sentence without seeing it (Card 2) and must work out the target from context. Not added. Devonte wants it tested before it goes in, since it could change sentences that already work.
+- A line requiring a reason or result clause to connect logically (the 誇り sentence). Not added, because Devonte did not mind that sentence. Add it if the problem recurs.
+- A line for fixed patterns that need a particle (兄とともに). Not added. Add it if the problem recurs.
+
+### 6.11 Sentence quality findings (Decided: the prompt needs a major rewrite)
+
+Devonte reports that the current sentences often do not help him, and the prompt needs substantial work. Examples collected so far, kept as context for the new prompt and as material for its tests. More examples are added as he finds them.
+
+| Word | Meaning | Finding | Tags |
+|---|---|---|---|
+| 全般 | (see card) | The sentence used a different sense than the card's. The highlighted words did not match the meaning. The sentence gave no context for the target. | sense mismatch, highlight mismatch, no context |
+| 付録 | appendix; supplement; extra | The sentence is about a magazine with a bag and did not convey "supplement" to him. The sentence used the last meaning listed, which he had not read, and he withdrew most of the complaint after reading it. The word used for magazine (雑誌) is not in his known set. | minor sense issue, unknown word |
+| 格が上がる | to be promoted to a higher rank | Devonte did not like the sentence ("a film director released a work that raises his status"). The highlight "raises his status" is a correct paraphrase of the meaning. | none assigned |
+| (suspended card) | | The model highlighted the wrong words ("works by young directors"). Devonte suspended the card. The word was not recorded. | highlight mismatch |
+
+**Proposed tag scheme** for flagging generated sentences: unknown words, sense mismatch, highlight mismatch, no context, too complex, unnatural.
+
+Test findings from the model runs are in 6.13.
+
+Open for the rewrite: whether the sense question for multi-sense cards (4.3) and the unknown-word loop (6.6) are enough for the sense and vocabulary problems, and how the prompt should handle glosses of one sense that differ in nuance (the 付録 case).
+
+### 6.12 Proxy test of the loop (2026-11-26)
+
+A first test before the real prompt: a different model wrote one sentence for each of 28 words from Quartet chapter 4, and the prototype checker verified them. 27 of 28 passed on the first attempt (96%), and the one failure (生活費) passed on the second retry. The test used no real prompt, so it supports only the design of the loop. The real measurements are in 14.5.
+
+### 6.13 Model, prompts v3 and v4, and sentence review (Decided 2026-11-26, v4 accepted 2026-11-27)
+
+**Model (Decided).** `claude-sonnet-5-5`. Its first-attempt pass rate on the vocabulary check was about 98%, against 67 to 71% for Haiku on the same words, and Haiku's sentences had more quality problems (14.5). Sonnet returns a thinking block before the text block, so the code reads the first block of type text, and thinking tokens count against `max_tokens` (the tests used 4,000). Cost per card was not measured, and Devonte does not weigh it.
+
+**Prompt v3 (Decided as the working prompt).** The reference `system_prompt.txt` with these changes:
+1. A vocabulary and grammar scope section that names the Known words list and the Grammar list. Words outside the known list are not allowed, except particles, auxiliaries, numerals, names, and conjugated forms of listed words.
+2. A target-expression section. The Meaning is a dictionary gloss that can list several senses, most common first. The model uses the first listed sense and writes the English as a natural translation in context, not as the gloss text. A suffix or attaching word (同士, 的, 側) comes with the word it attaches to.
+3. A highlight rule. Wrap the target expression only, in the form it takes, with its conjugation endings and without surrounding particles. Any written form (kana or kanji) is allowed. Each occurrence is wrapped when the target appears more than once. The English words that translate the target are wrapped the same way.
+4. A translation rule. The English translates the Japanese as written, and an idiom gets the natural English equivalent (声をあげる in a startled context is "cried out").
+
+The output format, the sentence requirements, and the pitch formatting are unchanged.
+
+**Meaning in the app (Decided).** Generation receives exactly one sense, the one chosen at the sense prompt (4.3), as a flat list of its glosses joined by "; ", as the reference does. A card with several selected senses sends only the sense chosen at the follow-up prompt. The v3 line "can list several senses, most common first, use the first listed sense" describes input the app never sends, so the v3 results below used a different Meaning format from the app's.
+
+**Prompt v4 (Accepted 2026-11-27).** v3 with these changes:
+1. The Meaning line becomes: "The Meaning lists the English glosses of one dictionary sense, separated by semicolons. They are alternative wordings of the same sense. Use that sense. Write the English as a natural translation of the sentence in context, not as the gloss text."
+2. The model always writes the type-0 color, and the code sets the final color (6.9). The five color lines and the Pitch Formatting Number leave the prompt and the user message.
+3. The JLPT line is removed.
+4. The prompt names the two sections the app builds: "Known words" (the allowed vocabulary of 6.5, expressions joined by 、) and "Grammar list (closed)" (the contents of `known_grammar.txt`).
+
+The v4 test round sent the first JMdict sense that applies to the typed word as a flat list, used `known_grammar.txt` (grammar through Quartet 3, 179 points) with target words from later chapters, and kept the Quartet 12 seed 2 words for comparison. The user message was `Expression: <word>; Meaning: <glosses>`, with no pitch number.
+
+**Results with v4 (Sonnet 5.5, `haiku_test_v4.py`, accepted 2026-11-27).**
+
+| Run | First attempt |
+|---|---|
+| Quartet 12, seed 2 | 30 of 30 |
+| Quartet 11, seed 1, run 1 | 28 of 30 |
+| Quartet 11, seed 1, run 2 (timing added) | 28 of 30 |
+| Quartet 11, seed 1, run 3 (target blanked with ゲーム) | 29 of 30 |
+
+The Quartet 12 run had a span in both fields and the type-0 color on every sentence. The Quartet 11 misses were test artifacts: にごす typed in kana fails the highlight check, because the script compares the span with the typed word and the sentence used 濁す (the app compares with the written forms of the chosen entry, so it passes), and 母音 had a bare vowel list (the known gap in 6.6) and, with 、 as the blank, a rejected より (changed in 6.6). 弱い was a real unknown word in a sentence. The prompt is 20,011 characters with the 179-point grammar file.
+
+**Sentence review findings with v4.**
+- Stiff or awkward English: 大前提 ("basic premise") and 進行方向.
+- Added word in the English: 向かい合って became "sitting face to face".
+- Wide English highlight: 運行.
+- Weak context by ear: 学長 and 欧米人.
+- Plain: 母音.
+- The other sentences read naturally.
+
+**Meaning format in the v3 tests.** The test script sent the first three senses of the entry from the local JMdict file, numbered when there are several. The textbook glosses in the chapter files were wrong or misleading for two words (大前提 "major premise" is the logic sense, and 勝手に "at someone's convenience"), and the model carried them into the sentence or the English. In the app the user chooses the entry and the sense (4.3), and generation receives only that sense. The prompt line "use the first listed sense" then applies to a single sense, and its wording can become "the Meaning is the dictionary sense to use".
+
+**Results with v3 (Sonnet, JMdict senses).**
+
+| Run | First attempt | After retries |
+|---|---|---|
+| Quartet 12, seed 2 | 30 of 30 | |
+| Quartet 11, seed 1 | 27 of 30 | 29 after 1 retry, 30 after 2 |
+| Quartet 9, seed 1 | 30 of 30 | |
+
+The three Quartet 11 misses were 弱い (not on the known list, a real miss), a bare vowel list (checker gap), and a tokenizer difference for にごす (6.6). With the original prompt, Quartet 12 seed 2 scored 29 of 30, and the miss was どうし typed in kana, where the highlight check required the typed spelling.
+
+**Sentence review findings (tags from 6.11).**
+- Sense mismatch, fixed by the meaning format: 大前提, 勝手に.
+- Translation, fixed by the translation rule: 声をあげる.
+- Missing particle: 私は兄ともに日本へ来ました (should be 兄とともに). The checker does not see grammar errors.
+- No context by ear, swappable: 膝 (足 fits 昨日たくさん走ったから、___が痛いです equally) and 学長 (a speech at a graduation ceremony).
+- Highlight: 喚起, where the English highlight "called" covers part of "called on everyone to be careful". A split English highlight (て欲しい: "want" and "to") is acceptable to Devonte.
+- Translation, minor: おぼれる ("started drowning"). The English field holds untranslated Japanese in the 慣用語 sentence, and Devonte accepts it because the sentence works as an audio card.
+- Unnatural, minor: the word order of きっぱりと, and 雨をのがれました.
+- A card gloss can be wrong: フミフミ was glossed "to step on" in the textbook list, and the accurate gloss is "kneading".
+- Weak link between clauses: 誇り. Devonte did not mind it.
+
+### 6.14 Generation time and workers (Decided 2026-11-27)
+
+**Measured (Sonnet 5.5, prompt v4, 35 attempts for 30 words).** 6.2 s per attempt on average (median 6.2, max 8.7), at about 710 output tokens per attempt. 7.3 s per word including retries, with a worst case of 26.1 s (4 attempts). Total generation time was 218 s, which is about 12 minutes for 100 words one after another.
+
+**Pool.** The reference hands each word to a `ThreadPoolExecutor(max_workers=5)` with `submit`. The main thread is not blocked, so words beyond the fifth wait in the pool's queue and start when a worker finishes. The cost is at the end of a run, where a queue of no-input words takes rounds of 5. Estimated generation time for 100 words, with no audio or database steps:
+
+| Workers | Time | Throughput |
+|---|---|---|
+| 1 | about 12 min | 8 words/min |
+| 5 | about 2.4 min | 41 words/min |
+| 10 | about 1.2 min | 82 words/min |
+| 20 | about 37 s | 164 words/min |
+
+The wait after the last word is resolved is the queue plus one word (about 7 s, up to about 26 s with retries) plus its audio. The worker count is the setting `worker_count` (11.7), with a default of 10.
+
+**Limits (checked 2026-11-27).** The Anthropic rate-limits page lists Sonnet 5.5 on the Start tier at 4,000 requests and 400,000 output tokens per minute, and on the Build tier at 10,000 and 1,000,000. 10 workers need about 97 requests and 69,000 output tokens per minute, and 20 workers need about 194 and 138,000. The tier of Devonte's account is shown in the Console. Limits are a token bucket, and a sharp increase in traffic can return a 429 even under the limits, so the app retries on 429 and honors the `retry-after` header.
+
+---
+
+## 7. Pitch accent and furigana
+
+**Lookup keys.** Both lookups use the Expression on the card (the typed form, section 4.2) plus the reading chosen at the entry prompt.
+
+**Pitch.** Kanjium `accents.txt` has tab-separated expression, reading, and pitch numbers, and the first number is used. A match needs expression plus reading, or expression with an empty reading for kana-only words. The first number is the downstep position: 0 means heiban, 1 atamadaka, the final mora odaka, and anything between nakadaka. The card's Pitch Type field stores the type from 5.1 (0 none or skipped, 1 heiban, 2 atamadaka, 3 nakadaka, 4 odaka), and has no connection to a mora position. A skipped pitch gives an empty Pitch Accent field and type 0, so every Jido-made card with type 0 has an empty diagram. The SVG shows kana along the bottom, low and high dots, connecting lines, and a hollow final dot. Manual entries set `pitch_manual`.
+
+**Pitch fallback (Decided).** The file has a row per written form, and some forms have no row while a sibling spelling does. When the typed form plus the reading has no row, the lookup tries the entry's other written forms with the same reading, taking common forms first and the rest in the dictionary's listed order, and uses the first row found. The card keeps the typed form. The detailed log notes which form supplied the data. Example: ゴミ箱 (reading ごみばこ) has no row, and the row for ごみ箱 (first number 0) is used. In a dictionary scan, 128 entries have a common written form without a row while another form with the same reading has one. The manual downstep prompt appears only after the fallback finds nothing.
+
+**Furigana.** JmdictFurigana `furigana.json` has `text`, `reading`, and `furigana` segments (`ruby` and `rt`), with a row for each written form and reading. The lookup uses the typed form plus the resolved reading. **Decided (Draft 15):** no fallback to other written forms, since the ruby text differs between spellings. When a kanji word has no row, the reading appears in plain kana and the log records "no data found" or "mismatched reading". An Expression with no kanji (ルート, ツアー, ダウンジャケット, or a usually-kana word typed in kana such as おいしい) needs no furigana. The log records "not applicable" and counts the card as complete. For a word with no kanji, the Reading field holds the reading in plain kana, as the dictionary lists it. The rule depends on the Expression on the card, not on whether the entry has kanji forms.
+
+---
+
+## 8. Audio
+
+- Azure TTS voice `ja-JP-NanamiNeural`, mp3 at 24 kHz, 160 kbps, mono.
+- **Expression audio (Decided).** Synthesized from the Expression on the card, the typed form (section 4.2). The engine receives the typed form. The reference sends the Jisho slug, which can be a different spelling from the typed word. The file name is `jido-` plus the SHA-1 of `user_input_reading`. A mispronounced card is repaired afterward with the add-on action in section 10 (item 6), which sends the card's reading as `<sub alias>`.
+- Sentence audio is synthesized from the sentence with tags stripped. The file name is `jido-` plus the SHA-1 of that text.
+- **Writing audio in the add-on (Decided 2026-11-30).** The add-on keeps the decoded audio in memory and writes the files with `col.media.write_data` after the final check of the summary dialog (10). Anki leaves an existing file of the same name and different contents in place and stores the new one under a changed name (the original plus a hash), and `write_data` returns the name it used. The note always receives that returned name. A repaired recording therefore has a new name, and the old file stays unused until Anki's Check Media removes it. A file with identical contents keeps its name. Media files are written outside Undo (10).
+- Up to `audio_retries` retries after the first attempt (11.7), with a wait that starts at `audio_first_wait_seconds` and doubles on each retry. A failure leaves the field empty on a new card and logs the step as failed. In the add-on, a failed step leaves the field as it was (10).
+- Known limitation: rare mispronunciation for kanji with several readings (the investigation started from 三ヶ月 read as みこぜ).
+
+**Findings from the Azure documentation.**
+- `<sub alias="...">` is supported for text substitution, and no locale restriction is stated.
+- `<phoneme alphabet="sapi" ph="...">` is defined for ja-JP with a katakana-based phone set. The documentation does not describe pitch accent or downstep marking for Japanese. Its examples show a `'` stress marker, and in the sapi alphabet the stress symbol goes after the syllable. A phone the engine does not recognize returns HTTP 400.
+- Custom lexicons are PLS XML files at a public URI, with a 100 KB limit, one locale per lexicon, and no phrase-level pronunciation. Per-locale support is listed in footnotes, and support for `ja-JP-NanamiNeural` could not be confirmed.
+- Switching to `speak_ssml_async` requires XML escaping of the text and handling of HTTP 400 responses.
+- The reference shares one `SpeechSynthesizer` across its 5 worker threads. A burst test on 2026-11-27 (60 calls from 5 threads on one shared synthesizer) finished in 21.0 s (172 calls per minute) with every call succeeding. The test records only that each call completed. Slice 4 adds a check that each clip matches its text, for example by comparing the clip's duration with the length of the text.
+- fugashi with UniDic gives readings without Sudachi or MeCab. UniDic readings can be wrong, and a kana alias may change accent phrasing.
+
+**Voice (Decided 2026-11-27).** One voice, `ja-JP-NanamiNeural`, for every card, set by `voice` in `jido.toml` (11.7). About 10 existing cards carry another voice. Considered and not adopted: a random voice per card from a list, and several recordings per card with a template script that picks one at review. The Anki forum documents the script technique (it clicks a randomly chosen replay button) and one user reports a slight delay on AnkiMobile. The extra recordings need extra note fields and a larger audio repair action (10, item 6). The research on talker variability (high variability phonetic training, with a 2025 meta-analysis of 79 studies) uses human talkers and trained sound contrasts. A study of synthetic voices on vocabulary cards was not found, so no benefit is established for this use. Revisit only if proven evidence appears. The Azure ja-JP neural voices include Nanami, Aoi, Mayu, and Shiori (female) and Keita, Daichi, and Naoki (male). No comparison of their pitch accent handling was found.
+
+**Rate limits (Decided 2026-11-27).** The Speech quotas page lists real-time text to speech on the Free (F0) tier at 20 transactions per 60 seconds, not adjustable, and on Standard (S0) at 30 transactions per second by default. Devonte's resource shows the Free tier in the portal. The burst test ran 60 calls in 21 s with no failure, and his runs of up to 150 words finish in under 10 minutes, so the documented F0 limit is not observed on this resource. The audio step has a retry with backoff on HTTP 429, because Microsoft states that most 429 errors for standard voices come from voice capacity in the region, not from quota limits, and that applies on any tier. It has no rate limiter by default. At the measured 172 calls per minute, 200 calls (a 100-word chapter) take about 70 s. The free tier includes 0.5 million neural characters per month, which covers the deck, and usage on the free tier is throttled at the limit with no overage charge.
+
+**Expression audio decisions (Decided)**
+- The default stays the written word. An automatic alias was considered and rejected. Counted over the Genki and Quartet lists in the reference repository, 120 of 2,350 words with kanji (5.1%) have more than one common reading in JMdict. That is more than the 10 to 20 mispronunciations Devonte has heard, and the engine reads most of those words correctly today. A kana alias removes the kanji context the engine uses for accent, and Azure's documentation does not say how the accent turns out. A test that flags words whose card reading is not marked common flags about 25% of words, because the common flag is absent from many ordinary readings (一分 いっぷん, 九時 くじ).
+- A persistent override list is dropped for expression audio. A word gets one card, so a list entry would be used only on regeneration.
+- The repair is the per-card add-on action (section 10, item 6).
+
+**Sentence audio (Decided).** Jido has no tooling for a mispronounced word inside a sentence. The occurrence is extremely rare, and single-character words with several readings are mostly read correctly in a sentence. When it happens, Devonte retypes the mispronounced word in hiragana within the sentence and regenerates the audio with the HyperTTS add-on, as he does today. A word-to-reading override list is not built.
+
+**`<phoneme>` test (Decided 2026-11-30).** A throwaway script (`phoneme_test.py`) synthesized the pairs 雨 and 飴, 橋 and 箸, and 札 read two ways, with a `'` after the downstep mora, in katakana and in spaced notation. Devonte listened on his machine. The pitch did not change in either notation, so the `'` marker has no effect on ja-JP-NanamiNeural (hiragana notation was not tested). The tag does control the reading: 札 with `ph` for ふだ and for さつ read as written. The plain 札 reads ふだ when spoken alone and さつ inside a sentence. Decided: expression audio stays on `<sub alias>` (section 10, item 6), and no `<phoneme>` is used for sentence audio. A pitch control for the audio is not built (15, item 14).
+
+---
+
+## 9. Kanji info
+
+**Decided**
+- Appears on every generated card.
+- Shows the meanings of each kanji in the word, for example 標 as "signpost, seal, mark". The purpose is to recall what a kanji stands for when it is hard to remember.
+- Comes from a dataset, with no LLM-written text.
+- Placement is inside Notes, under the part-of-speech labels, in its own `div` so a later script can split it out. A separate field is undecided because of section 5.3.
+- Existing cards receive kanji info through the deck-wide add-on function (section 10).
+- Example: 青春 shows 青 (blue) and 春 (spring), and the word means "youth".
+
+**Source (Decided): KANJIDIC2, a local file.** The English JSON release from the JMdict-simplified project (version 3.6.2, 14.8 MB) holds 10,384 characters with English meanings. Earlier drafts gave 13,108, which is the total number of characters in KANJIDIC2. License CC BY-SA 4.0, with attribution required. An entry has `literal`, `misc` (`grade`, `strokeCounts`, `frequency`, `jlptLevel` on the older four-level scale), and `readingMeaning.groups[]` with `readings` and `meanings` (each with `lang` and `value`). Meanings are listed with the main meaning first. A kanji missing from the file gets no line. The Jisho kanji page (a scrape) is not used.
+
+**Format (Decided).**
+- At most 3 meanings per kanji, one kanji per line, in the order the kanji appear in the word, after the part-of-speech line. 青春 shows `青: blue, green` and `春: springtime, spring (season)`.
+- Kana is skipped, and a word with no kanji gets no block.
+- Line width is a soft preference, and wrapping is acceptable. The kanji is bold or similarly styled so a wrapped line stays readable. Styling is settled in slice 2, by viewing a sample block on a real card on the PC and the phone. That includes whether the styling lives in the note type's CSS or inline in the block. For reference, with 3 meanings, 158 of the 2,136 jōyō kanji produce a line longer than 35 characters (両 and 条 are the longest).
+
+**Override file (Decided, optional).** A hand-edited text file with one line per kanji (`両: both, pair`) replaces KANJIDIC2's meanings for those kanji. Without the file, every kanji uses the first 3 KANJIDIC2 meanings. When a card shows an unhelpful line, Devonte adds an entry, finds the notes by searching the Expression field in Anki, selects them, and reruns the info function (section 10) on the selected notes, which replaces the block on those cards. New cards use the file from the next run.
+
+**Mnemonics.** Devonte wants the meanings only. A mnemonic source stays optional and pluggable, with the license checked per dataset. Kodansha Kanji Learner's Course text is not bundled.
+
+---
+
+## 10. Anki add-on (Decided scope)
+
+**Architecture (Decided 2026-11-27): thin client.** The add-on collects fields from the selected notes, sends them to the Jido server on Unraid, and writes the results back into the notes. The server runs the dictionary lookup, the checker, sentence generation, audio, kanji blocks, and recoloring, so one copy of the logic and the data serves the CLI and the add-on. The Anthropic and Azure keys stay in the server's `.env`. fugashi is a compiled extension, and the Anki documentation says such packages need a separate build for each platform that matches Anki's Python version, which rules out bundling the core. The server is reachable on the home network only. Devonte uses desktop Anki at home, and the generation actions need the internet for Anthropic and Azure anyway. Outside access stays a later decision, for example a long stay away from home. The add-on's Anki config holds the server's LAN address together with the note type mapping (6.5).
+
+**Calls (Decided 2026-11-27).** Two stateless calls, matching the CLI, where resolution is interactive and generation overlaps it.
+- **Resolve.** For one word the server returns the decisions needed: entry, reading, sense, duplicate, and pitch. The add-on shows each in a dialog.
+- **Generate.** When a word's choices are made, the add-on sends that word's generate call at once. The server runs these in parallel up to `worker_count` (11.7) and returns the finished fields and the audio. **Decided 2026-11-30:** the audio travels in the response, one base64 string per file with its `jido-` file name, so no separate download endpoint exists. The add-on decodes each file and writes it into Anki's media folder after the final check, and the note receives the file name that Anki returns (section 8).
+
+The server keeps no session between the calls. The duplicate check ignores the note being regenerated (4.6). The payload shapes are in section 4.4.
+
+**Summary dialog (Decided 2026-11-27).** Before writing, one non-modal dialog per run lists the notes selected, the notes refused with reasons, the notes whose Pitch Accent diagram will be cleared, and the notes whose sentence kept unknown words. The Anki browser stays usable while it is open, and a button beside each group opens those notes in a browser search. On confirm, the add-on runs the final check and the write inside one `CollectionOp`. Anki runs one operation at a time, so nothing else touches the collection between the check and the write. The check re-reads each note and compares the fields the action reads or writes with their contents when the note was first read. A note whose contents differ is skipped and listed as "changed during the run", so edits made while the dialog was open are never overwritten. The comparison replaces a modified-time check, because the time has a precision of one second and also changes when only a tag changes. **Decided 2026-11-30:** the progress window during generation and the summary dialog stay non-modal. After Confirm, the final check and the write run behind an application-modal progress window that blocks the rest of Anki, and the window closes when the write ends, before the log appears. The write uses the progress window that `CollectionOp` shows by default. Anki's source (checked 2026-11-30) sets that window application-modal and shows it after a short delay, about 600 ms unless the call asks for it sooner. Slice 9 verifies that it blocks interaction with the other Anki windows while the changes are applied, and if it does not, an own application-modal dialog replaces it (15, item 27). The build also confirms that the Browse editor has saved a note it has open before the final check reads it. After writing, the add-on shows a log with the groups of section 12 (cards updated, refused, no match found) and a group for notes that failed. **Failed steps (Decided 2026-11-30):** when a step fails for a note (a server error, a timeout, a failed audio call), the add-on leaves the affected fields as they were and lists the note under "Failed" with the step. A failed step never blanks a field that already holds content. A sentence step in which no attempt returns a sentence that contains the target (6.6) counts as a failed step, so the old sentence stays. A kept sentence with a highlight problem is written and listed with the notes whose sentence kept unknown words. Sentence, Sentence Meaning, and Sentence Audio are written together or not at all, so a new sentence never sits beside the old sentence's audio. No per-card preview of the new content is shown, and review happens in Anki. Undo through Edit → Undo is unverified (15, item 27).
+
+**Build order (Decided 2026-11-27).** Slice 9 builds the actions in this order, and each one reuses the pieces of the earlier ones.
+1. Skeleton and known-word sync (item 3): config loading, a menu entry, the server-off message, the `is_known` rule from the review log, and the upload. This also runs the check in 15, item 28.
+2. Recolor (item 7): reading the selected notes, the summary dialog, the final check and write in one operation behind the modal write window, and the undo question (15, item 27).
+3. Audio from the card's reading (item 6): the audio in the server's response and the write into Anki's media folder under the `jido-` names.
+4. Sentence action (item 8): the checks, the generation call, and the group of notes whose diagram is cleared.
+5. Info function (item 5) and the sentence check (item 9), which share the choice of deck or selection and the preview count.
+6. Browser button (item 1): the resolve dialogs, the parallel generate calls, and the network calls off the main thread. It depends on the most unconfirmed Anki APIs (15, item 27), so it comes after the shared parts are in place. The old-note conversion (item 4) follows it.
+
+**Configuration (Decided 2026-11-27).** The add-on reads Anki's own add-on config (Tools → Add-ons → Config) at startup.
+
+```json
+{
+  "server_url": "http://<server LAN address>:<port>",
+  "request_timeout_seconds": 120,
+  "known_word_decks": ["<main vocab deck>"],
+  "note_types": {
+    "Jido Model": {
+      "expression": "Expression",
+      "meaning": "Meaning",
+      "reading": "Reading",
+      "sentence": "Sentence",
+      "sentence_meaning": "Sentence Meaning",
+      "pitch_accent": "Pitch Accent",
+      "pitch_type": "Pitch Type",
+      "audio": "Audio",
+      "sentence_audio": "Sentence Audio",
+      "notes": "Notes",
+      "deciding_card": "Card 2"
+    },
+    "Japanese vocab": {
+      "expression": "Expression",
+      "meaning": "Meaning",
+      "reading": "Reading",
+      "sentence": "Sentence",
+      "sentence_meaning": "Sentence Meaning",
+      "pitch_accent": "Pitch Accent",
+      "pitch_type": "Pitch Type",
+      "audio": "Audio",
+      "sentence_audio": "Sentence Audio",
+      "notes": "Notes",
+      "deciding_card": "Card 2"
+    }
+  }
+}
+```
+
+- `server_url` holds the server's LAN address as one string. A fixed address or hostname keeps it valid between sessions.
+- `request_timeout_seconds` is a starting value. One word takes about 7 s to generate and up to about 26 s with retries (6.14), plus audio. It is adjusted after real runs.
+- `known_word_decks` is a list. The known-word sync reads the notes of the configured note types that sit in these decks (6.5). Adding a deck later means adding a name. The info function asks for its deck each time, so this list does not limit it.
+- `note_types` maps field names in Devonte's collection to the roles the actions use. It is internal to the add-on, and the server's card model (5.1) is unaffected. Each action reads or writes only the fields named here, so the Screenshot field on `Japanese vocab` stays untouched. `Jido Model` and `Japanese vocab` have the same structure and use the same field names.
+- `deciding_card` names the card of the note that decides known status. It is a card of the note, and no field holds it. A note type with one card names that card.
+- The exact note type names and the Card 2 template name are confirmed against the collection at build time (15, item 27).
+- The mining deck is a later config entry. Its note type has a different structure, and it is outside version one (6.5).
+
+**Dialogs and menus (Decided 2026-11-30).** The mockups were drawn in the design chat.
+- **One window.** A run uses one question window that is reused for every question. Its contents change from word to word (entry, reading, sense, duplicate, pitch), and the window shows the word and a counter.
+- **Highlight, then Enter.** A choice is highlighted first, and Enter accepts what is highlighted. Keys 1 to 9 highlight an option, and pressing the same key again removes the highlight. Options numbered 10 and above are chosen with the arrow keys, Space, or the mouse. There are no timers. `S` skips the word and `M` opens the own-meaning field. The window also has buttons for Skip and Own meaning.
+- **Single and multiple choice.** Only the sense prompt allows several choices (4.3). The entry, reading, and sense-for-sentence prompts take one.
+- **Pitch prompt.** A text field that takes a number from 0 to the mora count (4.3), with a Skip button. The prompt shows two links built from the card's Expression: `https://www.gavo.t.u-tokyo.ac.jp/ojad/search/index/word:<Expression>` (OJAD) and `https://bunpro.jp/vocabs/<Expression>` (Bunpro). The prompt appears only when Kanjium and its fallback have no data (7). Other dictionaries were considered, and Wiktionary was declined.
+- **Duplicate prompt.** Shows the existing card's meaning. Enter means Skip.
+- **Progress display.** A non-modal window that shows the count of words resolved and generated. Anki stays usable while it is open, and closing it does not stop the run.
+- **Summary window and info window.** The summary window before writing is the one in this section's Summary dialog paragraph. The deck-wide info function (item 5) has its own window with the deck choice, the preview count, and a Run button.
+- **Menu layout.** A "Jido" menu in the Anki Browse window holds the actions in this order: the browser button (item 1), Recolor sentences (item 7), Regenerate audio (item 6), Generate sentence and audio (item 8), Check sentences (item 9), and Add kanji meanings (item 5). "Sync known words now" (item 3) sits in the main window's Tools menu. The exact entry names are confirmed at build (15, item 27). The server calls are the same in any layout.
+
+1. **Browser button.** For the selected notes, read the Expression field and regenerate every field as the CLI does. Overwrite means regenerate everything. Its main use is bringing notes that never went through the pipeline, such as the 352 old notes, up to date from the Expression alone (Decided 2026-11-28). Reading and sense questions go through the decision interface (the resolve call above). Multi-selection should work, since add-ons acting on several selected browser notes exist. Confirm the API when building.
+2. **One-time cleanup of old notes (Decided 2026-11-27, no add-on code).** The Front field of the old-format notes needs cleaning once, so it is done with Anki's Find and Replace (Notes → Find and Replace, one field, regular expression ticked, selected notes only), and the add-on has no cleaning code. Devonte has 352 notes of the old type. The passes run on the Expression field after the note type change (the field is called Front before it):
+   1. Remove bracketed readings: find `\[[^\]]*\]`, replace with nothing.
+   2. Remove parentheticals: find `（[^）]*）` and then `\([^)]*\)`, replace with nothing.
+   3. Remove spaces: find a space and then a full-width space, replace with nothing. A space stored as `&nbsp;` in the HTML needs a test on a few notes first.
+   4. Remove one trailing 。: find `。$`, replace with nothing.
+   5. Refused by search and fixed by hand: `"front:*～*" or "front:*〜*" or "front:*＋*"` lists notes with grammar patterns or several items in one field (after the conversion, search `expression:` in place of `front:`). Dot ellipses are found the same way.
+
+   The cleanup, the conversion, and the regeneration run in one sitting after a recent backup (item 4). Each pass is tried on three or four notes first, and Edit → Undo reverses a wrong pass. The regeneration does not lemmatize: a conjugated form (知っています, 結構です) goes to lookup as typed, and the no-match list catches it. The reading inside the brackets is discarded, because the reading prompt supplies it.
+
+   **Numbers.** The export (2,387 notes) has no header row and no note type column. The 384 notes with no sentence were taken as the old-format notes, and the first column was taken as the Front field. Of the 384, 267 are clean and found in the local JMdict, 79 are found after cleaning, 21 are refused by pattern search (rule 5), and 17 have no match (勉強する and 電話する go through the suffix fallback, and 知っています, 結構です, 田中さん, and 三時間半 are examples of the rest). Devonte now has 352 old-type notes, and the regeneration log reports the current numbers. The parity test (14.4) confirms the field mapping on the real data.
+
+   **Sentence brackets (done 2026-11-27).** Furigana brackets are not wanted in any Sentence field. In the export, 378 of 2,003 notes with a sentence had `[...]` groups, and 384 notes changed in total once the spaces before kanji were removed. Two Find and Replace passes on the Sentence field (`\[[^\]]*\]` replaced with nothing, then ` ([\p{Han}々])` replaced with `${1}`) cleaned all of them, and the browser search found no brackets afterwards. Jido has no bracket handling for sentences. The Reading field keeps its brackets.
+3. **Known-word sync (Decided).** After desktop Anki finishes a sync (the `sync_did_finish` hook exists), the add-on uploads each note of the configured note types to the Jido server, using the config mapping from section 6.5. Each row carries the note ID, note type, Expression, the Reading field as it is, Meaning, and an `is_known` flag that the add-on computes from the review log with the rule in 6.5. The server converts the Reading, inserts new notes, updates changed ones, and removes notes that no longer exist. The first version uploads a full snapshot each sync (about 2,316 notes). A menu item, "Sync known words now", sends the snapshot without waiting for an Anki sync. When the server is off at upload time, the add-on shows a one-line message and nothing else breaks.
+4. **Old cards (Decided 2026-11-27).** 352 notes use the old note type, with Front and Back fields. The conversion runs in one sitting after a backup:
+   - Before the first change, Devonte makes a backup and checks that it restores (Decided 2026-11-30). File > Create Backup excludes media, and a .colpkg export with "include media" includes it. A restore loses every change made since the backup, so the test runs in a way that leaves the live collection alone, for example in a spare profile. The exact steps are checked at that time.
+   - The cleaning passes on the Front field (item 2).
+   - Devonte changes the note type by hand (Change Note Type) to Jido Model. The old reverse card (English on the front) maps to the new Card 2 and keeps its scheduling. Review history belongs to the card and is expected to follow it. The Anki documentation says the scheduling is unaffected and does not mention review history, so one converted card is checked in Card Info (15, item 28).
+   - The browser button (item 1) regenerates every field of the selected notes. A word with no dictionary entry goes to the no-match list, and Devonte fixes it by hand, for example by changing the Expression to a form JMdict has (興味がある to 興味).
+   - A word that exists as a newer card raises the duplicate prompt (4.6), which defaults to skip, and Devonte deletes the old note afterward. Anki's Find Duplicates on the Expression field covers differences in expression or reading.
+   - The old Card 2 history makes the old words known (6.5). Words Devonte wants to relearn are reset afterwards with his usual options and stay in the known set.
+
+   A check on 39 notes with a blank Pitch Type (2026-11-27), mostly old words: the lookup of 4.2 finds an entry for 25 and none for 14 (そうですか, 週間前, 薬を飲む, 熱がある, 興味がある, せきが出る, 連れて帰る, 方がいいです, and others). Devonte handles those 14 himself, as in any bulk run.
+5. **Deck-wide info function (Decided).** A command applies an info block to every note of a chosen deck or to the notes selected in the browser (Decided 2026-11-27), so existing cards gain the block retroactively. It replaces the block's `div` when present and adds it otherwise, so a second run changes nothing, and it changes only the Notes field (Decided 2026-11-28). It shows a preview count before writing. The data comes from the server (Decided 2026-11-27): the add-on sends the Expressions of the chosen deck, and the server returns each block, using the KANJIDIC2 file and the override file (9) that live there, so the data has one location. The function is generic: each kind of info is a named block with a data source and a block definition. Kanji meanings (section 9) is the first block. A JLPT level shown as a note would be a second block that needs a data source and a definition, with no new function or button. The target field is a config entry per note type, so the same command can serve the mining deck later: a note type with no Notes field names another field, or the add-on adds one with `add_field`. Both `Jido Model` and `Japanese vocab` have a Notes field, so the first version needs no `add_field`. The mining deck is outside version one (6.5).
+
+6. **Regenerate audio from the card's reading (Decided).** A second browser action for the selected notes. For each note it reads the Reading field, converts it to plain kana (the conversion in section 6.5), synthesizes the expression with `<sub alias="reading">`, and replaces the Audio field. The server does the conversion and the synthesis. It repairs a mispronounced card in one click, with no list to maintain. Kept on 2026-11-28: HyperTTS can do the same job, and this action spares changing the Expression to kana and back. Switching the expression call to SSML requires XML escaping of the text and handling of HTTP 400 responses (section 8). The add-on saves the new recording with `col.media.write_data` after the final check and puts the file name that Anki returns into the Audio field (section 8). A repaired card gets a new file name, and the old file stays unused until Check Media removes it. Media files fall outside Undo. Slice 9 confirms that Anki and AnkiMobile play the new audio after a sync, and if one does not, the file name will include the alias (15, item 27).
+
+7. **Recolor sentences from the Pitch Type field (Decided 2026-11-27).** A third browser action for the selected notes. For each note it reads Pitch Type and sets the color in the sentence spans of Sentence and Sentence Meaning to match, using the function in 6.9, with no regeneration. After Devonte changes a card's pitch number, one click recolors it, which replaces the manual highlighting. The server runs the color function. The action changes the sentence colors only. The Pitch Accent diagram stays as it is, because Pitch Type does not record where a nakadaka drop falls, so the diagram cannot be rebuilt from it.
+
+8. **Generate sentence and audio from the card's fields (Decided).** A browser action for the selected notes that starts from the fields already on the note, with no dictionary lookup and no prompts. It reads Expression, Meaning, Reading (converted to plain kana as in 6.5), and Pitch Type. It runs the generation loop (6.6) with the Expression as the target and the Meaning as the sense, synthesizes the sentence audio, synthesizes the expression audio from the Reading with `<sub alias>` (item 6) when the Audio field is empty, and sets the span color from Pitch Type (6.9). It works on several selected notes. Its routine use is regenerating the sentence of an existing card (Decided 2026-11-28). It is also the route for words with no dictionary entry: Devonte builds the note by hand with Expression, Meaning, Reading, and the pitch fields, then clicks one button. Item 1 regenerates the whole card from the Expression with prompts, and this item fills only the generated fields from fields that already exist. **Checks (Decided 2026-11-27).** A note is refused, left unchanged, and listed with its reason when Expression is empty, Meaning is empty, Reading is empty, Reading contains a character other than hiragana, katakana, or ー after the 6.5 conversion, or Pitch Type is neither blank nor a single digit from 0 to 4. A blank Pitch Type counts as 0, and the action writes 0 into the field. When the final Pitch Type is 0 the action also clears the Pitch Accent field, because every Jido-made card with type 0 has an empty diagram (7), and the summary dialog lists those notes as their own group. Notes with type 1 to 4 keep their diagram. The action replaces Sentence, Sentence Meaning, and Sentence Audio, writes Audio only when the field is empty (Decided 2026-11-28), and leaves every other field alone. The server runs the generation and the audio.
+
+9. **Check sentences for unknown words (Decided 2026-12-02).** A browser action for the selected notes or for a chosen deck, like the info function (item 5), with the same preview count before it runs. For each note the add-on sends the Expression, the Reading, and the Sentence to the server. The server strips the HTML tags from the Sentence and runs the same checker and the same allowed-vocabulary builder that generation uses (6.5, 6.6), so the scan has no rule set of its own and `avoid_words.txt` applies. The allowed vocabulary is the generation sources without the import-file tier: the deck's known words, the recent words of the last `window_days` days, and `extra_known_words.txt`. A `window_days` of 0 gives strict mode. The note's own Expression is exempt. The server returns the unknown words of each sentence. The add-on tags every note that has at least one with `jido-unknown-words` (**Proposed** tag name) and changes nothing else. A second run removes the tag from a note that now passes and adds it to a note that fails, so the tag shows the latest scan. A note with an empty Sentence is skipped and listed. A report window lists the unknown words by the number of sentences each affects, as plain text that can be copied into `extra_known_words.txt` (15, item 16), and a button opens the tagged notes in a browser search. Devonte then selects them and runs the sentence action (item 8). On the 2,003 sentences of the export, the prototype checker passed 69.0% (6.6), so a first scan is expected to flag a few hundred notes. That figure predates the katakana rule and the extra-known list, so the real count will be lower. The recent words come from `generation_attempts`, which holds only cards the rebuild generated, so recent cards from the old Jido are not in the window, and the first scan flags them when their sentences use each other's words and the cards have not reached review. Devonte reviews the flagged notes and decides which sentences to regenerate (**Decided 2026-12-02**). The action builds after the checker (slice 7).
+
+Facts that shape the design:
+- Add-ons run only in desktop Anki. Phone reviews reach the add-on after the desktop syncs. A stale mirror lacks the words added since the last sync and still holds the words suspended or deleted since. The effect is small: a sentence may use a word that was put on hold, and a deleted word still raises the duplicate prompt until the next sync. Cards added on the phone appear after the next desktop sync, and the CLI start line shows the time of the last sync (11.2).
+- Anki 2.1.57 and later include a self-hosted sync server. Hosting one on Unraid would let Jido read the collection without the desktop. **Open, optional, later.** The add-on route comes first.
+- Development uses a Python virtual environment with the `anki` package.
+
+---
+
+## 11. Database and API
+
+### 11.1 Jobs
+
+1. **Deck mirror.** Known words and duplicate detection, because CLI and web clients cannot read Anki.
+2. **Generation log.** One row per sentence attempt, for measuring unknown-word rates, tuning the prompt, and the recent-words window (6.5).
+
+Settings are not stored in the database. They live in `jido.toml` (11.7).
+
+**Dropped: saved choices.** The reference stored reading, sense, and manual pitch choices so repeat runs skipped prompts. Devonte chooses reading and sense on every run regardless, repeats words only after a crash, and a repeated word is caught by the duplicate check (4.6). The sentences and audio the reference saved are not needed for a single user, and expression audio files keep their hash names on disk (11.3).
+
+### 11.2 Tables (Decided 2026-11-27)
+
+The database has two tables. The reference's `expressions`, `meanings`, and `sentences` tables are dropped (11.1, 11.3). Dropped in this design: a `settings` table (the last sync time is `MAX(updated_at)` over `known_words` and shows in the CLI start line (13.1), so it needs no stored value, and the empty-list guard in 6.7 reads the list itself), an `attempt_unknown_words` table (a JSON column does the same job), a known-since date, and a run ID (the log file prints per-run numbers, and a date range or the prompt version gives the same grouping across runs).
+
+**Timestamps (Decided 2026-11-28).** Timestamps are stored as UTC Unix seconds, as in Maika. Times shown in the logs use the `timezone` setting (11.7). The examples below show them as dates for reading.
+
+**known_words.** The deck mirror. One row per note of the configured note types, in any state. The add-on uploads a full snapshot after each Anki sync, and the server replaces its copy. **Decided 2026-11-30:** the replace (delete all rows, insert the snapshot) is one transaction, so an interrupted or failed upload leaves the previous copy in place, and the server rejects an empty snapshot. Every row of a snapshot carries the same `updated_at`, so the time of the last successful sync is `MAX(updated_at)`. The CLI start line shows it (13.1), and no table holds it.
+
+| Column | Content |
+|---|---|
+| note_id | Anki note ID, the row key. It stays the same when the note is edited in Anki. |
+| note_type | `Jido Model` or `Japanese vocab` |
+| expression | The word as on the card |
+| reading | Plain kana, converted from the bracket format (6.5). The checker and the duplicate check compare against it. |
+| meaning | The Meaning field text. The duplicate check uses it (4.6). |
+| is_known | 1 when Card 2 has ever reached review and is not suspended, set by the add-on (6.5). Otherwise 0. |
+| updated_at | The sync that last wrote the row |
+
+An example (the values are illustrative):
+
+```
+note_id        note_type       expression  reading   meaning              is_known  updated_at
+1704067200000  Jido Model      食べる      たべる    to eat; to live on   1         2026-11-20
+1731002400000  Jido Model      登山        とざん    mountain climbing    0         2026-11-20
+1698500000000  Japanese vocab  本棚        ほんだな  bookshelf            1         2026-11-20
+```
+
+The known list for the prompt and the checker is the rows with `is_known` of 1. Duplicate detection reads every row. A new card that has not reached review and a suspended card both have `is_known` of 0 and stay in the table.
+
+**generation_attempts.** One row for every reply the model returns, including rejected and invalid ones. Regenerating a card adds rows and keeps the earlier ones, because the log is a history (**Decided 2026-11-30**).
+
+| Column | Content |
+|---|---|
+| id | Row key |
+| word | The target word of the attempt (generation input) |
+| reading | The reading chosen for the card (generation input) |
+| meaning | The sense glosses sent to the model (generation input) |
+| attempt_number | 1 to 4 |
+| japanese, english | The full sentence with its spans. Both are empty when the reply held no sentence. |
+| unknown_words | JSON list of the words the checker rejected. Empty when the attempt passed. "Which words cause the most retries" is a query over this column with SQLite's `json_each`. |
+| kept | 1 for the attempt that went onto the card, 0 for the others. When the retries run out, the kept attempt is chosen by the order in 6.6 (valid structure first, then the fewest unknown words), and its unknown words and problem stay in their columns. A card with no sentence keeps the last attempt, whose `japanese` and `english` are empty, so every created card has one kept row and contributes its target to the window. |
+| problem | Nullable. A short code for a structural failure of the reply: `invalid_json`, `missing_field`, `no_span`, or `target_not_in_highlight`. Empty when the structure passed. |
+| prompt_version, model, jmdict_version | For comparing results across prompt, model, and dictionary changes. `jmdict_version` holds the version and the dictDate, for example `3.6.2 (2026-11-23)`. |
+| created_at | The window in 6.5 takes the distinct `word` and `reading` pairs of `kept` rows created within the last N days |
+
+An example (illustrative):
+
+```
+id 4022   word 目指す   reading めざす   meaning to aim at; to aim for
+attempt_number 2
+japanese  私は日本語の先生を<span ...>目指して</span>います。
+english   I am <span ...>aiming</span> to become a Japanese teacher.
+unknown_words []
+kept 1   prompt_version v4   model claude-sonnet-5-5   jmdict_version 3.6.2 (2026-11-23)
+created_at 2026-11-27 23:14:09
+```
+
+### 11.3 Sentence cache (Decided: none)
+
+Jido has no sentence cache. A sentence fits the known set at one point in time, and the Anki card is the stored copy of the sentence. A repeated word is caught by the duplicate check (4.6). Generated attempts stay in `generation_attempts` for tuning the prompt and for the recent-words window (6.5). Nothing reads them back to reuse a sentence. Expression audio files stay on disk under their hash names (11.6).
+
+### 11.4 Engine and hosting (Decided)
+
+SQLite, on the home server (Unraid, reached on the home network by its LAN address; outside access is not set up and is a later decision). A 20,000-row known-word table is well within SQLite's range. The writers are the sync and up to `worker_count` generation workers, which each insert attempt rows, and the server and the CLI are separate processes on the same file (11.8). The database runs in WAL mode with foreign keys on, which allows one writer at a time and queues the others. **Decided 2026-11-30:** each thread opens its own connection, every connection sets an explicit busy timeout of 5 seconds, and each write is one short transaction (one attempt row, or one snapshot). At 10 workers each worker writes about once per 6 seconds, so waits stay short.
+
+### 11.5 API
+
+The reference's `/data` endpoints (GET, POST, PATCH) are dropped with saved choices. The endpoints are known-word sync, log writes, a read of the recent-words window, and the add-on calls of section 10: resolve, generate (per word), the sentence action, audio from the reading, recolor, the kanji block, and the sentence check. The payloads of resolve and generate are in 4.4. **Open, lower priority (Decided 2026-11-27):** a shared secret on the endpoints. The server is reachable on the home network only, and any device there could call an endpoint that spends Anthropic and Azure money, so the secret is added once the server exists. Outside access, if it is ever set up, makes it required.
+
+### 11.6 Audio storage and cost
+
+Audio files sit beside the database on the home server, so cache hits work inside the home network. Anthropic and Azure usage is billed to Devonte.
+
+### 11.7 Configuration file (Decided 2026-11-27)
+
+Settings live in `jido.toml`, a hand-edited file next to `known_grammar.txt`, `extra_known_words.txt`, `checker_stems.txt`, `avoid_words.txt`, and the kanji override file. Devonte opens it, changes a value, saves, and runs the program. A value is read when the program starts, and each setting is built in the slice that first needs it.
+
+```toml
+# jido.toml
+
+# Decided
+window_days      = 14    # recent-words window (6.5)
+sentence_retries = 3     # retries after the first attempt (6.6)
+worker_count     = 10    # parallel generation (6.14)
+continue_every   = 25    # "keep going?" prompt in file import (4.1)
+deck_name        = "日本語：単語"   # default deck name in the .apkg (13.1)
+input_delimiter  = "\n"   # how a word file is split (4.1)
+kanji_meanings   = 3     # meanings per kanji (9)
+
+# Starting values, adjusted after real runs
+audio_retries            = 3
+audio_first_wait_seconds = 1   # doubles on each retry (8)
+
+# Selectable
+model      = "claude-sonnet-5-5"
+max_tokens = 4000
+voice      = "ja-JP-NanamiNeural"
+timezone   = "America/Los_Angeles"   # time zone for times shown in logs (11.2)
+```
+
+`sentence_retries` has this name to keep it apart from the audio retries and the 429 retries. API keys and the Azure endpoint stay in `.env`. The add-on's note type and deck mapping stays in Anki's own add-on config (6.5), because the add-on runs inside Anki and cannot read this file. The data folder is found through the environment variable `JIDO_DATA_DIR` (11.10), and `jido.toml` lives inside it, so the file has no `data_dir` setting.
+
+### 11.8 Deployment (Decided 2026-11-28)
+
+The server runs as a Docker container on the Unraid machine, which is reached on the home network. Devonte has not built a container before, and he learns the steps as the build proceeds.
+
+- **One image, two entry points.** The image holds the server and the CLI, with Python, the libraries, and fugashi with UniDic. The server container runs 24/7 and answers the add-on, as the current FastAPI backend does. To import a chapter, Devonte opens the container's console from Unraid's Docker tab, or runs `docker exec -it`, and starts the CLI inside it. He runs the CLI on the Unraid server today, so the workflow stays the same. The CLI and the server share the data folder and the database.
+- **Build.** In Unraid's terminal, `git clone` the repository into `appdata` and run `docker build`. Then add the container in the Docker tab with the image name, the port, the folder mapping, and the API keys as settings. The Docker Compose plugin is not needed for one container.
+- **Update.** Run `git pull` and `docker build`, then recreate the container. A later option is to have GitHub build the image and have Unraid pull it, added if the manual update becomes tedious.
+- **Data folder.** One folder on the array is mapped into the container and holds everything the user owns. The layout is in 11.10. The new folder's name differs from the existing `appdata/jido` of the current backend, which stays untouched as an archive. Devonte opens `input` and `exports` over the network share and imports the `.apkg` into Anki.
+- **Outside the folder (Proposed).** The code, the card templates, and the system prompt come from the repository and the image. UniDic is installed in the image. The API keys sit in the container's settings, which Unraid keeps on its flash drive. `.env` serves local development.
+- **Old backend.** The new server replaces the current FastAPI backend and its database. The old database file is copied somewhere safe before the old container is removed, since the new design drops the old tables.
+
+### 11.9 Backups and migrations (Decided 2026-11-28)
+
+**Backups.** The Appdata Backup plugin on Unraid backs up each container's appdata in its own archive. Devonte's schedule is daily at 5 a.m., with the last 14 days kept. The plugin stops a container for its backup, so the Jido server is offline for a short time then, and the add-on shows its one-line server-off message (10, item 3). The plugin also saves each container's config. Once the Jido container maps the data folder, the plugin includes the whole folder. A folder with no container, such as the old backend's `appdata/jido`, goes in through the plugin's extra-files option. The plugin keeps a log, and Devonte checks it after the first scheduled backup of the Jido container. Occasional failed backups (tar verification) appear on other containers.
+
+| Data | If lost |
+|---|---|
+| Dictionary data | Downloaded again |
+| `known_words` table | Rebuilt by the next Anki sync |
+| Audio files | Anki holds its own copies |
+| Hand-edited files and `jido.toml` | Rebuilt by hand |
+| `generation_attempts` table | Lost. It feeds the recent-words window (6.5) and the retry statistics. |
+
+Backing up the whole folder covers all of these.
+
+**Migrations.** Migrations are numbered SQL files in `migrations/` (`001_create_tables.sql`, `002_add_column.sql`). The version number lives in the database's own header (`PRAGMA user_version`), so no extra table exists. At startup the server reads the number, applies each newer script in order, and updates the number. Before applying a script, the server backs up the database with `sqlite3.Connection.backup`. A plain file copy of a live database is never used, because WAL mode keeps recent writes in a separate file. No migration library is used, since the schema has two tables.
+
+---
+
+### 11.10 Folder layout (Decided 2026-11-29; locations Proposed)
+
+Two separate layouts: the repository (the code, on GitHub) and the data folder (the user's files, on Unraid). They follow the usual Python conventions.
+
+**Repository.** The code sits under `src/`. Claude Code proposed the layout below in slice 1 (task 1), and Devonte approved it on 2026-12-02. Compared with the earlier sketch, the duplicate check moves to `resolution/` because it reads the deck, and the decision interface, the summary and log builders, and the generation pipeline each have a place. Module names inside a package can still change with Devonte's approval (section 2).
+
+```
+jido/
+├── .github/workflows/ci.yml     ruff and pytest on every pull request
+├── .claude/
+│   ├── settings.json            hook, permission rules, attribution (14.7)
+│   └── hooks/stop_checks.py     the Stop hook script (14.7)
+├── docs/
+│   └── jido-design.md
+├── migrations/                  numbered SQL files
+├── scripts/
+│   ├── cut_jmdict_extract.py    cuts the pinned test extract (slice 1)
+│   ├── parity_check.py          parity test on the real deck, 14.4 (slice 1)
+│   ├── seed_known_grammar.py    (slice 3)
+│   └── save_api_replies.py      saves real API replies as fixtures (slice 3)
+├── src/
+│   └── jido/
+│       ├── settings.py          jido.toml loader (slice 1)
+│       ├── kana.py              hiragana and katakana conversion (slice 1)
+│       ├── lookup/              jmdict, index, matching, fallbacks (slice 1)
+│       ├── resolution/          decisions, resolver, duplicates, deck_mirror (slice 1)
+│       ├── cards/               furigana, pitch, kanji, notes (slice 2)
+│       ├── sentences/           grammar, prompt, reply, color (slice 3);
+│       │                        checker, vocabulary, loop (slice 7)
+│       ├── prompts/             system_prompt.txt (slice 3)
+│       ├── audio/               azure, files, clip_check (slice 4)
+│       ├── export/              genanki package (slice 5)
+│       ├── templates/           card HTML and CSS (slice 5)
+│       ├── db/                  connection, migrate, known_words, attempts (slice 6)
+│       ├── runlog/              summary and detailed log builders (slice 6)
+│       ├── pipeline.py          per-word generation and worker pool (slice 6)
+│       ├── server/              app, routes, schemas (slice 6)
+│       └── cli/                 main, session, screen, answers (slice 8)
+├── addon/                       the Anki add-on, a thin client (10)
+├── tests/
+│   ├── unit/                    mirrors the packages under src/jido/
+│   ├── db/                      empty until slice 6
+│   ├── integration/
+│   ├── support/                 helpers such as the scripted answerer
+│   ├── fixtures/                saved API replies, pinned JMdict extract
+│   │                            with its EDRDG attribution note
+│   └── conftest.py
+├── Dockerfile
+├── pyproject.toml
+├── CLAUDE.md
+├── README.md
+├── LICENSE
+├── .env.example                 key names with no values
+└── .gitignore
+```
+
+The `addon/` folder sits in the same repository and has its own code, because Anki runs it and it cannot import the server's modules.
+
+**Data folder.**
+
+```
+jido-data/
+├── jido.toml
+├── known_grammar.txt
+├── extra_known_words.txt
+├── checker_stems.txt
+├── avoid_words.txt
+├── kanji_overrides.txt          optional
+├── dictionaries/                JMdict, KANJIDIC2, accents.txt, furigana.json
+├── jido.db
+├── audio/                       jido-*.mp3
+├── input/                       word files placed by the user
+└── exports/                     .apkg files and import logs
+```
+
+**Locations (Proposed).**
+
+| Item | Unraid | PC |
+|---|---|---|
+| Repository clone | `/mnt/user/appdata/jido-rebuild/` | for example `~/repos/jido-rebuild/` |
+| Data folder | `/mnt/user/appdata/jido-data/`, mapped to `/data` in the container | `data/` inside the clone, listed in `.gitignore` |
+| API keys | variables in the container settings (11.8) | `.env` in the clone, never committed |
+
+**`JIDO_DATA_DIR`.** The program reads the data folder's path from the environment variable `JIDO_DATA_DIR`, with `./data` as the default in development. The chain on Unraid has three links: the container settings map the host folder to `/data`, the Dockerfile sets `ENV JIDO_DATA_DIR=/data`, and the program loads `jido.toml` and every other file from that path. The program never sees the host path. On the PC the variable stays unset unless a different folder is wanted.
+
+---
+
+## 12. Failure handling and logging
+
+### 12.1 Step statuses (Decided)
+
+Each card has a status per step: dictionary lookup, furigana, pitch, sentence, expression audio, sentence audio. The reference's "partial failure" label is retired, since it covered cases that needed no data and cases where the user stepped in. The new statuses:
+
+| Mark | Meaning | Examples |
+|---|---|---|
+| ✓ | Done | |
+| ✎ | Entered by the user | pitch entered manually |
+| – | Skipped or not applicable | pitch skipped by the user, furigana for a kana-only word |
+| ✗ | Failed | no dictionary match, a kanji word with no furigana data, a failed API call |
+
+### 12.2 Summary layout (Decided)
+
+The summary has two groups.
+
+**Cards created.** A card exists. The group lists the cards that need a look:
+- **Needed your input:** steps entered by hand.
+- **Skipped by you:** steps skipped, for example pitch.
+- **Data gap:** a kanji word whose furigana or pitch data is missing from the data sets even after the fallback.
+- **Sentence has unknown words:** a sentence kept after the retries ran out (6.6), listed with its unknown words.
+- **Sentence highlight problem:** a sentence kept because no attempt had a valid structure (6.6), listed with its problem (`no colored span` or `target not in highlight`). The card works, and the highlight is the only fault.
+- **No sentence:** every attempt failed to return a sentence that contains the target (6.6). The card has empty Sentence, Sentence Meaning, and Sentence Audio fields and needs the add-on's sentence action (10, item 8).
+
+Kana-only words count as complete, and furigana is recorded as not applicable in the detailed log only.
+
+**Cards not created.** No card exists.
+- **No match found:** one bare word per line, as typed (a する or な suffix stays), indented four spaces, with no marks, so the block can be copied into an input file (4.1).
+- **Skipped:** words skipped at a prompt or as duplicates, with the reason in parentheses after the word: skipped at the reading prompt, skipped at the sense prompt, or duplicate (existing card kept).
+
+Counts are per entry, so the groups add up to "Words processed". **Repeats** are listed on their own line below the groups with the count of entries, for example `Repeats: ご来光 (2), その他に (3)`. Entries with identical text merge into one line. A word that never produced a card stays in the no-match list, even when a differently spelled word was created later. No retry action and no linking between differently spelled words are planned, because the local lookup resolves alternate forms on the first attempt.
+
+Sample summary (an illustrative 20-word run):
+
+```
+=== Jido Import Log ===
+Deck: 日本語：単語
+Date: 2026-11-27 11:13 PM
+Model: claude-sonnet-5-5 · Prompt: v4 · JMdict: 3.6.2 (2026-11-23) · Window: 14 days
+Words processed: 20
+Sentences: 17 generated, 14 on first attempt, 2 after retries, 1 kept with unknown words
+Cards created: 17
+    Complete: 13
+    Needed your input: 1
+        ✎ 富士山: pitch accent entered manually
+    Skipped by you: 2
+        – 山梨県: pitch accent
+        – 登山客: pitch accent
+    Sentence has unknown words: 1
+        ✗ 訪れる: 景色
+Cards not created: 3
+    No match found: 2
+        世界文化遺産
+        吉田ルート
+    Skipped: 1
+        登山 (duplicate, existing card kept)
+```
+
+The header lines show the model, prompt version, JMdict version with its dictDate, and the window N. The Sentences line counts the sentence outcomes, and each group still counts per entry. With the local lookup, 登る, ご来光, and その他に from the 2026-11-21 run would resolve, and ゴミ箱 would need no manual pitch.
+
+### 12.3 Detailed log
+
+One block per word with a line per step, using the marks above. A word with no dictionary match gets one lookup line (`✗ Dictionary lookup (no match found)`) followed by "Remaining steps not run". A pitch value taken from a sibling spelling notes its source, for example `✓ Pitch accent (from ごみ箱)`. The log records the JMdict version and dictDate.
+
+**Sentence line (Decided).** A sentence that passes on the first attempt shows `✓ Sentence generation`. A sentence that needed retries shows the attempt count and one line per rejected attempt with its unknown words, then the accepted attempt, and any phrase rescue (6.6). When the retries run out, the line is `✗ Sentence generation (kept best of 4 attempts; unknown words: ...)`, followed by the rejections and the attempt that was kept. The rejected sentences stay in the database, and the log file lists only attempts and words. Structural problems show as `invalid JSON`, `missing field`, `no colored span` (a span is missing in either language, 6.9), and `target not in highlight` (6.9). A kept sentence with a structural problem shows `✗ Sentence generation (kept attempt N with a highlight problem: ...)`. When no attempt returned a sentence that contains the target, the line is `✗ Sentence generation (no sentence after 4 attempts: ...)` and the card has empty sentence fields.
+
+```
+3. 目指す: to aim at; to aim for
+    ✓ Dictionary lookup
+    ✓ Furigana
+    ✓ Pitch accent
+    ✓ Sentence generation (2 attempts)
+        attempt 1 rejected: unknown words 達成, 目標
+        attempt 2 accepted
+        phrase rescue: 背が高い
+    ✓ Expression audio
+    ✓ Sentence audio
+4. 訪れる: to visit; to call on
+    ✓ Dictionary lookup
+    ✓ Furigana
+    ✓ Pitch accent
+    ✗ Sentence generation (kept best of 4 attempts; unknown words: 景色)
+        attempt 1 rejected: unknown words 景色, 眺める
+        attempt 2 rejected: unknown words 景色
+        attempt 3 rejected: unknown words 景色, 絶景
+        attempt 4 rejected: unknown words 景色
+        kept attempt 2
+    ✓ Expression audio
+    ✓ Sentence audio
+```
+
+### 12.4 Other requirements carried from the reference backlog
+
+Session-level duplicate tracking for concurrent writes, whitespace stripping on inputs, a confirm prompt before quitting on Ctrl+C, and separate handling for different exception types.
+
+### 12.5 Crash recovery (Decided 2026-11-27)
+
+A crash or interruption during a file import loses the run, and a rerun starts from the beginning. There is no checkpoint file and no decision log. A crash loses the interactive choices, and regenerating the cards takes about 2 to 3 minutes for 100 words (estimated from 6.14 and 8) and spends Anthropic and Azure usage again. A rerun writes audio files under the same hash names and overwrites the earlier files. Devonte has lost runs before, and the rerun cost is acceptable to him.
+
+Considered and not adopted: a decision log that appends each answer to a decision request to a run file, with a `--resume` flag, and a full checkpoint that also appends each finished card. Decision requests are values the front end returns (4.4), so a decision log can be added later without changing an interface. The add-on route needs no recovery: the server is stateless, the add-on writes only after the summary dialog is confirmed, and a rerun regenerates from the Expression.
+
+---
+
+## 13. Front ends and packaging
+
+- **CLI (decided 2026-11-29, slice 8).** An installable `jido` command through a `pyproject.toml` entry point, replacing `python -m jido.cli`. The details are in 13.1.
+- **Subtitle and text import (planned, after the core slices).** Tentative defaults are in 13.2 and are revisited when the feature is designed.
+- **Browser extension (possible).** Look up words while browsing and send them to the pipeline.
+- **Web app (not planned).** Upload a file and answer the decision prompts in the browser, with mobile support. It would be reachable over the internet, so it needs authentication first. The decision-request interface (4.4) is not tied to any front end, so the door stays open at no cost.
+
+The add-on dialogs are in section 10, and the subtitle import defaults are in 13.2 (15, item 29).
+
+### 13.1 CLI (Decided 2026-11-29)
+
+**Start.** One command, `jido`, with two optional options.
+- `--deck`: the deck name inside the `.apkg`. The default is the `deck_name` setting (11.7), `日本語：単語`.
+- `--output`: the output file name without `.apkg`. The default is a timestamp, for example `jido-2026-11-29-0223`, so an export never overwrites an earlier one.
+- The program asks neither question at startup. **Proposed:** before the first prompt it checks that the data files exist and that the known set is not empty (6.7), and it stops with a message naming the problem. The start line shows the time of the last known-word sync (11.2).
+
+**Session.** One session holds every word until `export`, as in the reference. A word can be typed, and a file can be imported before and after typed words, so one `.apkg` can hold the words of an import and the corrected words typed afterward. The prompt accepts:
+
+| Input | Action |
+|---|---|
+| a word | Resolve it and queue it for generation |
+| `import <file>` | Import a file (`import` alone asks for the name) |
+| `status` | Print the session summary so far |
+| `export` | Write the `.apkg` and the log, and end the session |
+| `exit` | Leave the session |
+
+- **Import files.** A relative name is read from `input/` in the data folder (11.10), and an absolute path is used as given. The file is split on `input_delimiter` and asks to continue every `continue_every` words (4.1).
+- **Unexported cards.** The cards live in memory until `export`. `exit` with unexported cards asks "N cards not exported. Export first? [Y/n]", and Ctrl+C asks for confirmation (12.4). Closing the terminal ends the session and loses the cards. The nightly Appdata Backup stops the container (11.9), which also ends a session left open overnight. Crash recovery stays out (12.5).
+- **Not planned:** a dry run, and a resume flag.
+
+**Summaries.** One builder produces the groups of 12.2 for three uses.
+- **End of an import.** The program waits for generation to finish (about 7 s per word, up to about 26 s with retries) and prints the groups for that import. Words that failed or were skipped appear, one bare word per line so the no-match list can be copied. Fully successful words are not listed.
+- **`status`.** The same groups for the whole session, from the first word. It waits for pending generation, writes no file and changes nothing.
+- **The log at `export`.** The same summary, followed by the per-word blocks of 12.3.
+
+**Screen.** The output uses the `rich` library for color, rules and tables, and the `prompt_toolkit` library for line editing, word history and the bottom line. The core never calls `input()` (4.4), so the screen layer holds all of this. Output piped to a file, or with `NO_COLOR` set, is plain text, and the log file is always plain text.
+- **Word header.** A word that needs no prompt prints one line, `✓ 4/100  食べる (たべる)  to eat; to live on`. A word that asks a question gets a rule with the word and the counter, `━━ 開く (7/100) ━━━━`. The counter appears only in an import. A word that fails at lookup prints `✗ No match found` at once. The generation workers print nothing.
+- **Prompts.** Each prompt ends with its choices on one line: numbers, `s` to skip, `m` for your own meaning at the sense prompt, and several senses as `1,2`. A single entry, reading or sense is accepted without a question, and every word ends with a line that shows the entry, reading and sense chosen.
+- **Marks.** ✓ done (green), ✎ entered by you and – skipped (yellow and dim), ✗ failed (red), and `!` for the duplicate warning. The marks carry the meaning, so the output stays readable without color.
+- **Bottom line.** A line fixed at the bottom of the terminal, redrawn about twice a second from counters that the workers update, so nothing prints into the line being typed. It shows only while a prompt waits.
+
+```
+At the main prompt:   Commands: import <file> · status · export · exit      idle · 96 cards ready
+During an import:     Importing chapter5.txt          resolved 4/100 · generated 2/3 · 1 issue
+At the end of an      (a progress line replaces the bar)
+import:               Finishing 14 cards… ━━━━━━╸━━━ 9/14
+```
+
+- **Issues.** The issue counter counts cards that failed or came out flawed: no match found, a sentence kept with unknown words, a failed audio step, and a data gap (12.2). Outcomes that the user chose (a duplicate skip, a skipped pitch, a manually entered pitch) do not count. They appear in `status` and the log. The counter can rise after the user has moved on, because a sentence's unknown words are known only when its generation finishes.
+- **Fallback.** Slice 8 checks the bottom line in the Unraid console. If it misbehaves, the screen keeps the same styling and shows progress only while the program waits.
+
+### 13.2 Subtitle and text import (tentative defaults, 2026-11-30)
+
+These defaults were set so the other sections stay compatible with the feature. Devonte will revisit every one of them when the feature is designed. The feature reuses the resolve and generate stages (4.4) and the same card pipeline.
+
+- **Command.** `extract <file> --top N` in the CLI session. The file is read from `input/` in the data folder (11.10). The format follows the extension: `.srt`, `.ass`, and `.vtt` as subtitle files, and `.txt` as plain text. `N` is the percentage of words that become cards.
+- **Word selection.** fugashi splits the text. Particles, auxiliaries, and punctuation are dropped. Known words (6.5) are dropped before the percentage applies. The remaining words are ranked by frequency in the file, and the top `N` percent are kept in dictionary form.
+- **Choosing the entry, reading, and sense (Decided 2026-11-30: automatic).** One LLM call per word picks the entry, the reading, and the sense from the context of the line, or answers "unsure". The calls run in parallel. The pick arrives in the `suggested` field of each decision (4.4). In extract mode the CLI accepts it with no prompt, because Devonte does not know the meanings of the words in the media and cannot judge the pick. Only a word the LLM marks unsure raises the normal prompt, with the line shown above the options. A duplicate is skipped and listed. The end-of-import summary lists every pick (reading and sense), so one pass can catch a wrong one, and the source line in Notes shows the context on the card.
+- **Pitch.** Kanjium, then the manual prompt (7).
+- **The sentence on the card.** The generated sentence stays the card sentence (6.13).
+- **The source line.** The line where the word occurs, with one line before and one after, goes in a `div` in the Notes field of the same Jido Model note type. When a word occurs in several lines, the longest line is used, and ties go to the earlier line. The line has its formatting codes removed and is HTML-escaped first (5.1). A later script can move the `div` into a field.
+- **Deck.** A deck named for the media.
+
+Open for the feature design: how accurate the LLM picks are and what counts as unsure (both settled by trial and error), how the LLM pick is checked, whether the percentage applies before or after the lookup, and how the Notes `div` interacts with the kanji block (9).
+
+---
+
+## 14. Testing and rebuild plan
+
+### 14.1 Golden examples
+
+Real words with the exact accepted card output, one per behavior:
+- A usually-kana word typed in kana (おいしい): the card shows おいしい, pitch comes from the 美味しい row through the fallback, and furigana is not applicable.
+- A kana word whose entry uses kanji, found by the kana fallback with one match (にごす gives 濁す, うそをつく gives 嘘をつく), and with several matches at the entry prompt (どうし, 12 entries).
+- Sentence action checks (10, item 8): a blank Pitch Type written as 0 with the diagram cleared, a Reading with a stray 〜, and an empty Reading (うそをつく).
+- Sentence action on a note whose Audio field is filled (Audio unchanged) and on a note whose Audio field is empty (Audio written).
+- A word typed in an alternate form (登る), and its restricted senses (昇る).
+- A typed form that belongs to several entries (上る): the のぼる entry is listed before the あがる entry, because 上る is its first-listed form.
+- A kanji and kana mixed alternate form (ご来光).
+- A word with several readings (開く).
+- Restrictions by reading (4.2): 今日 with きょう omits the sense that applies only to こんにち, and 明日 with あした omits the sense that applies only to あす.
+- A word with several senses, including a multi-sense card.
+- A word missing from Kanjium under the typed spelling, resolved by the fallback (ゴミ箱).
+- A kana-only word, where furigana is not applicable (ルート).
+- A word typed with a する or な suffix, where the stem matches an entry with the right part-of-speech code and the card shows the stem (勉強する gives 勉強).
+- A word typed with a suffix whose stem matches an entry without the right code. It goes to the no-match list as typed.
+- A word with no dictionary entry (世界文化遺産).
+- A word where furigana data is missing.
+- A duplicate word, and a word that shares an expression but differs in reading or sense.
+- A word repeated within one run (a second 登る in the same file) raises the duplicate prompt.
+
+Tests use the small pinned extract of the JMdict file (4.5).
+
+### 14.2 Known-word checker test set
+
+Sentences with expected pass or fail verdicts covering numerals, counters, conjugated forms, readings that differ from the deck's, names, compounds, multi-word expressions, katakana words, and the exceptions file (6.5). Built up through trial and error, starting from the matching rules in 6.6.
+
+### 14.3 Slices and done-when lists (Proposed order; done-when lists drafted 2026-11-28 for review)
+
+Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). A slice is finished when its done-when list passes, and the result of each item is reported.
+
+1. **Lookup and resolution with the decision interface**, including the JMdict index and the kana index, sense filtering, the suffix and kana fallbacks, and the duplicate prompt against a stub deck mirror. Done when:
+   - The lookup golden examples in 14.1 pass against the pinned extract: the alternate form 登る, the restricted senses of 昇る, the multi-entry 上る with the のぼる entry listed first, ご来光, the readings of 開く, the reading restrictions of 今日 and 明日, the suffix cases, the kana fallback including どうし with 12 entries, the no-match word, the duplicate cases, and a word repeated within one run.
+   - The core never calls `input()`. A scripted front end answers decision requests from a list, and one test drives a full resolution that way.
+   - Decision requests and the resolved object are plain data that convert to the JSON shapes in 4.4.
+   - The parity test (14.4) runs on the real deck, and its failure list is empty or each remaining entry is understood.
+2. **Card data**: furigana, pitch with the fallback, notes, kanji info. Done when:
+   - The golden examples for these steps pass: ゴミ箱 takes its pitch from ごみ箱 and the log says so, ルート and おいしい have furigana "not applicable", and a skipped pitch gives type 0 with an empty diagram.
+   - The Reading conversion turns `食[た]べる` into `たべる`, and a katakana reading stays katakana.
+   - The kanji block for 青春 reads `青: blue, green` and `春: springtime, spring (season)`, a word with no kanji gets no block, an override file entry replaces KANJIDIC2's meanings, and `kanji_meanings` sets the cap.
+   - Pitch Type is derived from the downstep number and the mora count (types 1 to 4), and the SVG for a few words matches the reference's output or each difference is explained.
+3. **The grammar file loader, prompt building, reading the first text block of the response, and sentence generation.** Done when:
+   - The loader skips `#` lines, and `seed_known_grammar.py` produces the 179 points.
+   - The prompt is built with the "Known words" and "Grammar list (closed)" sections and matches prompt v4.
+   - From saved replies (14.6), the code reads the first text block, parses the JSON, checks the span in both sentences, runs the target check (6.9), and sets the final color for each pitch type, including an rgb value written with different spacing.
+   - A reply with invalid JSON, a missing field, no span, or the target outside the highlight fails the structural check with its reason code (6.6, 6.9). Slice 7 tests how these failures use the retries.
+   - The hand-run live test returns a reply of the expected shape.
+   - Devonte reviews 30 sentences from the app's own prompt, using the Quartet seed words of the v4 runs, with the tags of 6.11. The first-attempt pass rate and the review findings are compared with the v4 results (6.13). The review is one sitting and needs no code.
+4. **Audio**, including retry with backoff on HTTP 429, a test of concurrent speech synthesis, and a check that each clip matches its text. Done when:
+   - Expression audio and sentence audio are written under the `jido-` names of section 8, and a rerun overwrites the same file.
+   - With a simulated HTTP 429, the call retries with backoff, and after the last retry the field stays empty and the step is logged as failed.
+   - The clip-length check compares each clip with the length of its text.
+   - The hand-run live test sends 60 calls from 5 threads on one shared synthesizer, and every call succeeds.
+5. **Export through genanki.** Done when:
+   - An `.apkg` made from a saved card imports into Anki on Devonte's machine, the fields are in the order of 5.1, and both cards render as in `assets/sample_card.png`.
+   - The model ID is 1098463829, and a second import of the same card creates no note type with a suffixed name.
+6. **Database, API, and generation log.** Done when:
+   - Migrations apply to an empty database in order, the version is stored in `PRAGMA user_version`, and the backup before a migration is made with `sqlite3.Connection.backup`.
+   - The `known_words` and `generation_attempts` tables match 11.2, a snapshot upload replaces the previous copy in one transaction, and an empty snapshot is rejected.
+   - Ten workers inserting attempt rows at the same time finish with no "database is locked" error.
+   - The endpoints of 11.5 answer, and resolve and generate return the shapes in 4.4.
+   - A run writes the summary and the detailed log in the layouts of 12.2 and 12.3.
+   - The container (11.8) starts on Unraid with the data folder mapped to `/data` and `JIDO_DATA_DIR` set in the Dockerfile (11.10), and a request from the PC returns a response.
+   - After the first scheduled Appdata Backup, the archive of the Jido container contains `jido.db` and `jido.toml` (11.9).
+7. **Known-word sync and the validation loop.** Done when:
+   - The checker test set (14.2) passes, with a test for each rule in 6.6 (blanking with ゲーム, phrase matching, auxiliary join, target forms, variants, and `checker_stems.txt`).
+   - A katakana word passes as known, a word in `avoid_words.txt` is rejected, and the target word is exempt (6.5).
+   - The four sources of allowed vocabulary (6.5) are combined, a `window_days` of 0 gives strict mode, and the recent-words window reads the kept attempts in the log and counts each expression and reading pair once, even when a card was regenerated and has several kept rows.
+   - The retry loop names the unknown words or the structural problem, stops after `sentence_retries` retries, and keeps an attempt in the order of 6.6 (valid structure with the fewest unknown words, then a reply with both sentences, the target in its Japanese sentence, and a flagged problem, then an empty card), with ties going to the earlier attempt. Each of the four outcomes has a test, and each attempt row stores its `problem`.
+   - A fallback sentence must contain the target or an accepted form of it (6.6). One test uses a reply with no span whose sentence holds the target (kept and flagged `no_span`), and one uses a reply whose sentence lacks the target in any form (not kept, so the card gets empty sentence fields).
+   - A run with no known words refuses to start (6.7).
+   - The sync endpoint converts each Reading to kana and replaces the snapshot, and the CLI reads the known set from the database.
+8. **Installable CLI.** Done when:
+   - `jido` runs from the container's console with `--deck` and `--output`. The deck name defaults to `deck_name`, and the output name defaults to a timestamp (13.1).
+   - The session loop accepts a word, `import <file>`, `status`, `export` and `exit`. An import reads a file from `input/`, split on `input_delimiter`, strips whitespace, and asks to continue every `continue_every` words. Words typed before and after an import go into the same `.apkg`.
+   - At the end of an import the program waits for generation to finish and prints the groups of 12.2 for that import. `status` prints them for the session so far and writes no file.
+   - `exit` with unexported cards asks whether to export first. Ctrl+C asks for confirmation, and a word repeated within one run raises the duplicate prompt (4.6, 12.4).
+   - The screen follows 13.1. The bottom line updates while a prompt waits and is checked in the Unraid console, and output piped to a file contains no color codes.
+   - A file of about 10 words runs end to end, and its `.apkg` imports into Anki.
+   - One chapter of about 100 words finishes in about 10 minutes (section 1), and the log shows the groups of 12.2.
+9. **Anki add-on, a thin client of the server (10), built in the order given in section 10:** known-word sync, recolor, audio regeneration, sentence action, info function, sentence check, and the browser button. The summary dialog is built with the recolor action. The old-note conversion uses the one-time cleanup (10, item 2) and the browser button. Done when, for each action:
+   1. Known-word sync: the config loads, the menu entry runs, the server-off message appears when the server is stopped, the uploaded snapshot holds as many notes as the deck, and the check in 15, item 28 is recorded.
+   2. Recolor: only the span colors change, the summary dialog lists the groups of section 10, a note edited while the dialog is open is skipped as "changed during the run" (compared by field contents), the progress window of the `CollectionOp` blocks interaction with the other Anki windows while the changes are applied (an own application-modal dialog replaces it if it does not), and the Undo result is recorded (15, item 27).
+   3. Audio from the Reading: the Audio field is replaced, the file sits in Anki's media folder under the name that `write_data` returns (a repaired card gets a new name and the old file stays unused), Anki and AnkiMobile play the new audio after a sync, and a failed call leaves the old audio in place.
+   4. Sentence action: each refusal reason of item 8 refuses a test note, a blank Pitch Type is written as 0, the diagram is cleared when the final type is 0, and Audio is written only when it is empty. A failed sentence or audio call leaves the note unchanged and lists it as Failed.
+   5. Info function: the kanji block is added to a deck or a selection, a second run changes nothing, and an override entry takes effect on rerun.
+   6. Browser button: several selected notes resolve and generate, Anki stays responsive during the network calls, and one converted old note shows its review history in Card Info (15, item 28). The backup restore test (10, item 4) is done before the conversion.
+   7. Sentence check: a note whose sentence has an unknown word gets the tag, a passing note gets none, a second run removes the tag from a note that now passes, the target word, `avoid_words.txt`, and the recent-words window follow the generation rules (a recently generated batch passes while it is inside the window), the report lists the unknown words by the number of sentences affected, and a note with an empty Sentence is skipped and listed.
+10. **Subtitle import, then the web app.** The done-when lists are written when each is designed (15, item 29).
+
+**Why this order.** Lookup comes first, because every later step starts from a resolved word. Card data follows, since it needs the chosen entry and reading. Sentence generation needs the resolved sense and the Pitch Type for the color, so it follows card data. Audio comes before export, and export needs the card fields and the audio. The database and API come after the pieces they serve, and the validation loop needs the known words the database holds, so until then generation runs only in tests and live checks. The CLI joins the pieces. The add-on calls the server's endpoints, so it comes last.
+
+**Working rules.**
+- One feature is in progress at a time.
+- Each slice is cut into prompt-sized tasks in the chat with Devonte just before it starts. A task is one prompt to Claude Code, one reviewed result, and one commit. A branch holds the commits of one concept and reaches `main` through a pull request that passes CI.
+- Before each pull request is opened, Devonte runs `/clear` and then `/code-review` in a fresh Claude Code session, and the findings become ordinary tasks (14.7).
+- Claude Code takes its task from the prompt and reads this document as reference.
+- Claude Code writes the tests for its own code, and they are thorough (Appendix A). Devonte reads them and learns from them.
+- Every diff is reviewed, and each slice is compared with the reference implementation.
+- A slice is finished when its done-when list passes, checked in the chat. After a change to a shared part, the full suite runs.
+- New ideas go to section 15 and wait for Devonte's decision.
+- The order changes only with Devonte's approval.
+
+### 14.4 Parity test (Proposed)
+
+A one-time script that checks the new lookup against words already in the deck.
+
+1. Take every expression in the main vocab deck (2,316 notes at the last count). The test reads an Anki export placed in `data/` (**Decided 2026-12-02**): notes as plain text from the Browse window, with HTML and media references, the note type, and the deck included. The Audio field identifies the Jido-made notes in step 4, and the note type column separates the two note types.
+2. Run each through the local matcher.
+3. Check that the matcher finds an entry, and that the card's reading is one of the entry's readings.
+4. For notes made by Jido, also check that the card's meaning matches one sense's glosses. Jido-made notes are identified by an Audio field that starts with `[sound:jido-`. Notes whose audio was redone are checked for expression and reading only. Roughly half of the deck came from other sources, and those notes get the expression and reading check only.
+
+The report lists: counts for each check, words with no entry, words whose reading differs from every entry reading, meaning differences for Jido-made notes, and samples of Expression fields that contain markup or furigana (input for the one-time cleanup in 10, item 2). Meaning differences are flagged for manual review, since JMdict wording can differ slightly from Jisho's. Notes not yet converted to the new note type are expected to appear as failures and are listed separately. The test is the finish line for the lookup slice: the failure list is empty, or each remaining entry is understood.
+
+### 14.5 Pre-build model test (Done 2026-11-26)
+
+A throwaway standalone script (`haiku_test.py`, outside the Jido repository), run on Devonte's machine with his Anthropic key (the workspace has no Anthropic access).
+
+**Method.**
+1. Read the Anki export and the extra-known files and build the known set.
+2. Draw 30 target words with a seed from a Quartet chapter, from words not in the known set.
+3. Build the prompt from the system prompt, the cumulative grammar list (Genki 1 to 23 and Quartet 1 to the chapter), and the known list. The user message carries `Expression`, `Meaning`, and `Pitch Formatting Number: 0`.
+4. Run the checker (6.6) on each sentence. On failure, retry up to 3 times and name the unknown words.
+5. Write one TSV row per attempt (word, attempt, unknown words, phrase rescues, span flag, Japanese, English) and print the pass rate per round.
+
+**Results.**
+
+| Model and prompt | Runs | Result |
+|---|---|---|
+| Haiku 4.5, reference prompt plus vocabulary rule | Quartet 9 (seeds 1 and 2), 11, 12 (30 words each) | 67 to 71% first attempt, 92 to 93% after 1 retry. One word (循環) needed 3 retries. |
+| Sonnet 5.5, same prompt | same four runs | 118 to 119 of 120 first attempt. At most 2 retries. |
+| Sonnet 5.5, same prompt | Quartet 12, seed 2 | 29 of 30 first attempt |
+| Sonnet 5.5, prompt v3, JMdict senses | Quartet 12 seed 2, Quartet 11 seed 1, Quartet 9 seed 1 | 30, 27, and 30 of 30 first attempt (6.13) |
+| Sonnet 5.5, prompt v4, first JMdict sense, `known_grammar.txt` | Quartet 12 seed 2 once, Quartet 11 seed 1 three times | 30 of 30, and 28, 28, and 29 of 30 first attempt (6.13) |
+
+**Haiku quality problems.** Wrong sense (だって), missing particle (向けて), repeated sentence (とも), wrong meaning (天敵, 施す), wide highlight (目指す), translation error (心が折れる), invalid JSON (本年, 攻撃), absent target (のがれる became 逃げる), wrong highlight (そもそも).
+
+**Decisions from the test.** Model Sonnet 5.5 and prompt v3 (6.13), 3 retries (6.6), the checker rules (6.6), the target check (6.9), and the extra-known files (6.5). The test checks vocabulary only. Grammar compliance and teaching value rely on review.
+
+### 14.6 Test doubles and saved API replies (Decided 2026-11-28)
+
+Tests do not call Anthropic or Azure. A real call costs money, takes seconds, and returns a different sentence each time, so a test could not check for a fixed result. Tests replay saved replies.
+
+- **Anthropic.** A short script calls the API once per case and saves each reply as a text file in `tests/fixtures`. The cases: a sentence that passes the vocabulary check on the first attempt, a sentence with unknown words (for the retry loop), a reply with no `<span`, and a reply that is not valid JSON.
+- **Azure.** A small saved mp3 for each case, and a simulated HTTP 429 reply for the retry with backoff (8). The test does not play the audio. A fake Azure returns the saved file's bytes in place of a real recording, and the test checks the code's behavior: a file appears under the right `jido-` name, the Audio field holds `[sound:jido-....mp3]`, and after the last retry a failure leaves the field empty and logs the step as failed. The clip-length test (8) uses a real saved clip with a known length.
+- **Dictionary.** The pinned JMdict extract (4.5).
+- **Fake clients.** The code receives the Anthropic and Azure clients as parameters, so a test passes a fake client that returns the saved file.
+- **Live tests.** One hand-run test per service makes a real call and checks the shape of the reply. It runs when the prompt, the model, or the voice changes, and a `live` marker keeps it out of normal runs.
+
+### 14.7 Claude Code setup (Decided 2026-11-29; file contents Proposed)
+
+The settings and hook files are created in slice 1 with the repository setup, and `.claude/settings.json` sits in the repository (11.10). The exact rule syntax and the hook flag name are checked against the Claude Code documentation when the files are written.
+
+- **Stop hook (Decided).** A hook runs when Claude Code finishes a turn and executes `ruff check`, `ruff format --check`, and `pytest` in full every time. When one fails, the hook exits with code 2, which sends the output back to Claude Code so it keeps working. The script reads the flag that Claude Code passes to say the hook already fired during this turn, and stops after one repeat when a failure persists, so an unfixable failure cannot loop forever.
+- **Deny rules (Decided).** Reads of `.env` and `.env.*` are blocked, with `.env.example` left readable, and so are reads of credential folders such as `~/.ssh`. The `data/` folder stays readable, because it holds files that Claude Code can use while working. Deny rules apply in every permission mode.
+- **Allow rules (Decided).** Narrow rules let `ruff`, `pytest`, and read-only git commands (`git status`, `git diff`, `git log`) run without a prompt. Everything else prompts.
+- **Permission mode (Decided).** Manual (`default`). Devonte reads each file edit before it applies. New interactive sessions start in `auto` on Claude Code v2.1.283 or later, so `permissions.defaultMode` is set to `"default"`, in `~/.claude/settings.json` or in the repository's `.claude/settings.json`. `Shift+Tab` changes the mode inside a session.
+- **Code review (Decided).** `/code-review` is required before every pull request. Devonte runs `/clear` first, so the review reads the branch with no memory of writing it. It runs before the first push, because with no target the review covers the commits ahead of the branch's upstream plus uncommitted changes. After a push, the range is named: `/code-review main...<branch>`. **Proposed:** the `--fix` flag is not used, and each finding becomes an ordinary task with its own reviewed commit. `/code-review ultra` (a cloud review that needs a claude.ai login and usage credits after the free runs) is available when a branch warrants it.
+- **CLAUDE.md (Decided).** One file, the text in Appendix A (about 90 lines). The Claude Code documentation recommends under 200 lines per file. When the file nears 150 lines, the Testing section can move to a path-scoped rule in `.claude/rules/` that loads only for `tests/**`. The line about functions that take `now` applies to source code and stays in `CLAUDE.md`.
+- **Skills (Proposed).** None are needed yet.
+
+---
+
+## 15. Open questions
+
+Status as of Draft 18: 21 items are resolved. 0 need a decision before the build. 2 are checked during the build (27, 28). 10 wait for later or are optional (1, 2, 6, 8, 9, 10, 11, 17, 18, 32). Item numbers stay fixed because other sections refer to them.
+
+1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
+2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled in slice 2 (9).
+3. **[Resolved]** Resolved in Draft 7: there is no catalog or import format, and grammar is one file (6.2).
+4. **[Resolved]** Resolved in Draft 11: review history survives Devonte's reset method (6.5). The known rule also requires Card 2 not to be suspended.
+5. **[Resolved]** Resolved in Draft 8: saved choices are dropped (11.1).
+6. **[Later]** Style examples and the other prompt items (6.10), revisited after slice 3. The vocabulary rule is done (6.13).
+7. **[Resolved]** Resolved in Draft 9: the cleaning rules for the old Front fields are decided (10, item 2). The parity test (14.4) confirms the field mapping. Changed in Draft 11: the cleaning runs once through Find and Replace and has no add-on code (10, item 2).
+8. **[Later]** An "add a new sense to the existing card" action in the add-on.
+9. **[Later]** A shared secret on the endpoints, lower priority while the server is reachable on the home network only (11.5).
+10. **[Later]** Self-hosted Anki sync server as an optional later route.
+11. **[Later]** Bringing the mining deck and the Animal Crossing deck into the known set later. A deck is one line in `known_word_decks`, and a new note type also needs a `note_types` entry (6.5, 10).
+12. **[Resolved]** Resolved in Draft 15: the entry prompt orders entries as common first, then entries where the typed form is the first-listed written form, then dictionary order (4.2). The suffix fallback for な and する is decided (4.2).
+13. **[Resolved]** Resolved in Draft 9: no manual path for words with no dictionary entry (4.3). The add-on sentence action covers them (10, item 8).
+14. **[Resolved]** Resolved in Draft 18: the `<phoneme>` test showed no pitch control with Nanami, and the tag controls only the reading (8).
+15. **[Resolved]** Sections the Maika design document has and this one lacks. Resolved in Draft 13: the payload formats (4.4), the fields that stay the same between runs (5.4), recorded API responses for tests (14.6), configuration and secrets (11.7, 11.8), server deployment (11.8), backups and migrations (11.9), the done-when list for each slice (14.3), and `CLAUDE.md` (Appendix A). Resolved in Draft 14: slice-level tasks are decided in the chat at the start of each slice, and the document holds the ordered slices (14.3).
+16. **[Resolved]** Resolved in Draft 18: Devonte reviewed the draft, and the starting list holds 41 words (6.5).
+17. **[Later]** Grammar compliance: the checker verifies vocabulary only. Grammar errors (兄ともに) and constructions outside the list are found by review. Whether to add an automatic grammar check.
+18. **[Later]** Known-word senses: the prompt's known list has no meanings, so a sentence can use a sense of a known word that Devonte has not learned. Accepted until it appears (6.5).
+19. **[Resolved]** The 嘘をつく card has its Expression in kana. With the kana fallback, typing うそをつく matches one entry (1172440, 嘘をつく), so the add-on browser button (10, item 1) can regenerate the card without editing the field.
+20. **[Resolved]** Resolved in Draft 9: the log layout is decided (12.2, 12.3).
+21. **[Resolved]** Whether one speech synthesizer can serve concurrent threads: a burst test passed 60 calls from 5 threads on one shared synthesizer (8). Slice 4 adds a check that each clip matches its text.
+22. **[Resolved]** Resolved in Draft 12: no crash recovery. A crashed run is redone from the beginning (12.5).
+23. **[Resolved]** The window N is 14 as a setting (6.5). Resolved in Draft 16: an unwanted word that keeps appearing in sentences goes in `avoid_words.txt` (6.5).
+24. **[Resolved]** Resolved in Draft 12: the architecture, the calls, the sentence action's checks, the summary dialog, the known-word sync, the info function, the recolor action, the build order, and the configuration layout are decided (10).
+25. **[Resolved]** Resolved in Draft 10: the database has two tables, and settings live in `jido.toml` (11.2, 11.7).
+26. **[Resolved]** Resolved in Draft 11: one voice for every card (8).
+27. **[Build-time check]** To confirm when building the add-on: whether Edit → Undo reverses a batch of note edits made by an add-on, the Anki API for running network calls without freezing the interface, the function that opens a browser search from an add-on, and the exact note type names in the collection (the add-on config maps by exact name, and the combined note type search used in the sentence cleanup returned nothing on Devonte's collection), and the exact names of the menu entries (10). Also whether the progress window that `CollectionOp` shows blocks interaction with the other Anki windows while changes are applied, including in the moments before it appears (an own application-modal dialog serves otherwise), and whether the Browse editor has saved a note it has open before the final check reads it. Also whether an add-on can trigger Anki's backup, and whether Anki and AnkiMobile play a repaired audio file that Anki saved under a returned file name (10, item 6).
+28. **[Build-time check]** To verify on Devonte's collection: that graduation from learning is logged with a positive interval (the known rule's assumption, 6.5), and that Change Note Type keeps review history on a converted card (Card Info on one converted card, 10, item 4).
+29. **[Resolved]** Resolved in Draft 18: the add-on dialogs and menu layout are decided (10), and the defaults for subtitle and text import are recorded as tentative (13.2). They are revisited when that feature is designed.
+30. **[Resolved]** Resolved in Draft 14: the rebuild lives in a new repository with the working name `jido-rebuild`, created when slice 1 starts. The design document lives at `docs/jido-design.md`, and the CI workflow runs ruff and pytest on every pull request (Appendix A). The resume link stays on `github.com/Voduu/jido` until the rebuild passes its slices. Then the old repository is renamed `jido-handwritten` and the rebuild is renamed `jido`, so the resume link lands on the rebuild. The old README gets a line pointing to the new repository, and the new README links back to the old one and states how the rebuild was made.
+31. **[Resolved]** Resolved in Draft 15: timestamps are stored as UTC Unix seconds, and the `timezone` setting controls how times are shown (11.2, 11.7).
+32. **[Later]** Anki collection backup to the server. Anki's automatic backups sit on the PC and exclude media. Two routes: the add-on copies Anki's newest backup to the server, or a file-sync tool copies Anki's `backups` and `collection.media` folders to an Unraid share. Never copy `collection.anki2` while Anki is open. The route is chosen at slice 9.
+33. **[Resolved]** Resolved in Draft 17: the Stop hook, the deny and allow rules, Manual permission mode, the `/code-review` step before each pull request, and one `CLAUDE.md` are decided (14.7, Appendix A).
+
+---
+
+## 16. Attributions
+
+- JMdict and KANJIDIC (Electronic Dictionary Research and Development Group), used under the EDRDG license. JMdict-simplified (scriptin) provides the JSON conversion used for lookup.
+- Kanjium (mifunetoshiro): pitch accent data, CC BY-SA 4.0.
+- JmdictFurigana (Doublevil): furigana data, CC BY-SA 4.0.
+- genanki (kerrickstaley): Anki package generation.
+- Anthropic API: sentences.
+- Microsoft Azure Cognitive Services: audio.
+- KANJIDIC2 (EDRDG), through the JMdict-simplified JSON release: CC BY-SA 4.0, attribution required.
+- Unofficial Jisho API (mistval): used by the reference implementation only.
+
+---
+
+## Appendix A. CLAUDE.md (Decided 2026-11-28)
+
+The text below goes in the root of the rebuild repository. It follows the structure of the Maika `CLAUDE.md`. Its stack line names FastAPI, as the reference does.
+
+```markdown
+# CLAUDE.md
+
+Instructions for Claude Code in this repository. The design is in
+`docs/jido-design.md` and serves as the reference for behavior. Each
+task comes in the prompt. Read the sections the prompt names before
+writing code, and do that task. The design doc is long. Find a
+section by its numbered heading with grep, then read that range
+instead of the whole file.
+
+## Project
+
+Jido (自動) generates Anki Japanese vocabulary cards. This repository is
+a from-scratch rebuild of the reference at github.com/Voduu/jido (commit
+65acd37). The reference is read-only. Compare behavior with it. Its
+layout is not copied. Stack: Python 3.12 or later, SQLite (WAL mode,
+foreign keys on), FastAPI, Docker on Unraid.
+
+## Before any task counts as finished
+
+Run all three, and fix every failure:
+
+    ruff check
+    ruff format
+    pytest
+
+A Stop hook runs the same checks at the end of every turn. Fix every
+failure it reports.
+
+After a change to a shared part (the database module, the settings
+loader, the lookup index, the checker), run the full suite. Report the
+files changed, the test results, and any concern or question, so the
+result can be reviewed.
+
+## Git workflow
+
+- `main` is protected. Work happens on a branch and reaches `main`
+  through a pull request that passes CI.
+- Branch names use a prefix and lowercase words joined by hyphens:
+  `feature/`, `fix/`, `chore/` or `docs/`. One branch per concept.
+- Commit messages are short imperative sentences ("Add kana fallback").
+  One commit holds one reviewed task. Do not commit or push unless the
+  prompt asks for it.
+- Before a pull request is opened, Devonte runs `/clear` and then
+  `/code-review` in a fresh session. The findings he selects become
+  ordinary tasks.
+
+## Code conventions
+
+- PEP 8 with 79-character lines. Comments and docstrings stay within 72
+  characters (ruff rule W505). Relative imports within packages.
+- Type hints on every function. Docstrings follow PEP 257 (tests are
+  exempt).
+- Named constants instead of magic numbers. Explicit code over compact
+  code. Readable and explainable code is the goal: descriptive names,
+  short functions, comments where the reason is not visible.
+- Core code never calls `input()`. Decisions go through the
+  decision-request interface (design doc 4.4).
+- Make only the changes that were requested. Report anything else that
+  looks worth changing and wait for a decision.
+- Answer a question directly before proposing a solution.
+
+## Data conventions
+
+- Anki note IDs are INTEGER columns. Timestamps are UTC Unix seconds.
+- Settings live in `jido.toml` (design doc 11.7). The data folder is read from the environment variable `JIDO_DATA_DIR`, with `./data` as the default in development (design doc 11.10), and `data/` is listed in `.gitignore`.
+- Migrations are numbered SQL files in `migrations/`, and the version
+  number lives in `PRAGMA user_version`. Before applying one, the server
+  makes a backup with SQLite's backup function
+  (`sqlite3.Connection.backup`). A plain file copy of a live database is
+  never used, because WAL mode keeps recent writes in a separate file.
+
+## Testing
+
+- Tests live in `tests/unit`, `tests/db` and `tests/integration`. Saved
+  API replies and the pinned JMdict extract live in `tests/fixtures`.
+  Only tests marked `live` call Anthropic or Azure, and they run by hand.
+- Functions that depend on time take `now` as an argument.
+- Database tests use a fresh in-memory database built from all the
+  migration files.
+- A bug found later gets a failing test first, then the fix.
+- The code that needs thorough tests: lookup and matching (4.2), the
+  duplicate check (4.6), the vocabulary checker (6.6), the color
+  function (6.9), reading conversion (6.5), migrations, the settings
+  loader, and anything that deletes data (the known-word sync).
+- Claude Code writes the tests for the code it writes. They are
+  thorough and solid: each rule in the design gets tests for normal
+  cases, edge cases and failures. Devonte reads them and learns from
+  them, and their thoroughness has priority over keeping them short.
+
+## Secrets and data
+
+Never commit `.env`, the database, backups, audio files or the
+hand-edited files (`known_grammar.txt` contains textbook text). Never
+print or log an API key.
+```

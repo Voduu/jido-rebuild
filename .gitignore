@@ -1,0 +1,24 @@
+# User data folder (JIDO_DATA_DIR default in development)
+data/
+
+# Secrets (.env.example holds key names only and stays tracked)
+.env
+.env.*
+!.env.example
+
+# Virtual environment
+.venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Build output
+build/
+dist/
+*.egg-info/
+
+# Claude Code local settings
+.claude/settings.local.json
