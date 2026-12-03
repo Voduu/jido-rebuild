@@ -1,0 +1,4561 @@
+{
+ "version": "3.6.2",
+ "languages": [
+  "eng"
+ ],
+ "commonOnly": false,
+ "dictDate": "2026-11-23",
+ "dictRevisions": [
+  "1.09",
+  "1.08",
+  "1.07",
+  "1.06",
+  "1.05",
+  "1.04"
+ ],
+ "tags": {
+  "v5uru": "Godan verb - Uru old class verb (old form of Eru)",
+  "v2g-s": "Nidan verb (lower class) with 'gu' ending (archaic)",
+  "dei": "deity",
+  "ship": "ship name",
+  "leg": "legend",
+  "bra": "Brazilian",
+  "music": "music",
+  "quote": "quotation",
+  "pref": "prefix",
+  "ktb": "Kantou-ben",
+  "rK": "rarely used kanji form",
+  "derog": "derogatory",
+  "abbr": "abbreviation",
+  "exp": "expressions (phrases, clauses, etc.)",
+  "astron": "astronomy",
+  "v2g-k": "Nidan verb (upper class) with 'gu' ending (archaic)",
+  "aux-v": "auxiliary verb",
+  "ctr": "counter",
+  "surg": "surgery",
+  "baseb": "baseball",
+  "serv": "service",
+  "genet": "genetics",
+  "geogr": "geography",
+  "dent": "dentistry",
+  "v5k-s": "Godan verb - Iku/Yuku special class",
+  "horse": "horse racing",
+  "ornith": "ornithology",
+  "v2w-s": "Nidan verb (lower class) with 'u' ending and 'we' conjugation (archaic)",
+  "sK": "search-only kanji form",
+  "rk": "rarely used kana form",
+  "hob": "Hokkaido-ben",
+  "male": "male term or language",
+  "motor": "motorsport",
+  "vidg": "video games",
+  "n-pref": "noun, used as a prefix",
+  "n-suf": "noun, used as a suffix",
+  "suf": "suffix",
+  "hon": "honorific or respectful (sonkeigo) language",
+  "biol": "biology",
+  "pol": "polite (teineigo) language",
+  "vulg": "vulgar expression or word",
+  "v2n-s": "Nidan verb (lower class) with 'nu' ending (archaic)",
+  "mil": "military",
+  "golf": "golf",
+  "min": "mineralogy",
+  "X": "rude or X-rated term (not displayed in educational software)",
+  "sk": "search-only kana form",
+  "jpmyth": "Japanese mythology",
+  "sl": "slang",
+  "fict": "fiction",
+  "art": "art, aesthetics",
+  "stat": "statistics",
+  "cryst": "crystallography",
+  "pathol": "pathology",
+  "photo": "photography",
+  "food": "food, cooking",
+  "n": "noun (common) (futsuumeishi)",
+  "thb": "Touhoku-ben",
+  "fish": "fishing",
+  "v5r-i": "Godan verb with 'ru' ending (irregular verb)",
+  "arch": "archaic",
+  "v1": "Ichidan verb",
+  "bus": "business",
+  "tv": "television",
+  "euph": "euphemistic",
+  "embryo": "embryology",
+  "v2y-k": "Nidan verb (upper class) with 'yu' ending (archaic)",
+  "uk": "word usually written using kana alone",
+  "rare": "rare term",
+  "v2a-s": "Nidan verb with 'u' ending (archaic)",
+  "hanaf": "hanafuda",
+  "figskt": "figure skating",
+  "agric": "agriculture",
+  "given": "given name or forename, gender not specified",
+  "physiol": "physiology",
+  "v5u-s": "Godan verb with 'u' ending (special class)",
+  "chn": "children's language",
+  "ev": "event",
+  "adv": "adverb (fukushi)",
+  "prt": "particle",
+  "vi": "intransitive verb",
+  "v2y-s": "Nidan verb (lower class) with 'yu' ending (archaic)",
+  "kyb": "Kyoto-ben",
+  "vk": "Kuru verb - special class",
+  "grmyth": "Greek mythology",
+  "vn": "irregular nu verb",
+  "electr": "electronics",
+  "gardn": "gardening, horticulture",
+  "adj-kari": "'kari' adjective (archaic)",
+  "vr": "irregular ru verb, plain form ends with -ri",
+  "vs": "noun or participle which takes the aux. verb suru",
+  "internet": "Internet",
+  "vt": "transitive verb",
+  "cards": "card games",
+  "stockm": "stock market",
+  "vz": "Ichidan verb - zuru verb (alternative form of -jiru verbs)",
+  "aux": "auxiliary",
+  "v2h-s": "Nidan verb (lower class) with 'hu/fu' ending (archaic)",
+  "kyu": "Kyuushuu-ben",
+  "noh": "noh",
+  "econ": "economics",
+  "rommyth": "Roman mythology",
+  "ecol": "ecology",
+  "n-t": "noun (temporal) (jisoumeishi)",
+  "psy": "psychiatry",
+  "proverb": "proverb",
+  "company": "company name",
+  "poet": "poetical term",
+  "ateji": "ateji (phonetic) reading",
+  "paleo": "paleontology",
+  "v2h-k": "Nidan verb (upper class) with 'hu/fu' ending (archaic)",
+  "civeng": "civil engineering",
+  "go": "go (game)",
+  "adv-to": "adverb taking the 'to' particle",
+  "ent": "entomology",
+  "unc": "unclassified",
+  "unclass": "unclassified name",
+  "on-mim": "onomatopoeic or mimetic word",
+  "yoji": "yojijukugo",
+  "n-adv": "adverbial noun (fukushitekimeishi)",
+  "print": "printing",
+  "form": "formal or literary term",
+  "obj": "object",
+  "osb": "Osaka-ben",
+  "adj-shiku": "'shiku' adjective (archaic)",
+  "Christn": "Christianity",
+  "hum": "humble (kenjougo) language",
+  "obs": "obsolete term",
+  "relig": "religion",
+  "iK": "word containing irregular kanji usage",
+  "v2k-s": "Nidan verb (lower class) with 'ku' ending (archaic)",
+  "conj": "conjunction",
+  "v2s-s": "Nidan verb (lower class) with 'su' ending (archaic)",
+  "geol": "geology",
+  "geom": "geometry",
+  "anat": "anatomy",
+  "nab": "Nagano-ben",
+  "ski": "skiing",
+  "hist": "historical term",
+  "fam": "familiar language",
+  "myth": "mythology",
+  "gramm": "grammar",
+  "v2k-k": "Nidan verb (upper class) with 'ku' ending (archaic)",
+  "id": "idiomatic expression",
+  "v5aru": "Godan verb - -aru special class",
+  "psyanal": "psychoanalysis",
+  "comp": "computing",
+  "creat": "creature",
+  "ik": "word containing irregular kana usage",
+  "oth": "other",
+  "v-unspec": "verb unspecified",
+  "io": "irregular okurigana usage",
+  "work": "work of art, literature, music, etc. name",
+  "adj-ix": "adjective (keiyoushi) - yoi/ii class",
+  "phil": "philosophy",
+  "doc": "document",
+  "math": "mathematics",
+  "pharm": "pharmacology",
+  "adj-nari": "archaic/formal form of na-adjective",
+  "v2r-k": "Nidan verb (upper class) with 'ru' ending (archaic)",
+  "adj-f": "noun or verb acting prenominally",
+  "adj-i": "adjective (keiyoushi)",
+  "audvid": "audiovisual",
+  "rkb": "Ryuukyuu-ben",
+  "adj-t": "'taru' adjective",
+  "v2r-s": "Nidan verb (lower class) with 'ru' ending (archaic)",
+  "Buddh": "Buddhism",
+  "biochem": "biochemistry",
+  "v2b-k": "Nidan verb (upper class) with 'bu' ending (archaic)",
+  "vs-s": "suru verb - special class",
+  "surname": "family or surname",
+  "physics": "physics",
+  "place": "place name",
+  "v2b-s": "Nidan verb (lower class) with 'bu' ending (archaic)",
+  "kabuki": "kabuki",
+  "prowres": "professional wrestling",
+  "product": "product name",
+  "vs-c": "su verb - precursor to the modern suru",
+  "tsug": "Tsugaru-ben",
+  "adj-ku": "'ku' adjective (archaic)",
+  "telec": "telecommunications",
+  "vs-i": "suru verb - included",
+  "v2z-s": "Nidan verb (lower class) with 'zu' ending (archaic)",
+  "organization": "organization name",
+  "char": "character",
+  "engr": "engineering",
+  "logic": "logic",
+  "v2m-s": "Nidan verb (lower class) with 'mu' ending (archaic)",
+  "col": "colloquial",
+  "archeol": "archeology",
+  "cop": "copula",
+  "num": "numeric",
+  "aviat": "aviation",
+  "aux-adj": "auxiliary adjective",
+  "m-sl": "manga slang",
+  "fem": "female term or language",
+  "MA": "martial arts",
+  "finc": "finance",
+  "v1-s": "Ichidan verb - kureru special class",
+  "v2m-k": "Nidan verb (upper class) with 'mu' ending (archaic)",
+  "manga": "manga",
+  "shogi": "shogi",
+  "group": "group",
+  "adj-no": "nouns which may take the genitive case particle 'no'",
+  "adj-na": "adjectival nouns or quasi-adjectives (keiyodoshi)",
+  "sens": "sensitive",
+  "law": "law",
+  "vet": "veterinary terms",
+  "mahj": "mahjong",
+  "v4b": "Yodan verb with 'bu' ending (archaic)",
+  "rail": "railway",
+  "v4g": "Yodan verb with 'gu' ending (archaic)",
+  "elec": "electricity, elec. eng.",
+  "film": "film",
+  "mining": "mining",
+  "v4h": "Yodan verb with 'hu/fu' ending (archaic)",
+  "v4k": "Yodan verb with 'ku' ending (archaic)",
+  "v4m": "Yodan verb with 'mu' ending (archaic)",
+  "v4n": "Yodan verb with 'nu' ending (archaic)",
+  "sumo": "sumo",
+  "v4s": "Yodan verb with 'su' ending (archaic)",
+  "v4r": "Yodan verb with 'ru' ending (archaic)",
+  "person": "full name of a particular person",
+  "v4t": "Yodan verb with 'tsu' ending (archaic)",
+  "boxing": "boxing",
+  "oK": "word containing out-dated kanji or kanji usage",
+  "cloth": "clothing",
+  "joc": "jocular, humorous term",
+  "politics": "politics",
+  "v2t-k": "Nidan verb (upper class) with 'tsu' ending (archaic)",
+  "tsb": "Tosa-ben",
+  "v5b": "Godan verb with 'bu' ending",
+  "ling": "linguistics",
+  "bot": "botany",
+  "v2t-s": "Nidan verb (lower class) with 'tsu' ending (archaic)",
+  "v5g": "Godan verb with 'gu' ending",
+  "med": "medicine",
+  "v5k": "Godan verb with 'ku' ending",
+  "mech": "mechanical engineering",
+  "v5n": "Godan verb with 'nu' ending",
+  "v5m": "Godan verb with 'mu' ending",
+  "v2d-k": "Nidan verb (upper class) with 'dzu' ending (archaic)",
+  "v5r": "Godan verb with 'ru' ending",
+  "v5t": "Godan verb with 'tsu' ending",
+  "v5s": "Godan verb with 'su' ending",
+  "v5u": "Godan verb with 'u' ending",
+  "Shinto": "Shinto",
+  "station": "railway station",
+  "chmyth": "Chinese mythology",
+  "dated": "dated term",
+  "v2d-s": "Nidan verb (lower class) with 'dzu' ending (archaic)",
+  "psych": "psychology",
+  "adj-pn": "pre-noun adjectival (rentaishi)",
+  "ok": "out-dated or obsolete kana usage",
+  "met": "meteorology",
+  "chem": "chemistry",
+  "sports": "sports",
+  "zool": "zoology",
+  "int": "interjection (kandoushi)",
+  "tradem": "trademark",
+  "net-sl": "Internet slang",
+  "n-pr": "proper noun",
+  "archit": "architecture",
+  "ksb": "Kansai-ben",
+  "pn": "pronoun",
+  "gikun": "gikun (meaning as reading) or jukujikun (special kanji reading)"
+ },
+ "words": [
+  {
+   "id": "1005010",
+   "kanji": [
+    {
+     "common": true,
+     "text": "ゴミ箱",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "ごみ箱",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "護美箱",
+     "tags": [
+      "ateji",
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "塵箱",
+     "tags": [
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "芥箱",
+     "tags": [
+      "rK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "ごみばこ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "trash can"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "garbage can"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "rubbish bin"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "dustbin"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1143680",
+   "kanji": [],
+   "kana": [
+    {
+     "common": true,
+     "text": "ルート",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "route"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "path"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "channel (e.g. sales, distribution)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1172440",
+   "kanji": [
+    {
+     "common": false,
+     "text": "嘘をつく",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "嘘を吐く",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "嘘を付く",
+     "tags": [
+      "iK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ウソを付く",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ウソを吐く",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "うそを付く",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "うそを吐く",
+     "tags": [
+      "sK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "うそをつく",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ウソをつく",
+     "tags": [],
+     "appliesToKanji": []
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "exp",
+      "v5k"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to tell a lie"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to fib"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1202440",
+   "kanji": [
+    {
+     "common": true,
+     "text": "開く",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "ひらく",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ヒラく",
+     "tags": [],
+     "appliesToKanji": []
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to undo"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to unseal"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to unpack"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to bloom"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to unfold"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to spread out"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open (for business, e.g. in the morning)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be wide (gap, etc.)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to widen"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to hold (meeting, party, etc.)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to give"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to found (nation, dynasty, sect, etc.)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open (a new business)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to set up"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to establish"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to start"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open (ports, borders, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open (an account)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "拓く"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open up (new land, path, etc.)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to clear"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to develop"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [
+      "comp"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open (a file, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [
+      "math"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to extract (root)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to reduce (equation)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [
+      "food"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "as 魚を開く"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to cut open (fish)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to change (kanji into hiragana)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to flare (e.g. skirt)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [
+      "sports"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "as 体が開く, 肩が開く, etc."
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to slacken (into a poor posture)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "ヒラキ",
+       3
+      ]
+     ],
+     "antonym": [],
+     "field": [
+      "go"
+     ],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [
+      "usu. ヒラく"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to extend"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1206730",
+   "kanji": [
+    {
+     "common": true,
+     "text": "学校",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "學校",
+     "tags": [
+      "sK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "がっこう",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "school"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1352290",
+   "kanji": [
+    {
+     "common": true,
+     "text": "上がる",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "上る",
+     "tags": [
+      "io"
+     ]
+    },
+    {
+     "common": false,
+     "text": "騰がる",
+     "tags": [
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "上ル",
+     "tags": [
+      "sK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "あがる",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "アガる",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "揚がる",
+       5
+      ]
+     ],
+     "antonym": [
+      [
+       "下がる",
+       1
+      ]
+     ],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to rise"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to go up"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to come up"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to ascend"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be raised"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to enter (esp. from outdoors)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to come in"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to go in"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to enter (a school)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to advance to the next grade"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "揚がる",
+       6
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to get out (of water)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to come ashore"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be washed ashore"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "揚がる",
+       7
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to float atop the water"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to surface from the sea (e.g. of a corpse)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to rise to the surface"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "occ. as 騰る in ref. to money"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to increase"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be raised (e.g. of a salary)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to rise"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to improve"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to make progress"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be promoted"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to advance"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be made (of profit, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to occur (esp. of a favourable result)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "often as 〜で上がる"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be adequate (to cover expenses, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be finished"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be done"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be over"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to stop (of rain)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to clear up (of weather)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to stop (working properly)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to cut out"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to give out"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to die"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to win (in a card game, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "揚がる",
+       8
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be spoken loudly"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be raised loudly (of a voice)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "col"
+     ],
+     "info": [
+      "esp. アガる"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to get nervous"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to get stage fright"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be offered (to the gods, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "hum"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to go"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to visit"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "hon"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to eat"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to drink"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to serve (in one's master's home)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "揚がる",
+       9
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to enter a red light district"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to amuse oneself in a red light district"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to visit a brothel"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "挙がる",
+       5
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to arise vigorously (e.g. of voices in excitement)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to become excited"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be in uproar (e.g. of a crowd)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "suf",
+      "v5r"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "出来上がる",
+       1
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "after the -masu stem of a verb"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be complete"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to finish"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "suf",
+      "v5r"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "after the -masu stem of a verb"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "adds the connotation of an action happening strongly or violently"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "exp"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "as ～上ル; in the Kyoto address system"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "above"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "north of"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1352570",
+   "kanji": [
+    {
+     "common": true,
+     "text": "上る",
+     "tags": []
+    },
+    {
+     "common": true,
+     "text": "登る",
+     "tags": []
+    },
+    {
+     "common": true,
+     "text": "昇る",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "のぼる",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "上る",
+      "登る"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to ascend"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to go up"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to climb"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "上る",
+      "昇る"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to ascend (as a natural process, e.g. the Sun)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to rise"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "上る"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to go to (the capital)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "昇る"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be promoted"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "上る"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to add up to"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "上る"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to advance (in price)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "上る"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to swim up (a river)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to sail up"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5r",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "上る"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to come up (on the agenda)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1415930",
+   "kanji": [
+    {
+     "common": true,
+     "text": "濁す",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "にごす",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "v5s",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to make muddy (of a liquid)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to make cloudy"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to make turbid"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to roil"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5s",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "言葉を濁す"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to make ambiguous"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to evade (e.g. the point)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be noncommittal about"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1451380",
+   "kanji": [
+    {
+     "common": true,
+     "text": "動詞",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [
+      "gramm"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "verb"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1452400",
+   "kanji": [
+    {
+     "common": true,
+     "text": "同士",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "どし",
+     "tags": [
+      "ok"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n",
+      "n-suf"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "fellow"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "mutual"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "companion"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "comrade"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1452410",
+   "kanji": [
+    {
+     "common": true,
+     "text": "同志",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "like-mindedness"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "(being of the) same mind"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "shared sentiment"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "同士",
+       "どうし"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "comrade"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "fellow"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "kindred soul"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1452440",
+   "kanji": [
+    {
+     "common": true,
+     "text": "同氏",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "the said person"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "he"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "she"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "same surname"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1452450",
+   "kanji": [
+    {
+     "common": false,
+     "text": "同紙",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "the same newspaper"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1452460",
+   "kanji": [
+    {
+     "common": false,
+     "text": "同視",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n",
+      "vs",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "treating alike"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1452470",
+   "kanji": [
+    {
+     "common": false,
+     "text": "同誌",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "the same magazine"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "the same journal"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "the said magazine"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "the said journal"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1486650",
+   "kanji": [
+    {
+     "common": true,
+     "text": "美味しい",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "旨味しい",
+     "tags": [
+      "sK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "おいしい",
+     "tags": [
+      "gikun"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "オイシイ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "adj-i"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "good(-tasting)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "nice"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "delicious"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "tasty"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "adj-i"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "attractive (offer, opportunity, etc.)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "appealing"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "convenient"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "favorable"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "desirable"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "profitable"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1512670",
+   "kanji": [
+    {
+     "common": true,
+     "text": "勉強",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "べんきょう",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n",
+      "vs",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "study"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n",
+      "vs",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "diligence"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "working hard"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "experience"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "knowledge"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "lesson (for the future)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n",
+      "vs",
+      "vt",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "discount"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "price reduction"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1540120",
+   "kanji": [
+    {
+     "common": false,
+     "text": "友好的",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "ゆうこうてき",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "adj-na"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "friendly"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "amicable"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1579110",
+   "kanji": [
+    {
+     "common": true,
+     "text": "今日",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "きょう",
+     "tags": [
+      "gikun"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": true,
+     "text": "こんにち",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "こんち",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "こんじつ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n",
+      "adv"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "today"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "this day"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n",
+      "adv"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "こんにち"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "these days"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "recently"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "nowadays"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1584660",
+   "kanji": [
+    {
+     "common": true,
+     "text": "明日",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "あした",
+     "tags": [
+      "gikun"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": true,
+     "text": "あす",
+     "tags": [
+      "gikun"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": true,
+     "text": "みょうにち",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n",
+      "adv"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "tomorrow"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n",
+      "adv"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "あす"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "near future"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1586270",
+   "kanji": [
+    {
+     "common": true,
+     "text": "開く",
+     "tags": []
+    },
+    {
+     "common": true,
+     "text": "空く",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "明く",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "あく",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "esp. 開く"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open (e.g. doors)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "esp. 開く"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open (e.g. business, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "esp. 空く"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be empty"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "esp. 空く"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be vacant"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be available"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be free"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "esp. 明く"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to be open (e.g. neckline, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "esp. 明く"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to have been opened (of one's eyes, mouth, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "esp. 明く"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to come to an end"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "esp. 明く"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to open (one's eyes, mouth, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5k",
+      "vi"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "穴が開く"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to have a hole"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to form a gap"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to have an interval (between events)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1694160",
+   "kanji": [
+    {
+     "common": false,
+     "text": "御来光",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "ご来光",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "ごらいこう",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "sunrise viewed from the top of a high mountain"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "the rising sun"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1770590",
+   "kanji": [
+    {
+     "common": false,
+     "text": "道士",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "Taoist"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "person of high morals"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "Buddhist monk"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "immortal mountain wizard"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "Taoist immortal"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1770950",
+   "kanji": [
+    {
+     "common": false,
+     "text": "導師",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [
+      "Buddh"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "officiating priest"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "presiding priest at a ceremony"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "esp. Buddhist"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "religious teacher"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "highly-ranked priest"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "guru"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "instructor (yoga, etc.)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1898250",
+   "kanji": [
+    {
+     "common": false,
+     "text": "瞳子",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "dated"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "pupil (of the eye)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1898260",
+   "kanji": [
+    {
+     "common": true,
+     "text": "同市",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "same city"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2831068",
+   "kanji": [
+    {
+     "common": false,
+     "text": "瞠視",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "どうし",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n",
+      "vs"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "瞠目"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "staring at in wonder"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2845986",
+   "kanji": [],
+   "kana": [
+    {
+     "common": false,
+     "text": "ルート",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [
+      "math"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "root"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "square root"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [
+      "comp"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "root (directory)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "根音"
+      ]
+     ],
+     "antonym": [],
+     "field": [
+      "music"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "root (of a chord)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2846006",
+   "kanji": [],
+   "kana": [
+    {
+     "common": false,
+     "text": "ルート",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [
+      "vidg"
+     ],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "loot"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
