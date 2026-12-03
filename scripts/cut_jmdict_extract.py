@@ -1,4 +1,4 @@
-"""Cut the pinned JMdict test extract from the full dictionary file.
+r"""Cut the pinned JMdict test extract from the full dictionary file.
 
 Tests run against a small extract of the JMdict-simplified English
 file, so a dictionary refresh never changes a test result (design doc
@@ -26,6 +26,7 @@ import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 # The pinned source file (design doc 4.5).
 EXPECTED_DICT_DATE = "2026-11-23"
@@ -64,7 +65,10 @@ WORDS: tuple[str, ...] = (
     # prompt is built.
     "上る",
     "ご来光",  # kanji and kana mixed alternate form
-    "開く",  # several readings; duplicate that differs in reading
+    # 開く has two entries with one reading each (1202440 ひらく and
+    # 1586270 あく), so the entry prompt offers two choices. One entry
+    # with several readings comes from 今日 and 明日 below.
+    "開く",
     "今日",  # reading restriction: きょう omits the こんにち sense
     "明日",  # reading restriction: あした omits the あす sense
     "勉強",  # stem of 勉強する: suffix fallback with a vs code
@@ -172,7 +176,7 @@ def print_file_error(path: Path, reason: str) -> None:
     print(f"{path}: {reason}", file=sys.stderr)
 
 
-def find_source_mismatches(dictionary: dict[str, object]) -> list[str]:
+def find_source_mismatches(dictionary: dict[str, Any]) -> list[str]:
     """Return a message for each way the file differs from the pin.
 
     An empty list means the file is the pinned release.
@@ -191,7 +195,7 @@ def find_source_mismatches(dictionary: dict[str, object]) -> list[str]:
     return mismatches
 
 
-def entry_forms(entry: dict[str, object]) -> set[str]:
+def entry_forms(entry: dict[str, Any]) -> set[str]:
     """Return every kanji text and kana text of one entry.
 
     These are the strings the lookup index maps to the entry (4.2).
@@ -202,7 +206,7 @@ def entry_forms(entry: dict[str, object]) -> set[str]:
 
 
 def find_present_words(
-    entries: list[dict[str, object]], words: tuple[str, ...]
+    entries: list[dict[str, Any]], words: tuple[str, ...]
 ) -> dict[str, list[str]]:
     """Return the ids of the entries that contain each given word.
 
@@ -216,8 +220,8 @@ def find_present_words(
 
 
 def select_entries(
-    entries: list[dict[str, object]], words: tuple[str, ...]
-) -> tuple[list[dict[str, object]], dict[str, list[str]]]:
+    entries: list[dict[str, Any]], words: tuple[str, ...]
+) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
     """Keep the entries that contain a word, in the source order.
 
     Return the kept entries and, for each word, the ids of the
