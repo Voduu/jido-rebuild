@@ -65,9 +65,11 @@ WORDS: tuple[str, ...] = (
     # prompt is built.
     "上る",
     "ご来光",  # kanji and kana mixed alternate form
-    # 開く has two entries with one reading each (1202440 ひらく and
-    # 1586270 あく), so the entry prompt offers two choices. One entry
-    # with several readings comes from 今日 and 明日 below.
+    # 開く has two entries, 1202440 (ひらく) and 1586270 (あく), so
+    # the entry prompt offers two choices. The first entry also lists
+    # the katakana variant ヒラく, which the entry prompt hides (4.2),
+    # so the prompt shows one reading per entry. One entry with
+    # several readings comes from 今日 and 明日 below.
     "開く",
     "今日",  # reading restriction: きょう omits the こんにち sense
     "明日",  # reading restriction: あした omits the あす sense

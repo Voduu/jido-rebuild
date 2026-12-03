@@ -6,6 +6,10 @@ data/
 .env.*
 !.env.example
 
+# Leftover temporary file of a killed extract run
+# (scripts/cut_jmdict_extract.py writes .<name>.<pid>.tmp first)
+tests/fixtures/.*.tmp
+
 # Virtual environment
 .venv/
 
