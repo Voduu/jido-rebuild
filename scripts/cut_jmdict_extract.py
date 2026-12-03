@@ -1,0 +1,253 @@
+"""Cut the pinned JMdict test extract from the full dictionary file.
+
+Tests run against a small extract of the JMdict-simplified English
+file, so a dictionary refresh never changes a test result (design doc
+4.5). This script reads the full file, checks that it is the pinned
+release, keeps every entry that has one of the words in WORDS as a
+written form or a reading, and writes those entries in the source
+file's order.
+
+The full file lives in the data folder and is never committed. The
+version number alone does not identify a file (4.5), so the script
+checks the dictDate and the entry count and stops when either
+differs. Re-pinning to a new file is a deliberate step: change the
+two constants below, run the script, and update the notice file.
+
+Usage:
+    python scripts/cut_jmdict_extract.py data/jmdict-eng-3.6.2.json
+    python scripts/cut_jmdict_extract.py FULL_FILE OUTPUT_FILE
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+# The pinned source file (design doc 4.5).
+EXPECTED_DICT_DATE = "2026-11-23"
+EXPECTED_ENTRY_COUNT = 219205
+
+# The script sits in <project>/scripts/, so the project root is one
+# folder up. The default output path does not depend on the cwd.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_OUTPUT_PATH = (
+    PROJECT_ROOT / "tests" / "fixtures" / "jmdict-extract.json"
+)
+
+# The top-level keys copied unchanged from the source file. The
+# entries themselves go under "words", which holds only kept entries.
+COPIED_TOP_LEVEL_KEYS = (
+    "version",
+    "languages",
+    "commonOnly",
+    "dictDate",
+    "dictRevisions",
+    "tags",
+)
+ENTRIES_KEY = "words"
+
+# Each word is a lookup key the tests need in the extract, with the
+# golden example it supports (design doc 14.1 and 14.3, slice 1). A
+# suffix case types "<stem>する" or "<stem>な", which matches no entry;
+# the extract needs the stem's entry, so the stem is listed here and
+# the typed form goes to NOT_PRESENT.
+WORDS: tuple[str, ...] = (
+    "登る",  # alternate written form; also the word repeated in one run
+    "昇る",  # restricted senses (senses 2 and 4 only)
+    "上る",  # several entries: のぼる listed before あがる
+    "ご来光",  # kanji and kana mixed alternate form
+    "開く",  # several readings; duplicate that differs in reading
+    "今日",  # reading restriction: きょう omits the こんにち sense
+    "明日",  # reading restriction: あした omits the あす sense
+    "勉強",  # stem of 勉強する: suffix fallback with a vs code
+    "学校",  # stem of 学校する: suffix fallback, stem lacks a vs code
+    "ルート",  # kana-only word, furigana not applicable
+    "おいしい",  # usually-kana word typed in kana (美味しい entry)
+    "ゴミ箱",  # missing from Kanjium, pitch from the ごみ箱 row
+    "ごみ箱",  # the spelling that supplies ゴミ箱's pitch
+    "にごす",  # kana fallback with one match (濁す)
+    "うそをつく",  # kana fallback with one match (嘘をつく)
+    "どうし",  # kana fallback with several matches (12 entries)
+    "のぼる",  # kana input: no first-lookup match, kana fallback (4.2)
+    "友好的",  # adj-na typed without な; stem of 友好的な (4.2)
+)
+
+# Words that must have no entry at all. The no-match example has no
+# entry, and a typed suffix form must miss the first lookup so that
+# the suffix fallback runs (4.2).
+NOT_PRESENT: tuple[str, ...] = (
+    "世界文化遺産",  # no-match word
+    "友好的な",  # suffix fallback: な stripped, stem has adj-na
+    "勉強する",  # suffix fallback: する stripped, stem has a vs code
+    "学校する",  # suffix fallback: stem lacks a vs code, no match
+)
+
+EXIT_SUCCESS = 0
+EXIT_SOURCE_MISMATCH = 1
+EXIT_NOT_PRESENT_FOUND = 2
+
+# The JSON layout of the extract. One space per level keeps the diff
+# of a re-pinned extract readable without making the file large.
+OUTPUT_INDENT = 1
+
+
+def parse_arguments(argv: list[str]) -> argparse.Namespace:
+    """Read the full-file path and the optional output path."""
+    parser = argparse.ArgumentParser(
+        description="Cut the pinned JMdict test extract."
+    )
+    parser.add_argument(
+        "full_file",
+        type=Path,
+        help="path of the full JMdict-simplified English JSON file",
+    )
+    parser.add_argument(
+        "output_file",
+        type=Path,
+        nargs="?",
+        default=DEFAULT_OUTPUT_PATH,
+        help="path of the extract to write (default: %(default)s)",
+    )
+    return parser.parse_args(argv)
+
+
+def load_dictionary(path: Path) -> dict[str, object]:
+    """Read and parse the full dictionary file."""
+    with path.open(encoding="utf-8") as source:
+        return json.load(source)
+
+
+def find_source_mismatches(dictionary: dict[str, object]) -> list[str]:
+    """Return a message for each way the file differs from the pin.
+
+    An empty list means the file is the pinned release.
+    """
+    mismatches = []
+    dict_date = dictionary.get("dictDate")
+    if dict_date != EXPECTED_DICT_DATE:
+        mismatches.append(
+            f"dictDate is {dict_date!r}, expected {EXPECTED_DICT_DATE!r}"
+        )
+    entry_count = len(dictionary.get(ENTRIES_KEY, []))
+    if entry_count != EXPECTED_ENTRY_COUNT:
+        mismatches.append(
+            f"entry count is {entry_count}, expected {EXPECTED_ENTRY_COUNT}"
+        )
+    return mismatches
+
+
+def entry_forms(entry: dict[str, object]) -> set[str]:
+    """Return every kanji text and kana text of one entry.
+
+    These are the strings the lookup index maps to the entry (4.2).
+    """
+    kanji_texts = {kanji["text"] for kanji in entry["kanji"]}
+    kana_texts = {kana["text"] for kana in entry["kana"]}
+    return kanji_texts | kana_texts
+
+
+def find_present_words(
+    entries: list[dict[str, object]], words: tuple[str, ...]
+) -> dict[str, list[str]]:
+    """Return the ids of the entries that contain each given word.
+
+    Only words with at least one entry appear in the result.
+    """
+    present: dict[str, list[str]] = {}
+    for entry in entries:
+        for word in entry_forms(entry) & set(words):
+            present.setdefault(word, []).append(entry["id"])
+    return present
+
+
+def select_entries(
+    entries: list[dict[str, object]], words: tuple[str, ...]
+) -> tuple[list[dict[str, object]], dict[str, list[str]]]:
+    """Keep the entries that contain a word, in the source order.
+
+    Return the kept entries and, for each word, the ids of the
+    entries it matched. A word that matched nothing has an empty
+    list. The source order is kept because the entry prompt falls
+    back to dictionary order (4.2).
+    """
+    matches: dict[str, list[str]] = {word: [] for word in words}
+    kept = []
+    for entry in entries:
+        matched_words = entry_forms(entry) & set(words)
+        if not matched_words:
+            continue
+        kept.append(entry)
+        for word in matched_words:
+            matches[word].append(entry["id"])
+    return kept, matches
+
+
+def build_extract(
+    dictionary: dict[str, object], kept: list[dict[str, object]]
+) -> dict[str, object]:
+    """Return the extract: copied top-level keys and kept entries."""
+    extract = {key: dictionary[key] for key in COPIED_TOP_LEVEL_KEYS}
+    extract[ENTRIES_KEY] = kept
+    return extract
+
+
+def write_extract(extract: dict[str, object], path: Path) -> None:
+    """Write the extract as UTF-8 JSON ending in a newline."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(extract, ensure_ascii=False, indent=OUTPUT_INDENT)
+    path.write_text(text + "\n", encoding="utf-8")
+
+
+def print_match_table(matches: dict[str, list[str]]) -> None:
+    """Print each word's entry count and ids; warn on zero matches."""
+    word_width = max(len(word) for word in matches)
+    print(f"{'word':<{word_width}}  entries  ids")
+    for word, entry_ids in matches.items():
+        ids_text = ", ".join(entry_ids)
+        print(f"{word:<{word_width}}  {len(entry_ids):>7}  {ids_text}")
+    for word, entry_ids in matches.items():
+        if not entry_ids:
+            print(f"WARNING: {word} matched no entry", file=sys.stderr)
+
+
+def main(argv: list[str]) -> int:
+    """Cut the extract and return the exit code."""
+    arguments = parse_arguments(argv)
+    dictionary = load_dictionary(arguments.full_file)
+
+    mismatches = find_source_mismatches(dictionary)
+    if mismatches:
+        print(
+            f"{arguments.full_file} is not the pinned JMdict file:",
+            file=sys.stderr,
+        )
+        for mismatch in mismatches:
+            print(f"  {mismatch}", file=sys.stderr)
+        print(
+            "To re-pin, change EXPECTED_DICT_DATE and "
+            "EXPECTED_ENTRY_COUNT in this script.",
+            file=sys.stderr,
+        )
+        return EXIT_SOURCE_MISMATCH
+
+    entries = dictionary[ENTRIES_KEY]
+    present = find_present_words(entries, NOT_PRESENT)
+    if present:
+        for word, entry_ids in present.items():
+            print(
+                f"{word} must match no entry, but matches "
+                f"{', '.join(entry_ids)}",
+                file=sys.stderr,
+            )
+        return EXIT_NOT_PRESENT_FOUND
+
+    kept, matches = select_entries(entries, WORDS)
+    write_extract(build_extract(dictionary, kept), arguments.output_file)
+
+    print_match_table(matches)
+    print(f"Wrote {len(kept)} entries to {arguments.output_file}")
+    return EXIT_SUCCESS
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
