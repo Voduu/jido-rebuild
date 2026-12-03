@@ -44,13 +44,21 @@ writing the extract, and with a nonzero exit code, in these cases:
 |---|---|
 | 3 | A word in its `NOT_PRESENT` constant (the no-match word 世界文化遺産 and the typed suffix forms 友好的な, 勉強する and 学校する) is a written form in the full file. |
 | 4 | A word in its `WORDS` constant matches no entry in the full file. Each missing word is printed. |
-| 5 | The full file does not exist or cannot be read, is not valid UTF-8 or JSON, or is not a JSON object with a `words` list; or the output file cannot be written. One line names the path and the reason. The script writes to a temporary file and then replaces the output, so an existing extract keeps its old content. |
+| 5 | The full file does not exist or cannot be read; it is not valid UTF-8 or not valid JSON; its top level is not a JSON object, or its `words` value is missing or not a list; or the output file cannot be written. One line names the path and the reason. The script writes to a temporary file and then replaces the output, so an existing extract keeps its old content. |
 | 6 | The file's dictDate or entry count differs from the pinned values. |
+
+Code 5 checks only the file's outer shape. Other malformed content
+is not checked: a missing `version`, `languages`, `commonOnly`,
+`dictRevisions` or `tags` key, or an entry that is not an object or
+lacks its `kanji` or `kana` list, stops the script with a traceback
+and exit code 1 before the extract is written. (A missing `dictDate`
+gives code 6.)
 
 Exit code 1 means the script crashed on an unexpected error: Python
 exits with 1 and prints a traceback. Exit code 2 is argparse's code
-for a usage error, such as no path on the command line. A path that does not exist gives code 5. The same
-source file always gives a byte-identical extract.
+for a usage error, such as no path on the command line. A path that
+does not exist gives code 5. The same source file always gives a
+byte-identical extract.
 
 To re-pin to a newer file, change `EXPECTED_DICT_DATE` and
 `EXPECTED_ENTRY_COUNT` in the script, run it, and update this notice.
