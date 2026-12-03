@@ -30,9 +30,11 @@ from the golden examples (design doc 14.1 and 14.3, slice 1).
 
 ## Regenerating
 
-With the full file in the data folder, run from the project root:
+With the full file in the data folder (`$JIDO_DATA_DIR`, with `./data`
+as the development default), run from the project root:
 
-    python scripts/cut_jmdict_extract.py data/jmdict-eng-3.6.2.json
+    python scripts/cut_jmdict_extract.py \
+        "${JIDO_DATA_DIR:-./data}/jmdict-eng-3.6.2.json"
 
 The output goes to `tests/fixtures/jmdict-extract.json` by default. A
 second argument names another output path. The script stops with a

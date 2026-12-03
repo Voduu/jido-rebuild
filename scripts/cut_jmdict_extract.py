@@ -7,14 +7,16 @@ release, keeps every entry that has one of the words in WORDS as a
 written form or a reading, and writes those entries in the source
 file's order.
 
-The full file lives in the data folder and is never committed. The
-version number alone does not identify a file (4.5), so the script
-checks the dictDate and the entry count and stops when either
-differs. Re-pinning to a new file is a deliberate step: change the
-two constants below, run the script, and update the notice file.
+The full file lives in the data folder ($JIDO_DATA_DIR, with ./data
+as the development default) and is never committed. The version
+number alone does not identify a file (4.5), so the script checks the
+dictDate and the entry count and stops when either differs.
+Re-pinning to a new file is a deliberate step: change the two
+constants below, run the script, and update the notice file.
 
 Usage:
-    python scripts/cut_jmdict_extract.py data/jmdict-eng-3.6.2.json
+    python scripts/cut_jmdict_extract.py \
+        "${JIDO_DATA_DIR:-./data}/jmdict-eng-3.6.2.json"
     python scripts/cut_jmdict_extract.py FULL_FILE OUTPUT_FILE
 """
 
@@ -54,7 +56,11 @@ ENTRIES_KEY = "words"
 WORDS: tuple[str, ...] = (
     "登る",  # alternate written form; also the word repeated in one run
     "昇る",  # restricted senses (senses 2 and 4 only)
-    "上る",  # several entries: のぼる listed before あがる
+    # 上る has several entries. The extract keeps source order, which
+    # puts the あがる entry first; the entry prompt's ordering rule
+    # (design doc 4.2) moves the のぼる entry to the top when the
+    # prompt is built.
+    "上る",
     "ご来光",  # kanji and kana mixed alternate form
     "開く",  # several readings; duplicate that differs in reading
     "今日",  # reading restriction: きょう omits the こんにち sense
