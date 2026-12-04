@@ -12,11 +12,23 @@ from typing import Any
 import pytest
 
 from jido.lookup import chain
-from jido.lookup.chain import find_word_matches, lookup_steps
+from jido.lookup.chain import (
+    find_word_matches,
+    has_something_to_show,
+    keep_matches_to_show,
+    lookup_steps,
+)
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import load_jmdict
 from jido.lookup.kana_fallback import find_kana_fallback_matches
-from jido.lookup.matching import Match, MatchType, find_matches
+from jido.lookup.matching import (
+    Match,
+    MatchType,
+    find_matches,
+    readings_for,
+    senses_for,
+)
+from jido.lookup.ordering import order_matches
 from jido.lookup.suffix import find_suffix_kana_matches, find_suffix_matches
 
 NOBORU_ID = "1352570"  # 上る, 登る, 昇る / のぼる
@@ -361,3 +373,294 @@ def test_every_step_runs_for_an_unknown_word(
 def test_results_are_tuples(indexes: LookupIndexes) -> None:
     assert isinstance(find_word_matches("上る", indexes), tuple)
     assert isinstance(find_word_matches("ぬぬぬ", indexes), tuple)
+
+
+# ---------------------------------------------------------------------
+# The filter: matches with nothing to show (findings 1 and 2)
+# ---------------------------------------------------------------------
+
+KORI_ID = "1593460"  # 凝り, 凝, 痼り, 痼 / しこり, こり
+KORI_OTHER_IDS = ["9100001", "9100002", "9100003"]  # 梱, 狐狸, 垢離
+TANBO_ID = "1442840"  # 田んぼ, 田圃, 田畝, 田ぼ / たんぼ
+
+
+def restricted_sense(
+    gloss: str,
+    kana: list[str],
+    kanji: list[str] | None = None,
+    misc: list[str] | None = None,
+    codes: list[str] | None = None,
+) -> dict[str, Any]:
+    """Return a sense limited to the given readings and spellings."""
+    return {
+        "partOfSpeech": codes if codes is not None else ["n"],
+        "appliesToKanji": kanji if kanji is not None else ["*"],
+        "appliesToKana": kana,
+        "misc": misc if misc is not None else [],
+        "gloss": [{"lang": "eng", "text": gloss}],
+    }
+
+
+def restricted_entry(
+    entry_id: str,
+    kanji: list[str],
+    kana: list[tuple[str, list[str]]],
+    senses: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Return an entry whose readings carry their applies-to lists.
+
+    Each reading is (text, applies_to_kanji).
+    """
+    return {
+        "id": entry_id,
+        "kanji": [
+            {"common": False, "text": text, "tags": []} for text in kanji
+        ],
+        "kana": [
+            {
+                "common": False,
+                "text": text,
+                "tags": [],
+                "appliesToKanji": applies,
+            }
+            for text, applies in kana
+        ],
+        "sense": senses,
+    }
+
+
+def kori_entry() -> dict[str, Any]:
+    """Return 凝り shaped like entry 1593460.
+
+    Its `uk` senses apply only to しこり, so typed こり is a
+    usually-kana match with no `uk` sense to list.
+    """
+    return restricted_entry(
+        KORI_ID,
+        ["凝り", "凝", "痼り", "痼"],
+        [("しこり", ["*"]), ("こり", ["凝り", "凝"])],
+        [
+            restricted_sense("muscle stiffness", ["*"]),
+            restricted_sense("lump", ["しこり"], misc=["uk"]),
+            restricted_sense("lingering discomfort", ["しこり"], misc=["uk"]),
+        ],
+    )
+
+
+def kori_other_entries() -> list[dict[str, Any]]:
+    """Return three other entries read こり, with no `uk` sense."""
+    return [
+        entry(KORI_OTHER_IDS[0], ["梱"], ["こり"], [sense(["n"], "bale")]),
+        entry(KORI_OTHER_IDS[1], ["狐狸"], ["こり"], [sense(["n"], "fox")]),
+        entry(
+            KORI_OTHER_IDS[2], ["垢離"], ["こり"], [sense(["n"], "ablution")]
+        ),
+    ]
+
+
+def tanbo_entry() -> dict[str, Any]:
+    """Return 田んぼ shaped like entry 1442840.
+
+    田ぼ is a search-only spelling: the one reading applies to the
+    other three spellings only.
+    """
+    return restricted_entry(
+        TANBO_ID,
+        ["田んぼ", "田圃", "田畝", "田ぼ"],
+        [("たんぼ", ["田んぼ", "田圃", "田畝"])],
+        [restricted_sense("paddy field", ["*"])],
+    )
+
+
+@pytest.fixture
+def kori(tmp_path: Path) -> LookupIndexes:
+    return build(tmp_path, [kori_entry(), *kori_other_entries()])
+
+
+def test_kori_step_1_alone_finds_only_an_empty_usually_kana_match(
+    kori: LookupIndexes,
+) -> None:
+    # The scenario the filter fixes: step 1 matches, with no sense.
+    (match,) = find_matches("こり", kori)
+    assert match.entry.id == KORI_ID
+    assert match.match_type is MatchType.USUALLY_KANA
+    assert [form.text for form in readings_for(match)] == ["こり"]
+    assert senses_for(match, "こり") == ()
+    assert has_something_to_show(match) is False
+
+
+def test_kori_offers_every_entry_through_the_kana_fallback(
+    kori: LookupIndexes,
+) -> None:
+    matches = find_word_matches("こり", kori)
+    assert ids(matches) == [KORI_ID, *KORI_OTHER_IDS]
+    assert set(types(matches)) == {MatchType.KANA_FALLBACK}
+
+
+def test_kori_entry_lists_its_non_uk_sense_through_the_fallback(
+    kori: LookupIndexes,
+) -> None:
+    matches = find_word_matches("こり", kori)
+    kori_match = matches[0]
+    glosses = [sense.glosses[0] for sense in senses_for(kori_match, "こり")]
+    assert glosses == ["muscle stiffness"]
+
+
+def test_kori_alone_reaches_the_fallback(tmp_path: Path) -> None:
+    # With no other entry, the fallback still offers the entry.
+    built = build(tmp_path, [kori_entry()])
+    (match,) = find_word_matches("こり", built)
+    assert match.entry.id == KORI_ID
+    assert match.match_type is MatchType.KANA_FALLBACK
+
+
+def test_shikori_keeps_its_usually_kana_match(
+    kori: LookupIndexes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The uk senses apply to しこり, so step 1 wins and nothing else
+    # runs.
+    block_steps(monkeypatch, LATER_STEP_NAMES)
+    (match,) = find_word_matches("しこり", kori)
+    assert match.entry.id == KORI_ID
+    assert match.match_type is MatchType.USUALLY_KANA
+
+
+def test_search_only_spelling_with_no_reading_gives_empty_tuple(
+    tmp_path: Path,
+) -> None:
+    built = build(tmp_path, [tanbo_entry()])
+    (match,) = find_matches("田ぼ", built)
+    assert match.match_type is MatchType.ALTERNATE_FORM
+    assert readings_for(match) == ()
+    assert find_word_matches("田ぼ", built) == ()
+
+
+def test_other_spellings_of_the_entry_still_match(tmp_path: Path) -> None:
+    built = build(tmp_path, [tanbo_entry()])
+    for typed in ["田んぼ", "田圃", "田畝"]:
+        (match,) = find_word_matches(typed, built)
+        assert match.entry.id == TANBO_ID
+
+
+def test_kana_reading_of_the_entry_still_matches(tmp_path: Path) -> None:
+    built = build(tmp_path, [tanbo_entry()])
+    (match,) = find_word_matches("たんぼ", built)
+    assert match.entry.id == TANBO_ID
+    assert match.match_type is MatchType.KANA_FALLBACK
+
+
+def test_only_the_empty_match_of_a_step_is_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A second entry lists 田ぼ with a reading, so step 1 still wins
+    # with that entry alone.
+    other = entry("9200001", ["田ぼ"], ["たぼ"], [sense(["n"], "other")])
+    built = build(tmp_path, [tanbo_entry(), other])
+    assert ids(find_matches("田ぼ", built)) == [TANBO_ID, "9200001"]
+    block_steps(monkeypatch, LATER_STEP_NAMES)
+    assert ids(find_word_matches("田ぼ", built)) == ["9200001"]
+
+
+def test_readings_with_no_sense_for_the_spelling_are_dropped(
+    tmp_path: Path,
+) -> None:
+    # Entry 9300001 offers both readings for 書, but its one sense
+    # applies to the spelling 文 only, so the match for 書 has
+    # nothing to show.
+    empty = restricted_entry(
+        "9300001",
+        ["文", "書"],
+        [("しょ", ["*"]), ("ふみ", ["*"])],
+        [restricted_sense("letter", ["*"], kanji=["文"])],
+    )
+    built = build(tmp_path, [empty])
+    (match,) = find_matches("書", built)
+    assert [form.text for form in readings_for(match)] == ["しょ", "ふみ"]
+    assert find_word_matches("書", built) == ()
+
+
+def test_kana_fallback_match_with_no_sense_is_dropped(
+    tmp_path: Path,
+) -> None:
+    # Every sense of 9400001 applies to another reading, so the
+    # fallback match for かき lists nothing and only 9400002 stays.
+    no_sense = restricted_entry(
+        "9400001",
+        ["牡蠣"],
+        [("かき", ["*"]), ("ぼれい", ["*"])],
+        [restricted_sense("oyster shell", ["ぼれい"])],
+    )
+    other = entry("9400002", ["柿"], ["かき"], [sense(["n"], "persimmon")])
+    built = build(tmp_path, [no_sense, other])
+    assert ids(find_kana_fallback_matches("かき", built)) == [
+        "9400001",
+        "9400002",
+    ]
+    assert ids(find_word_matches("かき", built)) == ["9400002"]
+
+
+def test_word_whose_every_match_is_empty_gives_empty_tuple(
+    tmp_path: Path,
+) -> None:
+    no_sense = restricted_entry(
+        "9400001",
+        ["牡蠣"],
+        [("かき", ["*"]), ("ぼれい", ["*"])],
+        [restricted_sense("oyster shell", ["ぼれい"])],
+    )
+    built = build(tmp_path, [no_sense])
+    assert find_word_matches("かき", built) == ()
+
+
+def test_usually_kana_match_with_a_uk_sense_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = restricted_entry(
+        "9500001",
+        ["美味しい"],
+        [("おいしい", ["*"])],
+        [restricted_sense("delicious", ["おいしい"], misc=["uk"])],
+    )
+    built = build(tmp_path, [kept])
+    block_steps(monkeypatch, LATER_STEP_NAMES)
+    (match,) = find_word_matches("おいしい", built)
+    assert match.match_type is MatchType.USUALLY_KANA
+
+
+@pytest.mark.parametrize(
+    "typed", ["上る", "友好的", "おいしい", "どうし", "のぼる"]
+)
+def test_normal_matches_are_unchanged_by_the_filter(
+    indexes: LookupIndexes, typed: str
+) -> None:
+    unfiltered = next(
+        step(typed, indexes) for step in lookup_steps() if step(typed, indexes)
+    )
+    assert keep_matches_to_show(unfiltered) == unfiltered
+    assert find_word_matches(typed, indexes) == order_matches(unfiltered)
+
+
+@pytest.mark.parametrize("typed", ["勉強する", "友好的な"])
+def test_suffix_matches_are_unchanged_by_the_filter(
+    indexes: LookupIndexes, typed: str
+) -> None:
+    matches = find_suffix_matches(typed, indexes)
+    assert matches
+    assert keep_matches_to_show(matches) == matches
+
+
+def test_filter_keeps_the_order_of_the_step(kori: LookupIndexes) -> None:
+    matches = find_kana_fallback_matches("こり", kori)
+    assert keep_matches_to_show(matches) == matches
+    assert keep_matches_to_show(matches[::-1]) == matches[::-1]
+
+
+def test_filter_of_no_matches_is_empty() -> None:
+    assert keep_matches_to_show(()) == ()
+
+
+def test_has_something_to_show_for_a_reading_with_senses(
+    indexes: LookupIndexes,
+) -> None:
+    for match in find_matches("上る", indexes):
+        assert has_something_to_show(match) is True

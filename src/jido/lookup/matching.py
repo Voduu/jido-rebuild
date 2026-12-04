@@ -70,8 +70,8 @@ class Match:
 def find_matches(typed: str, indexes: LookupIndexes) -> tuple[Match, ...]:
     """Return the matches of the first lookup, in file order.
 
-    Kana input (every character hiragana or katakana) is looked up in
-    the kana index. Any other input is looked up in the written-form
+    Kana input (see is_kana_only in kana.py) is looked up in the
+    kana index. Any other input is looked up in the written-form
     index and must equal one of the entry's kanji texts. The suffix
     fallback and the kana fallback are not applied here.
     """

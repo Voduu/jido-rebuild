@@ -74,8 +74,13 @@ def find_suffix_matches(
     The stem is looked up with find_matches, so a kana stem follows
     the kana rules. A match is kept when a listed sense has the code
     the suffix requires. The matches keep the stem as their typed
-    form, because the card shows the stripped form; the caller learns
-    the removed suffix from split_suffix.
+    form, because the card shows the stripped form.
+
+    A caller detects a stripped suffix by comparing the match's
+    typed form with the original typed string: they differ only when
+    a suffix was removed. split_suffix cannot tell, because it splits
+    any string with the ending, including a word that matched as
+    typed (みんな).
     """
     split = split_suffix(typed)
     if split is None:
