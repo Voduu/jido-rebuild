@@ -15,9 +15,10 @@ from typing import Any
 # `commonOnly`, `dictRevisions`), and those are ignored.
 REQUIRED_TOP_LEVEL_KEYS = ("words", "version", "dictDate", "tags")
 
-# Keys every entry must have. `kanji` is not required to be non-empty,
-# because kana-only words such as ルート have no kanji forms.
-REQUIRED_ENTRY_KEYS = ("id", "kana", "sense")
+# Keys every entry must have. `kanji` may be an empty list, because
+# kana-only words such as ルート have no kanji forms, but the key
+# itself is present in every entry of the 2026-11-23 file.
+REQUIRED_ENTRY_KEYS = ("id", "kanji", "kana", "sense")
 
 # Sense numbers count from 1, as the dictionary prints them.
 FIRST_SENSE_NUMBER = 1
@@ -145,8 +146,7 @@ def parse_entry(raw_entry: dict[str, Any]) -> Entry:
     return Entry(
         id=raw_entry["id"],
         kanji=tuple(
-            parse_kanji_form(raw_form)
-            for raw_form in raw_entry.get("kanji", [])
+            parse_kanji_form(raw_form) for raw_form in raw_entry["kanji"]
         ),
         kana=tuple(
             parse_kana_form(raw_form) for raw_form in raw_entry["kana"]

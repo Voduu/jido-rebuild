@@ -428,7 +428,7 @@ def test_entry_without_id_raises_format_error(tmp_path: Path) -> None:
         load_jmdict(write_json(tmp_path, data))
 
 
-@pytest.mark.parametrize("key", ["kana", "sense"])
+@pytest.mark.parametrize("key", ["kanji", "kana", "sense"])
 def test_entry_without_key_raises_format_error_naming_id(
     tmp_path: Path, key: str
 ) -> None:
