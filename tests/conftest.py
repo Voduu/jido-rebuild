@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -29,3 +30,13 @@ def jmdict_extract(jmdict_extract_path: Path) -> Dictionary:
     any of them.
     """
     return load_jmdict(jmdict_extract_path)
+
+
+@pytest.fixture(scope="session")
+def jmdict_extract_indexes(jmdict_extract: Dictionary) -> LookupIndexes:
+    """Return the lookup indexes of the extract, built once.
+
+    The same rule as for `jmdict_extract` applies: tests must not
+    modify the mappings.
+    """
+    return build_indexes(jmdict_extract)
