@@ -71,6 +71,8 @@ def indexes_for(
 ) -> LookupIndexes:
     data = {
         "version": "9.9.9",
+        "languages": ["eng"],
+        "commonOnly": False,
         "dictDate": "2000-01-01",
         "tags": {},
         "words": entries,

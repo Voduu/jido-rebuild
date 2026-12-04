@@ -11,9 +11,27 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-# Top-level keys the loader needs. The file has more (`languages`,
-# `commonOnly`, `dictRevisions`), and those are ignored.
-REQUIRED_TOP_LEVEL_KEYS = ("words", "version", "dictDate", "tags")
+# Top-level keys the loader needs. The file has more
+# (`dictRevisions`), and those are ignored.
+REQUIRED_TOP_LEVEL_KEYS = (
+    "words",
+    "version",
+    "dictDate",
+    "tags",
+    "languages",
+    "commonOnly",
+)
+
+# The edition the design uses (design doc 4.5): the full English
+# file. A file with more languages would put other languages' glosses
+# into the Meaning field, and a common-only file would drop entries
+# without a word.
+REQUIRED_LANGUAGES = ["eng"]
+REQUIRED_COMMON_ONLY = False
+EDITION_NEEDED = (
+    "the loader needs the full English file "
+    "('languages' [\"eng\"], 'commonOnly' false)"
+)
 
 # Sense numbers count from 1, as the dictionary prints them.
 FIRST_SENSE_NUMBER = 1
@@ -130,9 +148,11 @@ def load_jmdict(path: Path) -> Dictionary:
 
     - the file is not valid UTF-8, or not valid JSON;
     - the top level is not an object, or lacks `words`, `version`,
-      `dictDate` or `tags`;
+      `dictDate`, `tags`, `languages` or `commonOnly`;
     - `words` is not a list, `version` or `dictDate` is not a
       string, or `tags` is not an object whose values are strings;
+    - the file is not the full English edition: `languages` is not
+      the list ["eng"], or `commonOnly` is not the boolean false;
     - an entry is not an object, has no string `id`, or has no list
       `kanji`, `kana` or `sense`;
     - a kanji form lacks `text` (string), `common` (boolean) or
@@ -141,6 +161,9 @@ def load_jmdict(path: Path) -> Dictionary:
     - a sense lacks `partOfSpeech`, `appliesToKanji`,
       `appliesToKana` or `misc` (each a list of strings), or `gloss`
       (a list of objects, each with a string `text`);
+    - an entry's `id`, a kanji form's `text` or a kana form's `text`
+      is the empty string;
+    - a sense's `partOfSpeech` list is empty;
     - two entries have the same id.
 
     A boolean is not accepted where a string or a list belongs, and a
@@ -155,6 +178,7 @@ def load_jmdict(path: Path) -> Dictionary:
             raise JmdictFormatError(message)
 
     file_place = str(path)
+    check_edition(data, file_place)
     version = require_str(data, "version", file_place)
     dict_date = require_str(data, "dictDate", file_place)
     tags = parse_tags(data["tags"], file_place)
@@ -188,6 +212,28 @@ def read_json_object(path: Path) -> dict[str, Any]:
         message = f"{path}: the top level is not a JSON object"
         raise JmdictFormatError(message)
     return data
+
+
+def check_edition(data: dict[str, Any], file_place: str) -> None:
+    """Raise unless the file is the full English edition.
+
+    `commonOnly` must be the boolean false itself: the number 0
+    equals False in Python, and it is refused.
+    """
+    languages = data["languages"]
+    if languages != REQUIRED_LANGUAGES:
+        message = (
+            f"{file_place}: {EDITION_NEEDED}, but 'languages' is "
+            f"{describe_json_value(languages)}"
+        )
+        raise JmdictFormatError(message)
+    common_only = data["commonOnly"]
+    if common_only is not REQUIRED_COMMON_ONLY:
+        message = (
+            f"{file_place}: {EDITION_NEEDED}, but 'commonOnly' is "
+            f"{describe_json_value(common_only)}"
+        )
+        raise JmdictFormatError(message)
 
 
 def parse_tags(raw_tags: object, file_place: str) -> dict[str, str]:
@@ -232,7 +278,7 @@ def parse_entry(raw_entry: object, position: int, file_place: str) -> Entry:
     """
     position_place = f"{file_place}: entry at position {position}"
     raw = require_object(raw_entry, position_place)
-    entry_id = require_str(raw, "id", position_place)
+    entry_id = require_non_empty_str(raw, "id", position_place)
     place = f"{file_place}: entry {entry_id} (position {position})"
     # `kanji` may be an empty list, because kana-only words such as
     # ルート have no kanji forms, but the key itself is required.
@@ -266,7 +312,7 @@ def parse_kanji_form(raw_form: object, place: str) -> KanjiForm:
     """Build a KanjiForm from one item of an entry's `kanji` list."""
     raw = require_object(raw_form, place)
     return KanjiForm(
-        text=require_str(raw, "text", place),
+        text=require_non_empty_str(raw, "text", place),
         common=require_bool(raw, "common", place),
         tags=require_str_list(raw, "tags", place),
     )
@@ -276,7 +322,7 @@ def parse_kana_form(raw_form: object, place: str) -> KanaForm:
     """Build a KanaForm from one item of an entry's `kana` list."""
     raw = require_object(raw_form, place)
     return KanaForm(
-        text=require_str(raw, "text", place),
+        text=require_non_empty_str(raw, "text", place),
         common=require_bool(raw, "common", place),
         tags=require_str_list(raw, "tags", place),
         applies_to_kanji=require_str_list(raw, "appliesToKanji", place),
@@ -288,7 +334,7 @@ def parse_sense(raw_sense: object, number: int, place: str) -> Sense:
     raw = require_object(raw_sense, place)
     return Sense(
         number=number,
-        part_of_speech=require_str_list(raw, "partOfSpeech", place),
+        part_of_speech=require_non_empty_str_list(raw, "partOfSpeech", place),
         applies_to_kanji=require_str_list(raw, "appliesToKanji", place),
         applies_to_kana=require_str_list(raw, "appliesToKana", place),
         misc=require_str_list(raw, "misc", place),
@@ -317,6 +363,11 @@ def parse_glosses(raw_glosses: list[Any], sense_place: str) -> tuple[str, ...]:
 def json_type_name(value: object) -> str:
     """Return the JSON name of a parsed value's type, with article."""
     return JSON_TYPE_NAMES.get(type(value), type(value).__name__)
+
+
+def describe_json_value(value: object) -> str:
+    """Return a value as the file writes it, for an error message."""
+    return json.dumps(value, ensure_ascii=False)
 
 
 def wrong_type_error(
@@ -350,6 +401,19 @@ def require_str(raw: dict[str, Any], key: str, place: str) -> str:
     value = require_key(raw, key, place)
     if not isinstance(value, str):
         raise wrong_type_error(place, key, "a string", value)
+    return value
+
+
+def require_non_empty_str(raw: dict[str, Any], key: str, place: str) -> str:
+    """Return the value of a key that must hold a non-empty string.
+
+    An empty id or text would be indexed under the key '', and an
+    empty query would then match an entry.
+    """
+    value = require_str(raw, key, place)
+    if not value:
+        message = f"{place}: {key!r} must not be empty"
+        raise JmdictFormatError(message)
     return value
 
 
@@ -389,3 +453,18 @@ def require_str_list(
             )
             raise JmdictFormatError(message)
     return tuple(items)
+
+
+def require_non_empty_str_list(
+    raw: dict[str, Any], key: str, place: str
+) -> tuple[str, ...]:
+    """Return the value of a key that must hold strings, at least one.
+
+    The design says the part-of-speech codes are never empty (design
+    doc 4.5), and the suffix fallback depends on them (4.2).
+    """
+    items = require_str_list(raw, key, place)
+    if not items:
+        message = f"{place}: {key!r} must not be empty"
+        raise JmdictFormatError(message)
+    return items

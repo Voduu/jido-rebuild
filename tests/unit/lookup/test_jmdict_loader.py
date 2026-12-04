@@ -416,7 +416,10 @@ def test_top_level_not_object_raises_format_error(
         load_jmdict(write_json(tmp_path, top_level))
 
 
-@pytest.mark.parametrize("key", ["words", "version", "dictDate", "tags"])
+@pytest.mark.parametrize(
+    "key",
+    ["words", "version", "dictDate", "tags", "languages", "commonOnly"],
+)
 def test_missing_top_level_key_raises_format_error(
     tmp_path: Path, key: str
 ) -> None:
@@ -426,7 +429,7 @@ def test_missing_top_level_key_raises_format_error(
         load_jmdict(write_json(tmp_path, data))
 
 
-@pytest.mark.parametrize("key", ["languages", "commonOnly", "dictRevisions"])
+@pytest.mark.parametrize("key", ["dictRevisions"])
 def test_unread_top_level_key_may_be_missing(tmp_path: Path, key: str) -> None:
     data = make_file_data()
     del data[key]
@@ -1029,12 +1032,14 @@ def test_gloss_text_not_a_string_raises_format_error(
 
 
 def test_sense_with_empty_lists_loads(tmp_path: Path) -> None:
-    sense = make_sense(
-        partOfSpeech=[], appliesToKanji=[], appliesToKana=[], gloss=[]
-    )
+    # Every list of a sense may be empty except `partOfSpeech` (see
+    # the empty-value cases below).
+    sense = make_sense(appliesToKanji=[], appliesToKana=[], misc=[], gloss=[])
     data = make_file_data([make_entry(sense=[sense])])
     loaded = load_jmdict(write_json(tmp_path, data)).entry("100").senses[0]
-    assert loaded.part_of_speech == ()
+    assert loaded.applies_to_kanji == ()
+    assert loaded.applies_to_kana == ()
+    assert loaded.misc == ()
     assert loaded.glosses == ()
 
 
@@ -1085,6 +1090,234 @@ def test_ids_that_differ_only_in_leading_zero_load(tmp_path: Path) -> None:
     data = make_file_data([make_entry("100"), make_entry("0100")])
     dictionary = load_jmdict(write_json(tmp_path, data))
     assert [entry.id for entry in dictionary.entries] == ["100", "0100"]
+
+
+# ---------------------------------------------------------------------
+# Case h: the edition (languages and commonOnly)
+# ---------------------------------------------------------------------
+
+EDITION_NEEDED = (
+    "the loader needs the full English file "
+    """('languages' ["eng"], 'commonOnly' false)"""
+)
+
+
+def edition_message(key: str, found: str) -> str:
+    return f"{EDITION_NEEDED}, but '{key}' is {found}"
+
+
+def test_full_english_edition_loads(tmp_path: Path) -> None:
+    data = make_file_data()
+    assert data["languages"] == ["eng"]
+    assert data["commonOnly"] is False
+    assert len(load_jmdict(write_json(tmp_path, data)).entries) == 1
+
+
+def test_extract_is_the_full_english_edition(
+    jmdict_extract_path: Path,
+) -> None:
+    # The committed extract carries the edition of the full file it
+    # was cut from, so it passes the check.
+    raw = json.loads(jmdict_extract_path.read_text(encoding="utf-8"))
+    assert raw["languages"] == ["eng"]
+    assert raw["commonOnly"] is False
+
+
+@pytest.mark.parametrize(
+    ("languages", "found"),
+    [
+        (["eng", "ger"], '["eng", "ger"]'),  # an extra language
+        (["ger", "eng"], '["ger", "eng"]'),  # extra language first
+        (["ger"], '["ger"]'),  # another language only
+        (["eng", "eng"], '["eng", "eng"]'),  # an extra entry
+        ([], "[]"),
+        (["ENG"], '["ENG"]'),  # case matters
+        (["en"], '["en"]'),  # a two-letter code
+        ([" eng"], '[" eng"]'),
+        (["all"], '["all"]'),
+    ],
+)
+def test_languages_other_than_english_only_raises_format_error(
+    tmp_path: Path, languages: list[str], found: str
+) -> None:
+    data = make_file_data()
+    data["languages"] = languages
+    assert_message(tmp_path, data, edition_message("languages", found))
+
+
+@pytest.mark.parametrize(
+    ("languages", "found"),
+    [
+        ("eng", '"eng"'),  # a string, not a list
+        (None, "null"),
+        ({"eng": True}, '{"eng": true}'),
+        ([["eng"]], '[["eng"]]'),
+        (True, "true"),
+    ],
+)
+def test_languages_not_a_list_raises_format_error(
+    tmp_path: Path, languages: object, found: str
+) -> None:
+    data = make_file_data()
+    data["languages"] = languages
+    assert_message(tmp_path, data, edition_message("languages", found))
+
+
+@pytest.mark.parametrize(
+    ("common_only", "found"),
+    [
+        (True, "true"),  # a common-only file drops entries
+        (0, "0"),  # equals False in Python, still refused
+        (1, "1"),
+        ("false", '"false"'),
+        (None, "null"),
+        ([], "[]"),
+    ],
+)
+def test_common_only_other_than_false_raises_format_error(
+    tmp_path: Path, common_only: object, found: str
+) -> None:
+    data = make_file_data()
+    data["commonOnly"] = common_only
+    assert_message(tmp_path, data, edition_message("commonOnly", found))
+
+
+def test_languages_is_reported_before_common_only(tmp_path: Path) -> None:
+    data = make_file_data()
+    data["languages"] = ["ger"]
+    data["commonOnly"] = True
+    assert_message(tmp_path, data, edition_message("languages", '["ger"]'))
+
+
+def test_edition_is_checked_before_the_entries(tmp_path: Path) -> None:
+    # A wrong edition is reported even when the entries are broken
+    # too, so the message names the real cause.
+    data = make_file_data([None])
+    data["commonOnly"] = True
+    assert_message(tmp_path, data, edition_message("commonOnly", "true"))
+
+
+def test_edition_message_names_non_ascii_values_as_written(
+    tmp_path: Path,
+) -> None:
+    data = make_file_data()
+    data["languages"] = ["日本語"]
+    assert_message(tmp_path, data, edition_message("languages", '["日本語"]'))
+
+
+# ---------------------------------------------------------------------
+# Case i: empty values
+# ---------------------------------------------------------------------
+
+
+def test_empty_id_raises_format_error(tmp_path: Path) -> None:
+    # The message names the position only, because the id is not
+    # usable.
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(make_entry("")),
+        "entry at position 2: 'id' must not be empty",
+    )
+
+
+def test_empty_id_in_first_entry_raises_format_error(tmp_path: Path) -> None:
+    assert_message(
+        tmp_path,
+        make_file_data([make_entry("")]),
+        "entry at position 1: 'id' must not be empty",
+    )
+
+
+def test_empty_kanji_text_raises_format_error(tmp_path: Path) -> None:
+    broken = entry_with_kanji_form(make_kanji_form(text=""))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kanji form 2: 'text' must not be empty",
+    )
+
+
+def test_empty_kana_text_raises_format_error(tmp_path: Path) -> None:
+    broken = entry_with_kana_form(make_kana_form(text=""))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kana form 2: 'text' must not be empty",
+    )
+
+
+def test_empty_kana_text_of_kana_only_entry_raises_format_error(
+    tmp_path: Path,
+) -> None:
+    # Without the check, this entry would be indexed under '' and an
+    # empty line in the word list would match it.
+    broken = make_entry(BROKEN_ID, kanji=[], kana=[make_kana_form(text="")])
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kana form 1: 'text' must not be empty",
+    )
+
+
+def test_empty_part_of_speech_raises_format_error(tmp_path: Path) -> None:
+    broken = entry_with_sense(make_sense(partOfSpeech=[]))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_SENSE}: 'partOfSpeech' must not be empty",
+    )
+
+
+def test_empty_part_of_speech_in_first_sense_raises_format_error(
+    tmp_path: Path,
+) -> None:
+    broken = make_entry(BROKEN_ID, sense=[make_sense(partOfSpeech=[])])
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: sense 1: 'partOfSpeech' must not be empty",
+    )
+
+
+def test_wrong_type_is_reported_before_emptiness(tmp_path: Path) -> None:
+    # A value of the wrong type keeps its type message, even when it
+    # is "empty" in Python terms.
+    broken = entry_with_sense(make_sense(partOfSpeech=None))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_SENSE}: 'partOfSpeech' must be a list, not null",
+    )
+
+
+@pytest.mark.parametrize("key", ["appliesToKanji", "appliesToKana", "misc"])
+def test_other_empty_sense_lists_load(tmp_path: Path, key: str) -> None:
+    sense = make_sense(**{key: []})
+    data = make_file_data([make_entry(sense=[sense])])
+    assert load_jmdict(write_json(tmp_path, data)).entry("100")
+
+
+def test_one_character_values_load(tmp_path: Path) -> None:
+    # The shortest non-empty values are accepted.
+    entry = make_entry(
+        "1",
+        kanji=[make_kanji_form(text="木")],
+        kana=[make_kana_form(text="き")],
+        sense=[make_sense(partOfSpeech=["n"])],
+    )
+    loaded = load_jmdict(write_json(tmp_path, make_file_data([entry])))
+    word = loaded.entry("1")
+    assert word.kanji[0].text == "木"
+    assert word.kana[0].text == "き"
+    assert word.senses[0].part_of_speech == ("n",)
+
+
+def test_blank_text_is_not_treated_as_empty(tmp_path: Path) -> None:
+    # Only the empty string is refused. A text of spaces is not empty,
+    # and the loader keeps it as stored.
+    entry = make_entry(kana=[make_kana_form(text=" ")])
+    loaded = load_jmdict(write_json(tmp_path, make_file_data([entry])))
+    assert loaded.entry("100").kana[0].text == " "
 
 
 # ---------------------------------------------------------------------
@@ -1158,6 +1391,10 @@ def broken_data_cases() -> list[object]:
     tags_list["tags"] = []
     id_number = make_entry()
     id_number["id"] = 100
+    other_language = make_file_data()
+    other_language["languages"] = ["eng", "ger"]
+    common_only = make_file_data()
+    common_only["commonOnly"] = True
     return [
         [],
         no_words,
@@ -1172,6 +1409,13 @@ def broken_data_cases() -> list[object]:
         make_file_data([entry_with_sense(without(make_sense(), "misc"))]),
         make_file_data([entry_with_sense(make_sense(gloss=["thing"]))]),
         make_file_data([make_entry("100"), make_entry("100")]),
+        without(make_file_data(), "languages"),
+        other_language,
+        common_only,
+        make_file_data([make_entry("")]),
+        make_file_data([entry_with_kanji_form(make_kanji_form(text=""))]),
+        make_file_data([entry_with_kana_form(make_kana_form(text=""))]),
+        make_file_data([entry_with_sense(make_sense(partOfSpeech=[]))]),
     ]
 
 
