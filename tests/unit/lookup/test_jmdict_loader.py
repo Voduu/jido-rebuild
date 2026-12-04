@@ -6,6 +6,9 @@ cases use small made-up files written to tmp_path.
 
 import dataclasses
 import json
+import os
+import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -58,18 +61,28 @@ def make_sense(**overrides: object) -> dict[str, Any]:
     return sense
 
 
+def make_kanji_form(**overrides: object) -> dict[str, Any]:
+    form: dict[str, Any] = {"common": True, "text": "物", "tags": []}
+    form.update(overrides)
+    return form
+
+
+def make_kana_form(**overrides: object) -> dict[str, Any]:
+    form: dict[str, Any] = {
+        "common": True,
+        "text": "もの",
+        "tags": [],
+        "appliesToKanji": ["*"],
+    }
+    form.update(overrides)
+    return form
+
+
 def make_entry(entry_id: str = "100", **overrides: object) -> dict[str, Any]:
     entry: dict[str, Any] = {
         "id": entry_id,
-        "kanji": [{"common": True, "text": "物", "tags": []}],
-        "kana": [
-            {
-                "common": True,
-                "text": "もの",
-                "tags": [],
-                "appliesToKanji": ["*"],
-            }
-        ],
+        "kanji": [make_kanji_form()],
+        "kana": [make_kana_form()],
         "sense": [make_sense()],
     }
     entry.update(overrides)
@@ -77,7 +90,7 @@ def make_entry(entry_id: str = "100", **overrides: object) -> dict[str, Any]:
 
 
 def make_file_data(
-    words: list[dict[str, Any]] | None = None,
+    words: list[Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "version": "9.9.9",
@@ -424,7 +437,9 @@ def test_entry_without_id_raises_format_error(tmp_path: Path) -> None:
     entry = make_entry()
     del entry["id"]
     data = make_file_data([make_entry("100"), entry])
-    with pytest.raises(JmdictFormatError, match="an entry has no 'id'"):
+    with pytest.raises(
+        JmdictFormatError, match="entry at position 2 has no 'id'"
+    ):
         load_jmdict(write_json(tmp_path, data))
 
 
@@ -435,7 +450,10 @@ def test_entry_without_key_raises_format_error_naming_id(
     broken = make_entry("4242")
     del broken[key]
     data = make_file_data([make_entry("100"), broken])
-    with pytest.raises(JmdictFormatError, match=f"entry 4242 has no '{key}'"):
+    with pytest.raises(
+        JmdictFormatError,
+        match=re.escape(f"entry 4242 (position 2) has no '{key}'"),
+    ):
         load_jmdict(write_json(tmp_path, data))
 
 
@@ -447,3 +465,807 @@ def test_format_error_names_the_file(tmp_path: Path) -> None:
     with pytest.raises(JmdictFormatError) as caught:
         load_jmdict(path)
     assert str(path) in str(caught.value)
+
+
+# ---------------------------------------------------------------------
+# Shape checks: helpers and wrong values
+# ---------------------------------------------------------------------
+
+# The broken entry sits second in the file, after a valid entry 100.
+BROKEN_ID = "4242"
+BROKEN_ENTRY = f"entry {BROKEN_ID} (position 2)"
+
+# Values of the wrong type, each with the JSON name the message uses.
+NOT_A_LIST = [
+    ("上る", "a string"),
+    ({"上る": "上る"}, "an object"),
+    (None, "null"),
+    (True, "a boolean"),
+    (3, "a number"),
+]
+NOT_A_STRING = [
+    (1352570, "a number"),
+    (1.5, "a number"),
+    (True, "a boolean"),
+    (False, "a boolean"),
+    (None, "null"),
+    (["物"], "a list"),
+    ({"text": "物"}, "an object"),
+]
+NOT_A_BOOLEAN = [
+    (1, "a number"),
+    (0, "a number"),
+    ("true", "a string"),
+    (None, "null"),
+    ([], "a list"),
+]
+NOT_AN_OBJECT = [
+    ([], "a list"),
+    ("物", "a string"),
+    (None, "null"),
+    (True, "a boolean"),
+    (7, "a number"),
+]
+NOT_A_STRING_ITEM = [
+    (1, "a number"),
+    (True, "a boolean"),
+    (None, "null"),
+    (["uk"], "a list"),
+    ({}, "an object"),
+]
+
+SENSE_STRING_LIST_KEYS = [
+    "partOfSpeech",
+    "appliesToKanji",
+    "appliesToKana",
+    "misc",
+]
+
+
+def without(mapping: dict[str, Any], key: str) -> dict[str, Any]:
+    copy = dict(mapping)
+    del copy[key]
+    return copy
+
+
+def file_with_broken_entry(broken: object) -> dict[str, Any]:
+    return make_file_data([make_entry("100"), broken])
+
+
+def format_error_message(tmp_path: Path, data: object) -> tuple[Path, str]:
+    """Write the data, load it and return the path and the message."""
+    path = write_json(tmp_path, data)
+    with pytest.raises(JmdictFormatError) as caught:
+        load_jmdict(path)
+    return path, str(caught.value)
+
+
+def assert_message(tmp_path: Path, data: object, after_path: str) -> None:
+    path, message = format_error_message(tmp_path, data)
+    assert message == f"{path}: {after_path}"
+
+
+# ---------------------------------------------------------------------
+# Case a: the file cannot be read as UTF-8, or not opened at all
+# ---------------------------------------------------------------------
+
+NOT_UTF8_CONTENTS = [
+    pytest.param(b"\xff\xfe{}", id="invalid-start-bytes"),
+    pytest.param('{"version": "é"}'.encode("latin-1"), id="latin-1-encoded"),
+    pytest.param("{}".encode("utf-16"), id="utf-16-encoded"),
+    pytest.param(
+        b'{"version": "' + "上".encode()[:2] + b'"}',
+        id="cut-multibyte-character",
+    ),
+    pytest.param(
+        b"PK\x03\x04\x14\x00\x00\x00\x08\x00\xa1\xb2\xc3",
+        id="zip-archive-renamed",
+    ),
+]
+
+
+@pytest.mark.parametrize("content", NOT_UTF8_CONTENTS)
+def test_not_utf8_raises_format_error(tmp_path: Path, content: bytes) -> None:
+    path = tmp_path / "jmdict.json"
+    path.write_bytes(content)
+    with pytest.raises(JmdictFormatError) as caught:
+        load_jmdict(path)
+    assert str(caught.value).startswith(f"{path} is not valid UTF-8: ")
+
+
+def test_not_utf8_error_keeps_the_decode_error(tmp_path: Path) -> None:
+    path = tmp_path / "jmdict.json"
+    path.write_bytes(b"\xff\xfe{}")
+    with pytest.raises(JmdictFormatError) as caught:
+        load_jmdict(path)
+    assert isinstance(caught.value.__cause__, UnicodeDecodeError)
+
+
+def test_utf8_with_japanese_text_loads(tmp_path: Path) -> None:
+    # The made-up entry holds 物 and もの, which are multibyte in UTF-8.
+    dictionary = load_jmdict(write_json(tmp_path, make_file_data()))
+    assert dictionary.entry("100").kana[0].text == "もの"
+
+
+def test_folder_raises_os_error_not_format_error(tmp_path: Path) -> None:
+    with pytest.raises(IsADirectoryError):
+        load_jmdict(tmp_path)
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or os.geteuid() == 0,
+    reason="file permissions are not enforced here",
+)
+def test_unreadable_file_raises_permission_error(tmp_path: Path) -> None:
+    path = write_json(tmp_path, make_file_data())
+    path.chmod(0)
+    try:
+        with pytest.raises(PermissionError):
+            load_jmdict(path)
+    finally:
+        path.chmod(0o600)
+
+
+# ---------------------------------------------------------------------
+# Case b: the top level
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_LIST)
+def test_words_not_a_list_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    data = make_file_data()
+    data["words"] = value
+    assert_message(tmp_path, data, f"'words' must be a list, not {type_name}")
+
+
+def test_words_keyed_by_id_raises_format_error(tmp_path: Path) -> None:
+    # An object of entries keyed by id is not read as a list of keys.
+    data = make_file_data()
+    data["words"] = {"1005010": make_entry("1005010")}
+    assert_message(tmp_path, data, "'words' must be a list, not an object")
+
+
+@pytest.mark.parametrize("key", ["version", "dictDate"])
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_STRING)
+def test_top_level_string_of_wrong_type_raises_format_error(
+    tmp_path: Path, key: str, value: object, type_name: str
+) -> None:
+    data = make_file_data()
+    data[key] = value
+    assert_message(
+        tmp_path, data, f"'{key}' must be a string, not {type_name}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "type_name"),
+    [
+        (["uk"], "a list"),
+        ([["uk", "usually kana"]], "a list"),
+        ("uk", "a string"),
+        (None, "null"),
+        (True, "a boolean"),
+        (3, "a number"),
+    ],
+)
+def test_tags_not_an_object_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    data = make_file_data()
+    data["tags"] = value
+    assert_message(
+        tmp_path, data, f"'tags' must be an object, not {type_name}"
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_STRING)
+def test_tag_description_not_a_string_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    data = make_file_data()
+    data["tags"] = {"n": "noun", "uk": value}
+    assert_message(
+        tmp_path,
+        data,
+        f"'tags' value for 'uk' must be a string, not {type_name}",
+    )
+
+
+def test_empty_tags_object_loads(tmp_path: Path) -> None:
+    data = make_file_data()
+    data["tags"] = {}
+    assert load_jmdict(write_json(tmp_path, data)).tags == {}
+
+
+# ---------------------------------------------------------------------
+# Case c: an entry
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_AN_OBJECT)
+def test_entry_not_an_object_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(value),
+        f"entry at position 2 must be an object, not {type_name}",
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_STRING)
+def test_entry_id_not_a_string_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    broken = make_entry()
+    broken["id"] = value
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"entry at position 2: 'id' must be a string, not {type_name}",
+    )
+
+
+def test_entry_id_as_number_is_refused(tmp_path: Path) -> None:
+    # Loaded, it could never be found with entry("1352570").
+    broken = make_entry()
+    broken["id"] = int(NOBORU_ID)
+    with pytest.raises(JmdictFormatError, match="'id' must be a string"):
+        load_jmdict(write_json(tmp_path, make_file_data([broken])))
+
+
+@pytest.mark.parametrize("key", ["kanji", "kana", "sense"])
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_LIST)
+def test_entry_list_of_wrong_type_raises_format_error(
+    tmp_path: Path, key: str, value: object, type_name: str
+) -> None:
+    broken = make_entry(BROKEN_ID, **{key: value})
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: '{key}' must be a list, not {type_name}",
+    )
+
+
+def test_entry_message_counts_the_position_from_one(tmp_path: Path) -> None:
+    data = make_file_data([without(make_entry(BROKEN_ID), "kana")])
+    assert_message(
+        tmp_path, data, f"entry {BROKEN_ID} (position 1) has no 'kana'"
+    )
+
+
+def test_entry_message_counts_every_earlier_entry(tmp_path: Path) -> None:
+    words = [make_entry(str(number)) for number in range(1, 5)]
+    words.append(without(make_entry(BROKEN_ID), "sense"))
+    assert_message(
+        tmp_path,
+        make_file_data(words),
+        f"entry {BROKEN_ID} (position 5) has no 'sense'",
+    )
+
+
+# ---------------------------------------------------------------------
+# Case d: a kanji form
+# ---------------------------------------------------------------------
+
+
+def entry_with_kanji_form(form: object) -> dict[str, Any]:
+    """Return a broken entry whose second kanji form is `form`."""
+    return make_entry(BROKEN_ID, kanji=[make_kanji_form(), form])
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_AN_OBJECT)
+def test_kanji_form_not_an_object_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(entry_with_kanji_form(value)),
+        f"{BROKEN_ENTRY}: kanji form 2 must be an object, not {type_name}",
+    )
+
+
+@pytest.mark.parametrize("key", ["text", "common", "tags"])
+def test_kanji_form_missing_key_raises_format_error(
+    tmp_path: Path, key: str
+) -> None:
+    broken = entry_with_kanji_form(without(make_kanji_form(), key))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kanji form 2 has no '{key}'",
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_STRING)
+def test_kanji_form_text_not_a_string_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    broken = entry_with_kanji_form(make_kanji_form(text=value))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kanji form 2: 'text' must be a string, "
+        f"not {type_name}",
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_BOOLEAN)
+def test_kanji_form_common_not_a_boolean_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    broken = entry_with_kanji_form(make_kanji_form(common=value))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kanji form 2: 'common' must be a boolean, "
+        f"not {type_name}",
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_LIST)
+def test_kanji_form_tags_not_a_list_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    broken = entry_with_kanji_form(make_kanji_form(tags=value))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kanji form 2: 'tags' must be a list, "
+        f"not {type_name}",
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_STRING_ITEM)
+def test_kanji_form_tag_not_a_string_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    broken = entry_with_kanji_form(make_kanji_form(tags=["ateji", value]))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kanji form 2: 'tags' item 2 must be a string, "
+        f"not {type_name}",
+    )
+
+
+def test_kanji_form_needs_no_applies_to_kanji(tmp_path: Path) -> None:
+    # Only kana forms carry appliesToKanji.
+    data = make_file_data([make_entry(kanji=[make_kanji_form()])])
+    assert load_jmdict(write_json(tmp_path, data)).entry("100").kanji
+
+
+# ---------------------------------------------------------------------
+# Case e: a kana form
+# ---------------------------------------------------------------------
+
+
+def entry_with_kana_form(form: object) -> dict[str, Any]:
+    """Return a broken entry whose second kana form is `form`."""
+    return make_entry(BROKEN_ID, kana=[make_kana_form(), form])
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_AN_OBJECT)
+def test_kana_form_not_an_object_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(entry_with_kana_form(value)),
+        f"{BROKEN_ENTRY}: kana form 2 must be an object, not {type_name}",
+    )
+
+
+@pytest.mark.parametrize("key", ["text", "common", "tags", "appliesToKanji"])
+def test_kana_form_missing_key_raises_format_error(
+    tmp_path: Path, key: str
+) -> None:
+    broken = entry_with_kana_form(without(make_kana_form(), key))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kana form 2 has no '{key}'",
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_STRING)
+def test_kana_form_text_not_a_string_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    broken = entry_with_kana_form(make_kana_form(text=value))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kana form 2: 'text' must be a string, "
+        f"not {type_name}",
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_BOOLEAN)
+def test_kana_form_common_not_a_boolean_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    broken = entry_with_kana_form(make_kana_form(common=value))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kana form 2: 'common' must be a boolean, "
+        f"not {type_name}",
+    )
+
+
+@pytest.mark.parametrize("key", ["tags", "appliesToKanji"])
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_LIST)
+def test_kana_form_list_not_a_list_raises_format_error(
+    tmp_path: Path, key: str, value: object, type_name: str
+) -> None:
+    broken = entry_with_kana_form(make_kana_form(**{key: value}))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kana form 2: '{key}' must be a list, "
+        f"not {type_name}",
+    )
+
+
+@pytest.mark.parametrize("key", ["tags", "appliesToKanji"])
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_STRING_ITEM)
+def test_kana_form_list_item_not_a_string_raises_format_error(
+    tmp_path: Path, key: str, value: object, type_name: str
+) -> None:
+    broken = entry_with_kana_form(make_kana_form(**{key: [value]}))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kana form 2: '{key}' item 1 must be a string, "
+        f"not {type_name}",
+    )
+
+
+def test_kana_form_with_empty_applies_to_kanji_loads(tmp_path: Path) -> None:
+    data = make_file_data(
+        [make_entry(kana=[make_kana_form(appliesToKanji=[])])]
+    )
+    entry = load_jmdict(write_json(tmp_path, data)).entry("100")
+    assert entry.kana[0].applies_to_kanji == ()
+
+
+# ---------------------------------------------------------------------
+# Case f: a sense
+# ---------------------------------------------------------------------
+
+
+def entry_with_sense(sense: object) -> dict[str, Any]:
+    """Return a broken entry whose third sense is `sense`."""
+    return make_entry(BROKEN_ID, sense=[make_sense(), make_sense(), sense])
+
+
+BROKEN_SENSE = f"{BROKEN_ENTRY}: sense 3"
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_AN_OBJECT)
+def test_sense_not_an_object_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(entry_with_sense(value)),
+        f"{BROKEN_SENSE} must be an object, not {type_name}",
+    )
+
+
+@pytest.mark.parametrize("key", [*SENSE_STRING_LIST_KEYS, "gloss"])
+def test_sense_missing_key_raises_format_error(
+    tmp_path: Path, key: str
+) -> None:
+    broken = entry_with_sense(without(make_sense(), key))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_SENSE} has no '{key}'",
+    )
+
+
+@pytest.mark.parametrize("key", [*SENSE_STRING_LIST_KEYS, "gloss"])
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_LIST)
+def test_sense_list_not_a_list_raises_format_error(
+    tmp_path: Path, key: str, value: object, type_name: str
+) -> None:
+    broken = entry_with_sense(make_sense(**{key: value}))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_SENSE}: '{key}' must be a list, not {type_name}",
+    )
+
+
+@pytest.mark.parametrize("key", SENSE_STRING_LIST_KEYS)
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_STRING_ITEM)
+def test_sense_list_item_not_a_string_raises_format_error(
+    tmp_path: Path, key: str, value: object, type_name: str
+) -> None:
+    broken = entry_with_sense(make_sense(**{key: ["*", "uk", value]}))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_SENSE}: '{key}' item 3 must be a string, not {type_name}",
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_AN_OBJECT)
+def test_gloss_not_an_object_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    broken = entry_with_sense(make_sense(gloss=[{"text": "thing"}, value]))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_SENSE}: gloss 2 must be an object, not {type_name}",
+    )
+
+
+def test_gloss_without_text_raises_format_error(tmp_path: Path) -> None:
+    gloss = {"lang": "eng", "gender": None, "type": None}
+    broken = entry_with_sense(make_sense(gloss=[gloss]))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_SENSE}: gloss 1 has no 'text'",
+    )
+
+
+@pytest.mark.parametrize(("value", "type_name"), NOT_A_STRING)
+def test_gloss_text_not_a_string_raises_format_error(
+    tmp_path: Path, value: object, type_name: str
+) -> None:
+    broken = entry_with_sense(make_sense(gloss=[{"text": value}]))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_SENSE}: gloss 1: 'text' must be a string, not {type_name}",
+    )
+
+
+def test_sense_with_empty_lists_loads(tmp_path: Path) -> None:
+    sense = make_sense(
+        partOfSpeech=[], appliesToKanji=[], appliesToKana=[], gloss=[]
+    )
+    data = make_file_data([make_entry(sense=[sense])])
+    loaded = load_jmdict(write_json(tmp_path, data)).entry("100").senses[0]
+    assert loaded.part_of_speech == ()
+    assert loaded.glosses == ()
+
+
+# ---------------------------------------------------------------------
+# Case g: repeated ids
+# ---------------------------------------------------------------------
+
+
+def test_adjacent_repeated_id_raises_format_error(tmp_path: Path) -> None:
+    data = make_file_data([make_entry("100"), make_entry("100")])
+    assert_message(
+        tmp_path,
+        data,
+        "entry 100 (position 2) has the same id as the entry at position 1",
+    )
+
+
+def test_distant_repeated_id_raises_format_error(tmp_path: Path) -> None:
+    words = [make_entry("100"), make_entry("200"), make_entry("100")]
+    assert_message(
+        tmp_path,
+        make_file_data(words),
+        "entry 100 (position 3) has the same id as the entry at position 1",
+    )
+
+
+def test_repeated_id_with_other_content_raises_format_error(
+    tmp_path: Path,
+) -> None:
+    # 物/もの and 者/もの under one id: entry(id) could return either.
+    first = make_entry("100")
+    second = make_entry("100", kanji=[make_kanji_form(text="者")])
+    with pytest.raises(JmdictFormatError, match="entry 100 "):
+        load_jmdict(write_json(tmp_path, make_file_data([first, second])))
+
+
+def test_first_repeat_is_reported(tmp_path: Path) -> None:
+    words = [make_entry("7"), make_entry("8"), make_entry("8")]
+    words.append(make_entry("7"))
+    assert_message(
+        tmp_path,
+        make_file_data(words),
+        "entry 8 (position 3) has the same id as the entry at position 2",
+    )
+
+
+def test_ids_that_differ_only_in_leading_zero_load(tmp_path: Path) -> None:
+    data = make_file_data([make_entry("100"), make_entry("0100")])
+    dictionary = load_jmdict(write_json(tmp_path, data))
+    assert [entry.id for entry in dictionary.entries] == ["100", "0100"]
+
+
+# ---------------------------------------------------------------------
+# Booleans, numbers and strings are never taken for one another
+# ---------------------------------------------------------------------
+
+
+def test_boolean_is_not_accepted_as_a_string(tmp_path: Path) -> None:
+    broken = entry_with_kana_form(make_kana_form(text=True))
+    with pytest.raises(JmdictFormatError, match="must be a string"):
+        load_jmdict(write_json(tmp_path, file_with_broken_entry(broken)))
+
+
+def test_boolean_is_not_accepted_as_a_list(tmp_path: Path) -> None:
+    broken = entry_with_sense(make_sense(misc=False))
+    with pytest.raises(JmdictFormatError, match="must be a list"):
+        load_jmdict(write_json(tmp_path, file_with_broken_entry(broken)))
+
+
+@pytest.mark.parametrize("number", [0, 1])
+def test_number_is_not_accepted_as_a_boolean(
+    tmp_path: Path, number: int
+) -> None:
+    broken = entry_with_kanji_form(make_kanji_form(common=number))
+    with pytest.raises(JmdictFormatError, match="must be a boolean"):
+        load_jmdict(write_json(tmp_path, file_with_broken_entry(broken)))
+
+
+def test_kana_applies_to_kanji_string_is_not_split(tmp_path: Path) -> None:
+    broken = entry_with_kana_form(make_kana_form(appliesToKanji="上る"))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_ENTRY}: kana form 2: 'appliesToKanji' must be a list, "
+        "not a string",
+    )
+
+
+def test_sense_applies_to_kanji_string_is_not_split(tmp_path: Path) -> None:
+    broken = entry_with_sense(make_sense(appliesToKanji="上る"))
+    assert_message(
+        tmp_path,
+        file_with_broken_entry(broken),
+        f"{BROKEN_SENSE}: 'appliesToKanji' must be a list, not a string",
+    )
+
+
+# ---------------------------------------------------------------------
+# Every message starts with the path, in the agreed format
+# ---------------------------------------------------------------------
+
+
+def break_utf8(path: Path) -> None:
+    path.write_bytes(b"\xff\xfe{}")
+
+
+def break_json(path: Path) -> None:
+    path.write_text("{", encoding="utf-8")
+
+
+def write_data(path: Path, data: object) -> None:
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def broken_data_cases() -> list[object]:
+    """Return one made-up file per kind of shape problem."""
+    no_words = without(make_file_data(), "words")
+    words_object = make_file_data()
+    words_object["words"] = {}
+    tags_list = make_file_data()
+    tags_list["tags"] = []
+    id_number = make_entry()
+    id_number["id"] = 100
+    return [
+        [],
+        no_words,
+        words_object,
+        tags_list,
+        make_file_data([None]),
+        make_file_data([without(make_entry(), "id")]),
+        make_file_data([id_number]),
+        make_file_data([make_entry(kana="もの")]),
+        make_file_data([entry_with_kanji_form(make_kanji_form(common=1))]),
+        make_file_data([entry_with_kana_form(make_kana_form(tags="uk"))]),
+        make_file_data([entry_with_sense(without(make_sense(), "misc"))]),
+        make_file_data([entry_with_sense(make_sense(gloss=["thing"]))]),
+        make_file_data([make_entry("100"), make_entry("100")]),
+    ]
+
+
+@pytest.mark.parametrize(
+    "write_broken_file",
+    [
+        pytest.param(break_utf8, id="not-utf8"),
+        pytest.param(break_json, id="not-json"),
+        *[
+            pytest.param(
+                lambda path, data=data: write_data(path, data),
+                id=f"shape-{number}",
+            )
+            for number, data in enumerate(broken_data_cases(), start=1)
+        ],
+    ],
+)
+def test_every_format_error_starts_with_the_path(
+    tmp_path: Path, write_broken_file: Callable[[Path], None]
+) -> None:
+    # A folder name with a space and Japanese text, as a real path
+    # may have.
+    folder = tmp_path / "辞書 data"
+    folder.mkdir()
+    path = folder / "jmdict-eng.json"
+    write_broken_file(path)
+    with pytest.raises(JmdictFormatError) as caught:
+        load_jmdict(path)
+    assert str(caught.value).startswith(str(path))
+
+
+def test_message_format_of_a_nested_problem(tmp_path: Path) -> None:
+    words = [make_entry(str(1000 + number)) for number in range(1, 12)]
+    senses = [make_sense(), make_sense(), without(make_sense(), "misc")]
+    words.append(make_entry(NOBORU_ID, sense=senses))
+    path, message = format_error_message(tmp_path, make_file_data(words))
+    assert message == (
+        f"{path}: entry 1352570 (position 12): sense 3 has no 'misc'"
+    )
+
+
+def test_message_format_without_usable_id(tmp_path: Path) -> None:
+    words = [make_entry("100"), make_entry("200"), {"kanji": []}]
+    path, message = format_error_message(tmp_path, make_file_data(words))
+    assert message == f"{path}: entry at position 3 has no 'id'"
+
+
+# ---------------------------------------------------------------------
+# The extract still loads unchanged
+# ---------------------------------------------------------------------
+
+
+def expected_entry(word: dict[str, Any]) -> Entry:
+    """Convert one raw word by hand, without the loader's code."""
+    return Entry(
+        id=word["id"],
+        kanji=tuple(
+            KanjiForm(
+                text=form["text"],
+                common=form["common"],
+                tags=tuple(form["tags"]),
+            )
+            for form in word["kanji"]
+        ),
+        kana=tuple(
+            KanaForm(
+                text=form["text"],
+                common=form["common"],
+                tags=tuple(form["tags"]),
+                applies_to_kanji=tuple(form["appliesToKanji"]),
+            )
+            for form in word["kana"]
+        ),
+        senses=tuple(
+            Sense(
+                number=number,
+                part_of_speech=tuple(sense["partOfSpeech"]),
+                applies_to_kanji=tuple(sense["appliesToKanji"]),
+                applies_to_kana=tuple(sense["appliesToKana"]),
+                misc=tuple(sense["misc"]),
+                glosses=tuple(gloss["text"] for gloss in sense["gloss"]),
+            )
+            for number, sense in enumerate(word["sense"], start=1)
+        ),
+    )
+
+
+def test_extract_loads_unchanged(
+    jmdict_extract: Dictionary, jmdict_extract_path: Path
+) -> None:
+    raw = json.loads(jmdict_extract_path.read_text(encoding="utf-8"))
+    assert jmdict_extract.version == raw["version"]
+    assert jmdict_extract.dict_date == raw["dictDate"]
+    assert jmdict_extract.tags == raw["tags"]
+    expected = tuple(expected_entry(word) for word in raw["words"])
+    assert jmdict_extract.entries == expected
+    assert len(jmdict_extract.entries_by_id) == EXTRACT_ENTRY_COUNT
