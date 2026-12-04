@@ -14,14 +14,17 @@ from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
 from jido.lookup.matching import Match, MatchType, find_matches
 from jido.lookup.suffix import (
+    find_suffix_kana_matches,
     find_suffix_matches,
     is_adjectival_noun_code,
     is_suru_verb_code,
+    keep_matches_with_suffix_code,
     split_suffix,
 )
 
 BENKYOU_ID = "1512670"  # 勉強: n, vs
 YUUKOUTEKI_ID = "1540120"  # 友好的: adj-na
+GAKKOU_ID = "1206730"  # 学校 / がっこう: n
 OISHII_ID = "1486650"  # 美味しい / おいしい: adj-i, uk
 
 # The suru-verb codes in the extract's tags table.
@@ -489,3 +492,229 @@ def test_full_string_entry_is_not_looked_up(tmp_path: Path) -> None:
         ],
     )
     assert find_suffix_matches("甲する", built) == ()
+
+
+# ---------------------------------------------------------------------
+# keep_matches_with_suffix_code
+# ---------------------------------------------------------------------
+
+
+def test_keep_matches_with_suffix_code_filters_by_suffix(
+    indexes: LookupIndexes,
+) -> None:
+    benkyou = find_matches("勉強", indexes)
+    yuukouteki = find_matches("友好的", indexes)
+    both = benkyou + yuukouteki
+    assert keep_matches_with_suffix_code(both, "する") == benkyou
+    assert keep_matches_with_suffix_code(both, "な") == yuukouteki
+
+
+def test_keep_matches_with_suffix_code_keeps_order_and_empty(
+    tmp_path: Path,
+) -> None:
+    built = build(
+        tmp_path,
+        [
+            entry("3", ["甲"], ["こう"], [sense(["vs"])]),
+            entry("1", ["甲"], ["かぶと"], [sense(["n"])]),
+            entry("2", ["乙", "甲"], ["おつ"], [sense(["vs-s"])]),
+        ],
+    )
+    matches = find_matches("甲", built)
+    kept = keep_matches_with_suffix_code(matches, "する")
+    assert ids(kept) == ["3", "2"]
+    assert keep_matches_with_suffix_code((), "する") == ()
+    assert keep_matches_with_suffix_code(matches, "な") == ()
+
+
+# ---------------------------------------------------------------------
+# find_suffix_kana_matches: the extract
+# ---------------------------------------------------------------------
+
+
+def test_benkyou_kana_suru_finds_benkyou(indexes: LookupIndexes) -> None:
+    # The first lookup misses べんきょう (no uk sense); the kana
+    # fallback on the stem finds it, and it has a vs code.
+    assert find_suffix_matches("べんきょうする", indexes) == ()
+    matches = find_suffix_kana_matches("べんきょうする", indexes)
+    assert ids(matches) == [BENKYOU_ID]
+    assert matches[0].match_type is MatchType.KANA_FALLBACK
+    assert matches[0].typed_form == "べんきょう"
+
+
+def test_benkyou_kana_na_gives_nothing(indexes: LookupIndexes) -> None:
+    assert find_suffix_kana_matches("べんきょうな", indexes) == ()
+
+
+def test_gakkou_kana_suru_gives_nothing(indexes: LookupIndexes) -> None:
+    # The kana index finds 学校, which has no vs code.
+    assert [entry.id for entry in indexes.find_kana("がっこう")] == [GAKKOU_ID]
+    assert find_suffix_kana_matches("がっこうする", indexes) == ()
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "勉強する",  # stem is kanji: step 2's case, not this one
+        "友好的な",
+        "べんきょう",  # no suffix
+        "する",  # no stem
+        "な",
+        "",
+        "べんきょうするな",  # stem べんきょうする has no entry
+        "ぬぬぬする",
+        "べんきょう する",  # stem ends in a space
+    ],
+)
+def test_suffix_kana_gives_nothing(indexes: LookupIndexes, typed: str) -> None:
+    assert find_suffix_kana_matches(typed, indexes) == ()
+
+
+def test_suffix_kana_results_are_tuples(indexes: LookupIndexes) -> None:
+    found = find_suffix_kana_matches("べんきょうする", indexes)
+    assert isinstance(found, tuple)
+    assert isinstance(find_suffix_kana_matches("勉強する", indexes), tuple)
+
+
+# ---------------------------------------------------------------------
+# find_suffix_kana_matches: made-up data
+# ---------------------------------------------------------------------
+
+
+def kenka_entries() -> list[dict[str, Any]]:
+    """Return three けんか entries, shaped like 喧嘩, 献花, 鹸化."""
+    return [
+        entry("1257040", ["喧嘩"], ["けんか"], [sense(["n", "vs", "vi"])]),
+        entry("1630770", ["献花"], ["けんか"], [sense(["n", "vs", "vi"])]),
+        entry("2190740", ["鹸化"], ["けんか"], [sense(["n", "vs", "vi"])]),
+    ]
+
+
+def test_kenka_suru_gives_three_entries_in_file_order(
+    tmp_path: Path,
+) -> None:
+    built = build(tmp_path, kenka_entries())
+    assert find_suffix_matches("けんかする", built) == ()
+    matches = find_suffix_kana_matches("けんかする", built)
+    assert ids(matches) == ["1257040", "1630770", "2190740"]
+    assert [match.match_type for match in matches] == [
+        MatchType.KANA_FALLBACK
+    ] * 3
+    assert {match.typed_form for match in matches} == {"けんか"}
+
+
+def test_kegen_na_gives_one_entry(tmp_path: Path) -> None:
+    built = build(
+        tmp_path,
+        [
+            entry("1200380", ["怪訝"], ["けげん"], [sense(["adj-na"])]),
+            entry("9", ["化外"], ["けがい"], [sense(["adj-na"])]),
+        ],
+    )
+    matches = find_suffix_kana_matches("けげんな", built)
+    assert ids(matches) == ["1200380"]
+    assert matches[0].typed_form == "けげん"
+
+
+def test_kana_stem_entries_without_vs_give_nothing(tmp_path: Path) -> None:
+    built = build(
+        tmp_path,
+        [
+            entry("1", ["甲"], ["こう"], [sense(["n"])]),
+            entry("2", ["乙"], ["こう"], [sense(["adj-na"]), sense(["v5s"])]),
+        ],
+    )
+    assert find_suffix_kana_matches("こうする", built) == ()
+
+
+def test_only_kana_entries_with_the_code_are_kept(tmp_path: Path) -> None:
+    built = build(
+        tmp_path,
+        [
+            entry("1", ["甲"], ["こう"], [sense(["n"])]),
+            entry("2", ["乙"], ["こう"], [sense(["n"]), sense(["vs"])]),
+            entry("3", ["丙"], ["こう"], [sense(["adj-na"])]),
+            entry("4", [], ["こう"], [sense(["vs-i"])]),
+        ],
+    )
+    assert ids(find_suffix_kana_matches("こうする", built)) == ["2", "4"]
+    assert ids(find_suffix_kana_matches("こうな", built)) == ["3"]
+
+
+@pytest.mark.parametrize("code", SURU_VERB_CODES_IN_TAGS)
+def test_each_suru_verb_code_counts_for_kana_suru(
+    tmp_path: Path, code: str
+) -> None:
+    built = build(tmp_path, [entry("1", ["甲"], ["こう"], [sense([code])])])
+    assert ids(find_suffix_kana_matches("こうする", built)) == ["1"]
+    assert find_suffix_kana_matches("こうな", built) == ()
+
+
+def test_kana_stem_code_needs_no_uk(tmp_path: Path) -> None:
+    # The first-lookup stem rule lists only uk senses; the kana
+    # fallback lists all senses for the reading.
+    built = build(
+        tmp_path,
+        [
+            entry(
+                "1",
+                ["甲"],
+                ["こう"],
+                [sense(["n"], misc=["uk"]), sense(["vs"])],
+            )
+        ],
+    )
+    assert find_suffix_matches("こうする", built) == ()
+    assert ids(find_suffix_kana_matches("こうする", built)) == ["1"]
+
+
+def test_kana_stem_code_on_sense_for_other_reading_does_not_count(
+    tmp_path: Path,
+) -> None:
+    built = build(
+        tmp_path,
+        [
+            entry(
+                "1",
+                ["甲"],
+                ["こう", "かぶと"],
+                [sense(["n"]), sense(["vs"], applies_to_kana=["かぶと"])],
+            )
+        ],
+    )
+    assert find_suffix_kana_matches("こうする", built) == ()
+    assert ids(find_suffix_kana_matches("かぶとする", built)) == ["1"]
+
+
+def test_kana_stem_code_ignores_applies_to_kanji(tmp_path: Path) -> None:
+    # For kana input only applies-to-kana restricts a sense.
+    built = build(
+        tmp_path,
+        [
+            entry(
+                "1",
+                ["甲", "乙"],
+                ["こう"],
+                [sense(["n"]), sense(["vs"], applies_to_kanji=["乙"])],
+            )
+        ],
+    )
+    assert ids(find_suffix_kana_matches("こうする", built)) == ["1"]
+
+
+def test_kana_stem_is_not_looked_up_with_the_suffix(tmp_path: Path) -> None:
+    # An entry read こうする is the whole word, not the stem.
+    built = build(
+        tmp_path,
+        [entry("1", ["甲する"], ["こうする"], [sense(["vs-s"])])],
+    )
+    assert find_suffix_kana_matches("こうする", built) == ()
+
+
+def test_katakana_stem_counts(tmp_path: Path) -> None:
+    built = build(
+        tmp_path, [entry("1", ["甲"], ["コピー"], [sense(["n", "vs"])])]
+    )
+    matches = find_suffix_kana_matches("コピーする", built)
+    assert ids(matches) == ["1"]
+    assert matches[0].typed_form == "コピー"

@@ -497,6 +497,7 @@ def test_extract_tags_have_no_wikipedia_code(
         (MatchType.ALTERNATE_FORM, False),
         (MatchType.KANA_ONLY_ENTRY, True),
         (MatchType.USUALLY_KANA, True),
+        (MatchType.KANA_FALLBACK, True),
     ],
 )
 def test_is_kana_input_follows_match_type(
@@ -510,6 +511,10 @@ def test_match_type_values_follow_the_return_shape() -> None:
     # Design 4.2 names the match type "alternate_form".
     assert MatchType.ALTERNATE_FORM.value == "alternate_form"
     assert MatchType.PRIMARY_FORM.value == "primary_form"
+
+
+def test_kana_fallback_match_type_value() -> None:
+    assert MatchType.KANA_FALLBACK.value == "kana_fallback"
 
 
 # ---------------------------------------------------------------------
@@ -915,3 +920,72 @@ def test_kana_text_in_kanji_list_is_not_a_kana_match(tmp_path: Path) -> None:
         tmp_path, [entry("1", ["ごみ"], ["じん"], [sense("x", misc=["uk"])])]
     )
     assert find_matches("ごみ", built) == ()
+
+
+# ---------------------------------------------------------------------
+# Made-up data: kana-fallback matches
+# ---------------------------------------------------------------------
+
+
+def fallback_match(built: LookupIndexes, typed: str) -> Match:
+    """Return a KANA_FALLBACK match for the one entry with `typed`."""
+    (found,) = built.find_kana(typed)
+    return Match(found, typed, MatchType.KANA_FALLBACK)
+
+
+def test_kana_fallback_offers_only_the_typed_reading(tmp_path: Path) -> None:
+    built = build(
+        tmp_path,
+        [entry("1", ["甲"], ["こう", "かぶと", kana_form("きのえ", [])])],
+    )
+    assert reading_texts(readings_for(fallback_match(built, "かぶと"))) == [
+        "かぶと"
+    ]
+    assert reading_texts(readings_for(fallback_match(built, "きのえ"))) == [
+        "きのえ"
+    ]
+
+
+def test_kana_fallback_lists_senses_without_uk_filter(
+    tmp_path: Path,
+) -> None:
+    built = build(
+        tmp_path,
+        [
+            entry(
+                "1",
+                ["甲"],
+                ["こう"],
+                [sense("a"), sense("b", misc=["uk"]), sense("c")],
+            )
+        ],
+    )
+    found = fallback_match(built, "こう")
+    assert numbers(senses_for(found, "こう")) == [1, 2, 3]
+    usually_kana = Match(found.entry, "こう", MatchType.USUALLY_KANA)
+    assert numbers(senses_for(usually_kana, "こう")) == [2]
+
+
+def test_kana_fallback_senses_follow_applies_to_kana_only(
+    tmp_path: Path,
+) -> None:
+    built = build(
+        tmp_path,
+        [
+            entry(
+                "1",
+                ["甲", "乙"],
+                ["こう", "かぶと"],
+                [
+                    sense("a", applies_to_kana=["かぶと"]),
+                    sense("b", applies_to_kanji=["乙"]),
+                    sense("c", applies_to_kana=["こう"]),
+                    sense("d", applies_to_kana=[]),
+                ],
+            )
+        ],
+    )
+    found = fallback_match(built, "こう")
+    assert numbers(senses_for(found, "こう")) == [2, 3]
+    # The reading argument is not used for kana input.
+    assert numbers(senses_for(found, "かぶと")) == [2, 3]

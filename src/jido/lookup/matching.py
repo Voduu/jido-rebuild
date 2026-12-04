@@ -2,7 +2,9 @@
 
 This module applies design doc 4.2 except the suffix fallback and the
 kana fallback: it finds the entries a typed string matches, and for
-one match, the readings and senses that apply to the typed form.
+one match, the readings and senses that apply to the typed form. The
+fallbacks live in suffix.py and kana_fallback.py, and their matches
+use the same reading and sense rules.
 
 All comparisons are exact: the typed string is compared with the
 texts exactly as the file stores them.
@@ -34,10 +36,17 @@ class MatchType(Enum):
     KANA_ONLY_ENTRY = "kana_only_entry"
     # Kana input, and the entry has kanji forms and a `uk` sense.
     USUALLY_KANA = "usually_kana"
+    # Kana input found by the kana fallback (kana_fallback.py): any
+    # entry that lists the typed kana as a reading.
+    KANA_FALLBACK = "kana_fallback"
 
 
 KANA_INPUT_MATCH_TYPES = frozenset(
-    {MatchType.KANA_ONLY_ENTRY, MatchType.USUALLY_KANA}
+    {
+        MatchType.KANA_ONLY_ENTRY,
+        MatchType.USUALLY_KANA,
+        MatchType.KANA_FALLBACK,
+    }
 )
 
 
@@ -147,7 +156,8 @@ def senses_for(match: Match, reading: str) -> tuple[Sense, ...]:
     and its `applies_to_kana` covers the reading. For kana input,
     the typed kana is the reading, so `reading` is not used, and a
     sense is kept when its `applies_to_kana` covers the typed kana.
-    A usually-kana match keeps only the senses that carry `uk`.
+    A usually-kana match keeps only the senses that carry `uk`; a
+    kana-fallback match has no such filter.
 
     The senses keep their dictionary numbers, so the numbers can
     skip. The reading is not checked against readings_for().
