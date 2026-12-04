@@ -266,149 +266,120 @@ def test_empty_dictionary_gives_empty_indexes(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------
-# Made-up data: NFC normalization of keys and queries
+# Made-up data: exact matching, no normalization
 # ---------------------------------------------------------------------
 
-# U+FA10 is a CJK compatibility ideograph. NFC turns it into U+585A
-# (塚). The full file has one such text: 馬糞塚 in entry 2830421.
-COMPATIBILITY_TSUKA = "塚"
-UNIFIED_TSUKA = "塚"
+# U+FA10 is a CJK compatibility ideograph whose NFC form is the
+# unified ideograph U+585A (塚). The full file has one such text:
+# 馬糞塚 in entry 2830421.
+COMPATIBILITY_TSUKA = "\ufa10"
+UNIFIED_TSUKA = "\u585a"
 
-# が as one code point, and as か followed by the combining voiced
-# sound mark U+3099. NFC turns the second into the first.
-COMPOSED_GA = "が"
-DECOMPOSED_GA = "が"
+# が as one code point (U+304C), and as か (U+304B) followed by the
+# combining voiced sound mark U+3099.
+COMPOSED_GA = "\u304c"
+DECOMPOSED_GA = "\u304b\u3099"
 
 
-def test_normalization_constants_are_what_they_claim() -> None:
+def test_unicode_constants_are_what_they_claim() -> None:
+    # The pairs differ as strings, and NFC would make them equal.
+    # The index must not do that.
     assert COMPATIBILITY_TSUKA != UNIFIED_TSUKA
     assert unicodedata.normalize("NFC", COMPATIBILITY_TSUKA) == UNIFIED_TSUKA
     assert COMPOSED_GA != DECOMPOSED_GA
     assert unicodedata.normalize("NFC", DECOMPOSED_GA) == COMPOSED_GA
 
 
-@pytest.mark.parametrize(
-    "query",
-    [f"馬糞{COMPATIBILITY_TSUKA}", f"馬糞{UNIFIED_TSUKA}"],
-    ids=["compatibility-query", "unified-query"],
-)
-def test_compatibility_kanji_text_found_by_either_form(
-    tmp_path: Path, query: str
+def test_compatibility_kanji_text_found_by_itself(tmp_path: Path) -> None:
+    built = indexes_for(
+        tmp_path,
+        [make_entry("1", [f"馬糞{COMPATIBILITY_TSUKA}"], ["まぐそづか"])],
+    )
+    assert ids(built.find_written_form(f"馬糞{COMPATIBILITY_TSUKA}")) == ["1"]
+
+
+def test_compatibility_kanji_text_not_found_by_unified_form(
+    tmp_path: Path,
 ) -> None:
     built = indexes_for(
         tmp_path,
         [make_entry("1", [f"馬糞{COMPATIBILITY_TSUKA}"], ["まぐそづか"])],
     )
-    assert ids(built.find_written_form(query)) == ["1"]
-    # A kanji text is never in the kana index, in either form.
-    assert built.find_kana(query) == ()
+    assert built.find_written_form(f"馬糞{UNIFIED_TSUKA}") == ()
+    assert built.find_kana(f"馬糞{UNIFIED_TSUKA}") == ()
 
 
-@pytest.mark.parametrize(
-    "query",
-    [f"{COMPATIBILITY_TSUKA}か", f"{UNIFIED_TSUKA}か"],
-    ids=["compatibility-query", "unified-query"],
-)
-def test_compatibility_char_in_kana_text_found_by_either_form(
-    tmp_path: Path, query: str
+def test_unified_kanji_text_not_found_by_compatibility_form(
+    tmp_path: Path,
 ) -> None:
-    # Real kana texts hold no ideographs. This made-up one shows that
-    # the kana index normalizes its keys and queries too.
+    # The file side can hold the unified form, too.
     built = indexes_for(
-        tmp_path, [make_entry("1", [], [f"{COMPATIBILITY_TSUKA}か"])]
+        tmp_path, [make_entry("1", [f"馬糞{UNIFIED_TSUKA}"], ["まぐそづか"])]
     )
-    assert ids(built.find_kana(query)) == ["1"]
-    assert ids(built.find_written_form(query)) == ["1"]
+    assert built.find_written_form(f"馬糞{COMPATIBILITY_TSUKA}") == ()
+    assert ids(built.find_written_form(f"馬糞{UNIFIED_TSUKA}")) == ["1"]
 
 
-@pytest.mark.parametrize(
-    "query",
-    [f"{COMPOSED_GA}っこう", f"{DECOMPOSED_GA}っこう"],
-    ids=["composed-query", "decomposed-query"],
-)
-def test_composed_kana_text_found_by_either_form(
-    tmp_path: Path, query: str
+def test_entry_listing_both_kanji_forms_found_by_each(
+    tmp_path: Path,
+) -> None:
+    built = indexes_for(
+        tmp_path,
+        [
+            make_entry(
+                "1",
+                [f"馬糞{COMPATIBILITY_TSUKA}", f"馬糞{UNIFIED_TSUKA}"],
+                ["まぐそづか"],
+            )
+        ],
+    )
+    assert ids(built.find_written_form(f"馬糞{COMPATIBILITY_TSUKA}")) == ["1"]
+    assert ids(built.find_written_form(f"馬糞{UNIFIED_TSUKA}")) == ["1"]
+
+
+def test_entries_with_different_forms_stay_apart(tmp_path: Path) -> None:
+    # Two texts that NFC would merge are two separate keys.
+    built = indexes_for(
+        tmp_path,
+        [
+            make_entry("1", [UNIFIED_TSUKA], ["つか"]),
+            make_entry("2", [COMPATIBILITY_TSUKA], ["づか"]),
+        ],
+    )
+    assert ids(built.find_written_form(UNIFIED_TSUKA)) == ["1"]
+    assert ids(built.find_written_form(COMPATIBILITY_TSUKA)) == ["2"]
+
+
+def test_composed_kana_text_not_found_by_decomposed_query(
+    tmp_path: Path,
 ) -> None:
     built = indexes_for(
         tmp_path, [make_entry("1", ["学校"], [f"{COMPOSED_GA}っこう"])]
     )
-    assert ids(built.find_kana(query)) == ["1"]
-    assert ids(built.find_written_form(query)) == ["1"]
-
-
-def test_decomposed_kana_text_found_by_composed_query(
-    tmp_path: Path,
-) -> None:
-    # The file side can be the unnormalized one, too.
-    built = indexes_for(
-        tmp_path, [make_entry("1", [], [f"{DECOMPOSED_GA}っこう"])]
-    )
+    assert built.find_kana(f"{DECOMPOSED_GA}っこう") == ()
+    assert built.find_written_form(f"{DECOMPOSED_GA}っこう") == ()
     assert ids(built.find_kana(f"{COMPOSED_GA}っこう")) == ["1"]
     assert ids(built.find_written_form(f"{COMPOSED_GA}っこう")) == ["1"]
 
 
-def test_entries_whose_texts_share_a_key_merge_in_file_order(
+def test_decomposed_kana_text_not_found_by_composed_query(
     tmp_path: Path,
 ) -> None:
     built = indexes_for(
-        tmp_path,
-        [
-            make_entry("30", [UNIFIED_TSUKA], ["つか"]),
-            make_entry("10", ["別"], ["べつ"]),
-            make_entry("20", [COMPATIBILITY_TSUKA], ["づか"]),
-        ],
+        tmp_path, [make_entry("1", [], [f"{DECOMPOSED_GA}っこう"])]
     )
-    expected = ["30", "20"]
-    assert ids(built.find_written_form(UNIFIED_TSUKA)) == expected
-    assert ids(built.find_written_form(COMPATIBILITY_TSUKA)) == expected
+    assert built.find_kana(f"{COMPOSED_GA}っこう") == ()
+    assert built.find_written_form(f"{COMPOSED_GA}っこう") == ()
+    assert ids(built.find_kana(f"{DECOMPOSED_GA}っこう")) == ["1"]
 
 
-def test_kana_entries_whose_texts_share_a_key_merge_in_file_order(
-    tmp_path: Path,
-) -> None:
-    built = indexes_for(
-        tmp_path,
-        [
-            make_entry("30", ["甲"], [DECOMPOSED_GA]),
-            make_entry("10", ["乙"], ["べつ"]),
-            make_entry("20", ["丙"], [COMPOSED_GA]),
-        ],
-    )
-    expected = ["30", "20"]
-    assert ids(built.find_kana(COMPOSED_GA)) == expected
-    assert ids(built.find_kana(DECOMPOSED_GA)) == expected
-    assert ids(built.find_written_form(COMPOSED_GA)) == expected
-
-
-def test_entry_listing_both_forms_appears_once(tmp_path: Path) -> None:
-    built = indexes_for(
-        tmp_path,
-        [
-            make_entry("1", [UNIFIED_TSUKA, COMPATIBILITY_TSUKA], ["つか"]),
-            make_entry("2", [COMPATIBILITY_TSUKA], ["つか"]),
-        ],
-    )
-    assert ids(built.find_written_form(UNIFIED_TSUKA)) == ["1", "2"]
-    assert ids(built.find_written_form(COMPATIBILITY_TSUKA)) == ["1", "2"]
-
-
-def test_kana_entry_listing_both_forms_appears_once(
-    tmp_path: Path,
-) -> None:
-    built = indexes_for(
-        tmp_path, [make_entry("1", [], [COMPOSED_GA, DECOMPOSED_GA])]
-    )
-    assert ids(built.find_kana(COMPOSED_GA)) == ["1"]
-    assert ids(built.find_written_form(DECOMPOSED_GA)) == ["1"]
-
-
-def test_index_keys_are_in_nfc_form(tmp_path: Path) -> None:
+def test_index_keys_are_the_stored_texts(tmp_path: Path) -> None:
     built = indexes_for(
         tmp_path,
         [make_entry("1", [COMPATIBILITY_TSUKA], [DECOMPOSED_GA])],
     )
-    assert set(built.written_form) == {UNIFIED_TSUKA, COMPOSED_GA}
-    assert set(built.kana) == {COMPOSED_GA}
+    assert set(built.written_form) == {COMPATIBILITY_TSUKA, DECOMPOSED_GA}
+    assert set(built.kana) == {DECOMPOSED_GA}
 
 
 def test_entry_texts_stay_as_the_file_stores_them(tmp_path: Path) -> None:
@@ -416,15 +387,15 @@ def test_entry_texts_stay_as_the_file_stores_them(tmp_path: Path) -> None:
         tmp_path,
         [make_entry("1", [COMPATIBILITY_TSUKA], [DECOMPOSED_GA])],
     )
-    (entry,) = built.find_written_form(UNIFIED_TSUKA)
+    (entry,) = built.find_written_form(COMPATIBILITY_TSUKA)
     assert entry.kanji[0].text == COMPATIBILITY_TSUKA
     assert entry.kana[0].text == DECOMPOSED_GA
 
 
-def test_normalization_does_not_widen_matching(tmp_path: Path) -> None:
-    # NFC is not NFKC: half-width katakana and full-width letters
-    # are not folded, so they still match only themselves.
+def test_width_variants_are_not_folded(tmp_path: Path) -> None:
+    # Half-width katakana and full-width letters match only
+    # themselves.
     built = indexes_for(tmp_path, [make_entry("1", [], ["ルート"])])
     assert built.find_kana("ﾙｰﾄ") == ()
     assert built.find_written_form("ﾙｰﾄ") == ()
-    assert built.find_kana("る-と") == ()
+    assert built.find_kana("ＡＢＣ") == ()

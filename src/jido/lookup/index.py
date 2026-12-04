@@ -4,20 +4,18 @@ The written-form index maps every kanji text and every kana text to
 the entries that contain it (design doc 4.2). The kana index maps
 every kana text to all entries that contain it, for the kana fallback.
 
-Keys are compared in Unicode NFC form. Each text is normalized with
-NFC when the indexes are built, and each query is normalized the same
-way when it is looked up. Otherwise a match is exact. When two
-different texts normalize to the same key, their entries merge into
-one result, each entry once, in file order. The entries and their
-texts stay exactly as the file stores them: normalization applies to
-lookup keys only, because the card shows exactly what the user typed
-(design doc 4.2, Typed form).
+Matching is exact: a query is a lookup of the typed string in the
+index (design doc 4.2). No Unicode normalization or other folding is
+applied, to the keys or to the queries. The keys are the texts the
+file stores, so a query finds an entry only when it equals one of
+those texts code point for code point. Callers that later compare the
+typed form with an entry's texts (reading and sense restrictions)
+therefore compare the same strings that the file stores.
 
 This module does not apply the rules for kana input (the `uk` tag),
 sense filtering or any fallback.
 """
 
-import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
@@ -25,25 +23,13 @@ from .jmdict import Dictionary, Entry
 
 NO_ENTRIES: tuple[Entry, ...] = ()
 
-# The Unicode normalization form used for every lookup key. NFC
-# turns a CJK compatibility ideograph (U+FA10) into its unified
-# ideograph (U+585A), and か followed by the combining voiced mark
-# (U+3099) into が.
-KEY_NORMALIZATION_FORM = "NFC"
-
-
-def lookup_key(text: str) -> str:
-    """Return the index key for a text: its NFC form."""
-    return unicodedata.normalize(KEY_NORMALIZATION_FORM, text)
-
 
 @dataclass(frozen=True, slots=True)
 class LookupIndexes:
     """The written-form index and the kana index.
 
-    The keys of both mappings are in NFC form. Use the find methods,
-    which normalize the query, rather than reading the mappings with
-    an unnormalized text.
+    The keys of both mappings are the texts exactly as the file
+    stores them, without normalization.
     """
 
     written_form: Mapping[str, tuple[Entry, ...]]
@@ -52,16 +38,18 @@ class LookupIndexes:
     def find_written_form(self, text: str) -> tuple[Entry, ...]:
         """Return the entries with this kanji or kana text.
 
-        The query and the texts are compared in NFC form.
+        The match is exact: the query is not normalized, and it must
+        equal a stored text code point for code point.
         """
-        return self.written_form.get(lookup_key(text), NO_ENTRIES)
+        return self.written_form.get(text, NO_ENTRIES)
 
     def find_kana(self, text: str) -> tuple[Entry, ...]:
         """Return the entries with this kana text.
 
-        The query and the texts are compared in NFC form.
+        The match is exact: the query is not normalized, and it must
+        equal a stored text code point for code point.
         """
-        return self.kana.get(lookup_key(text), NO_ENTRIES)
+        return self.kana.get(text, NO_ENTRIES)
 
 
 def build_indexes(dictionary: Dictionary) -> LookupIndexes:
@@ -74,14 +62,12 @@ def build_indexes(dictionary: Dictionary) -> LookupIndexes:
 def index_by_texts(
     entries: Iterable[Entry], include_kanji: bool
 ) -> dict[str, tuple[Entry, ...]]:
-    """Map the NFC key of each text to the entries that contain it.
+    """Map each text, as stored, to the entries that contain it.
 
     Kana texts are always indexed, and kanji texts only when
     `include_kanji` is true. The entries of a result keep the order
-    of `entries`. An entry appears once per key, even when it lists
-    the same text twice or lists two texts with the same NFC form.
-    Entries whose different texts share an NFC form merge into one
-    result.
+    of `entries`. An entry appears once per text, even when it lists
+    the same text twice.
     """
     entries_by_key: dict[str, list[Entry]] = {}
     for entry in entries:
@@ -94,14 +80,13 @@ def index_by_texts(
 
 
 def entry_keys(entry: Entry, include_kanji: bool) -> list[str]:
-    """Return the entry's distinct NFC keys in the order it lists them.
+    """Return the entry's distinct texts in the order it lists them.
 
-    Removing repeated keys here is what keeps an entry from appearing
+    Removing repeated texts here is what keeps an entry from appearing
     twice in one index result.
     """
     texts: list[str] = []
     if include_kanji:
         texts.extend(form.text for form in entry.kanji)
     texts.extend(form.text for form in entry.kana)
-    keys = [lookup_key(text) for text in texts]
-    return list(dict.fromkeys(keys))
+    return list(dict.fromkeys(texts))
