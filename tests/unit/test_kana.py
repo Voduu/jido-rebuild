@@ -3,6 +3,7 @@
 import pytest
 
 from jido.kana import (
+    is_in_ranges,
     is_kana_character,
     is_kana_letter,
     is_kana_mark,
@@ -225,3 +226,94 @@ def test_is_kana_letter(character: str, expected: bool) -> None:
 )
 def test_is_kana_mark(character: str, expected: bool) -> None:
     assert is_kana_mark(character) is expected
+
+
+# The character checks accept exactly one character. Before this
+# rule, a longer string was compared in dictionary order, so
+# "ぁ" <= "あa" <= "ゖ" made is_kana_letter("あa") True. Each list
+# holds the empty string, two valid characters, one valid and one
+# invalid character in both orders, and a longer string. The valid
+# pairs are chosen to sort inside a range, so they would have
+# passed the old range check.
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "ああ",  # two letters
+        "あa",  # letter, then Latin letter
+        "aあ",  # Latin letter, then letter
+        "あいうえお",
+        "が",  # か with a combining voiced mark (two characters)
+        "ｱｱ",  # two half-width letters
+    ],
+)
+def test_is_kana_letter_rejects_not_one_character(text: str) -> None:
+    assert is_kana_letter(text) is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "、、",  # two marks, sorts between 、 and 。
+        "、a",  # mark, then Latin letter
+        "a、",  # Latin letter, then mark
+        "、。、。",
+        "゙゙",  # two combining voiced marks
+    ],
+)
+def test_is_kana_mark_rejects_not_one_character(text: str) -> None:
+    assert is_kana_mark(text) is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "ああ",  # two letters
+        "、、",  # two marks
+        "あ、",  # a letter and a mark
+        "あa",  # letter, then Latin letter
+        "aあ",  # Latin letter, then letter
+        "あ、い。",
+        "が",  # か with a combining voiced mark
+    ],
+)
+def test_is_kana_character_rejects_not_one_character(text: str) -> None:
+    assert is_kana_character(text) is False
+
+
+LATIN_LOWERCASE_RANGES = (("a", "z"),)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("a", True),  # one character in the range still passes
+        ("m", True),
+        ("z", True),
+        ("A", False),
+        ("", False),
+        ("ab", False),  # two characters in the range
+        ("a1", False),  # one in the range, one outside
+        ("1a", False),
+        ("abc", False),
+        ("ź", False),  # z with a combining accent
+    ],
+)
+def test_is_in_ranges_accepts_only_one_character(
+    text: str, expected: bool
+) -> None:
+    assert is_in_ranges(text, LATIN_LOWERCASE_RANGES) is expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["ああ", "ルート", "が", "、あ", "ｶﾞ"],
+)
+def test_is_kana_only_still_reads_strings(text: str) -> None:
+    # is_kana_only checks one character at a time, so the new rule
+    # does not change its result for kana strings.
+    assert is_kana_only(text) is True

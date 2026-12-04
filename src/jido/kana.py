@@ -13,6 +13,11 @@ and equals sign found in dictionary readings.
 # Each range is inclusive, (first, last).
 CharacterRange = tuple[str, str]
 
+# The character checks accept exactly one character. A longer
+# string would be compared in dictionary order and could fall
+# inside a range ("ぁ" <= "あa" <= "ゖ").
+SINGLE_CHARACTER_LENGTH = 1
+
 KANA_LETTER_RANGES: tuple[CharacterRange, ...] = (
     # Hiragana letters, from small ぁ to small ゖ.
     ("ぁ", "ゖ"),
@@ -54,27 +59,38 @@ KANA_MARK_RANGES: tuple[CharacterRange, ...] = (
 
 
 def is_in_ranges(character: str, ranges: tuple[CharacterRange, ...]) -> bool:
-    """Return True when the character lies in one of the ranges."""
+    """Return True when the character lies in one of the ranges.
+
+    A string that is not exactly one character (the empty string,
+    or two or more characters) returns False.
+    """
+    if len(character) != SINGLE_CHARACTER_LENGTH:
+        return False
     return any(first <= character <= last for first, last in ranges)
 
 
 def is_kana_letter(character: str) -> bool:
     """Return True when one character is a kana letter.
 
-    See the module docstring for what counts as a letter.
+    See the module docstring for what counts as a letter. A string
+    that is not exactly one character returns False.
     """
     return is_in_ranges(character, KANA_LETTER_RANGES)
 
 
 def is_kana_mark(character: str) -> bool:
-    """Return True when one character is a mark allowed in kana text."""
+    """Return True when one character is a mark allowed in kana text.
+
+    A string that is not exactly one character returns False.
+    """
     return is_in_ranges(character, KANA_MARK_RANGES)
 
 
 def is_kana_character(character: str) -> bool:
     """Return True when one character may appear in a kana text.
 
-    That is a kana letter or a kana mark.
+    That is a kana letter or a kana mark. A string that is not
+    exactly one character returns False.
     """
     return is_kana_letter(character) or is_kana_mark(character)
 
