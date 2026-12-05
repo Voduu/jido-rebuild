@@ -19,7 +19,7 @@ from jido.lookup.chain import (
     lookup_steps,
 )
 from jido.lookup.index import LookupIndexes, build_indexes
-from jido.lookup.jmdict import load_jmdict
+from jido.lookup.jmdict import Dictionary, KanaForm, load_jmdict
 from jido.lookup.kana_fallback import find_kana_fallback_matches
 from jido.lookup.matching import (
     Match,
@@ -29,6 +29,7 @@ from jido.lookup.matching import (
     senses_for,
 )
 from jido.lookup.ordering import order_matches
+from jido.lookup.readings import offered_readings
 from jido.lookup.suffix import find_suffix_kana_matches, find_suffix_matches
 
 NOBORU_ID = "1352570"  # 上る, 登る, 昇る / のぼる
@@ -664,3 +665,46 @@ def test_has_something_to_show_for_a_reading_with_senses(
 ) -> None:
     for match in find_matches("上る", indexes):
         assert has_something_to_show(match) is True
+
+
+# ---------------------------------------------------------------------
+# The filter and the reading prompt use the same readings
+# ---------------------------------------------------------------------
+
+
+def test_filter_asks_offered_readings(
+    indexes: LookupIndexes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The filter keeps a match exactly when the reading prompt would
+    # offer it a reading, so it calls the same function.
+    monkeypatch.setattr(chain, "offered_readings", lambda match: ())
+    assert find_word_matches("登る", indexes) == ()
+
+
+def test_filter_keeps_a_match_offered_readings_keeps(
+    indexes: LookupIndexes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept: list[str] = []
+
+    def record(match: Match) -> tuple[KanaForm, ...]:
+        kept.append(match.entry.id)
+        return offered_readings(match)
+
+    monkeypatch.setattr(chain, "offered_readings", record)
+    assert ids(find_word_matches("登る", indexes)) == [NOBORU_ID]
+    assert kept == [NOBORU_ID]
+
+
+def test_every_kept_match_of_the_extract_offers_a_reading(
+    jmdict_extract: Dictionary, indexes: LookupIndexes
+) -> None:
+    # The resolver takes the first offered reading of a match; a kept
+    # match with none would crash it.
+    texts = {
+        form.text
+        for found in jmdict_extract.entries
+        for form in (*found.kanji, *found.kana)
+    }
+    for text in sorted(texts):
+        for match in find_word_matches(text, indexes):
+            assert offered_readings(match), (text, match.entry.id)

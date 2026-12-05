@@ -107,3 +107,55 @@ def is_kana_only(text: str) -> bool:
     if not all(is_kana_character(character) for character in text):
         return False
     return any(is_kana_letter(character) for character in text)
+
+
+# Katakana that have a hiragana twin exactly 0x60 code points lower:
+# small ァ to small ヶ, and the iteration marks ヽ ヾ (ゝ ゞ). ヷ to
+# ヺ, the digraph ヿ, the extensions block and the half-width forms
+# have no twin and are left as they are.
+KATAKANA_WITH_HIRAGANA_TWIN_RANGES: tuple[CharacterRange, ...] = (
+    ("ァ", "ヶ"),
+    ("ヽ", "ヾ"),
+)
+KATAKANA_TO_HIRAGANA_OFFSET = 0x60
+
+# Characters that only katakana uses. The long vowel mark ー and the
+# middle dot ・ are left out, because hiragana texts use them too
+# (すげー).
+KATAKANA_ONLY_RANGES: tuple[CharacterRange, ...] = (
+    # Katakana letters, from small ァ to ヺ.
+    ("ァ", "ヺ"),
+    # The katakana iteration marks ヽ ヾ and the digraph ヿ.
+    ("ヽ", "ヿ"),
+    # Katakana Phonetic Extensions.
+    ("ㇰ", "ㇿ"),
+    # Half-width katakana letters, around the half-width ｰ (U+FF70).
+    ("ｦ", "ｯ"),
+    ("ｱ", "ﾝ"),
+)
+
+
+def katakana_to_hiragana(text: str) -> str:
+    """Return the text with each katakana that has a twin as hiragana.
+
+    Every other character, including ー and kanji, stays as it is.
+    アガる becomes あがる, and ルート becomes るーと.
+    """
+    return "".join(hiragana_twin(character) for character in text)
+
+
+def hiragana_twin(character: str) -> str:
+    """Return the hiragana twin of one katakana, or the character."""
+    if is_in_ranges(character, KATAKANA_WITH_HIRAGANA_TWIN_RANGES):
+        return chr(ord(character) - KATAKANA_TO_HIRAGANA_OFFSET)
+    return character
+
+
+def contains_katakana(text: str) -> bool:
+    """Return True when a character of the text is katakana only.
+
+    The long vowel mark ー and the middle dot ・ do not count.
+    """
+    return any(
+        is_in_ranges(character, KATAKANA_ONLY_RANGES) for character in text
+    )
