@@ -224,13 +224,26 @@ def is_sense_duplicate(
     return bool(existing & selected)
 
 
-def stored_meaning(note: ExistingNote) -> str:
-    """Return the note's Meaning as plain text, without outer spaces.
+def plain_meaning(note: ExistingNote) -> str:
+    """Return the note's Meaning as plain text.
 
-    Anki stores glosses HTML-escaped (R&amp;D for R&D), so the text
-    is unescaped before it is compared with sense texts.
+    Anki stores glosses HTML-escaped (R&amp;D for R&D), so the
+    Meaning of a deck note is unescaped. A card made in this run
+    holds the plain JMdict glosses, which are not an Anki field, so
+    its text is returned as it is: a gloss with the literal text
+    "&lt;" keeps it.
     """
-    return html.unescape(note.meaning).strip()
+    if note.this_run:
+        return note.meaning
+    return html.unescape(note.meaning)
+
+
+def stored_meaning(note: ExistingNote) -> str:
+    """Return the note's plain Meaning without outer spaces.
+
+    This is the text compared with sense texts (see plain_meaning).
+    """
+    return plain_meaning(note).strip()
 
 
 def senses_in_meaning(

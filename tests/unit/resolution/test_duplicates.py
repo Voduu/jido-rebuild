@@ -179,6 +179,51 @@ def test_stored_meaning_is_unescaped_and_stripped(
     assert stored_meaning(note) == expected
 
 
+@pytest.mark.parametrize(
+    ("meaning", "expected"),
+    [
+        ("&lt;tag&gt;", "&lt;tag&gt;"),
+        ("R&amp;D", "R&amp;D"),
+        ("  &lt;tag&gt;\n", "&lt;tag&gt;"),  # stripped, not decoded
+        ("R&D", "R&D"),
+    ],
+)
+def test_stored_meaning_of_a_run_card_is_not_unescaped(
+    meaning: str, expected: str
+) -> None:
+    # A card made in this run holds plain JMdict glosses, not an Anki
+    # field, so its text is compared as it is.
+    note = ExistingNote(None, "上る", "のぼる", meaning, this_run=True)
+    assert stored_meaning(note) == expected
+
+
+def test_run_card_with_entity_text_matches_its_own_sense() -> None:
+    senses = (
+        made_up_sense(1, ("&lt;tag&gt;",)),
+        made_up_sense(2, ("other",)),
+    )
+    run_cards = RunCards()
+    run_cards.add(resolved("上る", "のぼる", "&lt;tag&gt;"))
+    found = find_duplicates(
+        "上る", "のぼる", senses, run_cards, None, selected_senses=(1,)
+    )
+    assert [note.meaning for note in found] == ["&lt;tag&gt;"]
+    # Read as sense 1, not as free text, so sense 2 is no duplicate.
+    assert (
+        find_duplicates(
+            "上る", "のぼる", senses, run_cards, None, selected_senses=(2,)
+        )
+        == ()
+    )
+
+
+def test_deck_note_with_escaped_text_is_still_decoded() -> None:
+    senses = (made_up_sense(1, ("R&D",)), made_up_sense(2, ("lab",)))
+    notes = [deck_note(10, "R&amp;D")]
+    assert check((1,), senses, notes) == [10]
+    assert check((2,), senses, notes) == []
+
+
 # ---------------------------------------------------------------------
 # find_duplicates: cards made from senses
 # ---------------------------------------------------------------------

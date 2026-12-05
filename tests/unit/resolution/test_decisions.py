@@ -16,6 +16,7 @@ from jido.resolution.decisions import (
     EntryOption,
     Extra,
     InvalidChoicesError,
+    InvalidResolvedError,
     ReadingOption,
     Resolved,
     ResolveResult,
@@ -256,6 +257,35 @@ def test_from_dict_accepts_every_valid_value() -> None:
     assert Choices.from_dict({"skipped_at": "sense"}) == Choices(
         skipped_at=DecisionKind.SENSE
     )
+
+
+@pytest.mark.parametrize(
+    ("data", "key"),
+    [
+        ({"entry_id": NOBORU_ID, "sense": [1]}, "sense"),
+        ({**VALID_CHOICES_JSON, "pitch": 2}, "pitch"),
+        ({"own_meaning": "to climb the ranks"}, "own_meaning"),
+        ({"senses": [1], "own_meaning": None}, "own_meaning"),
+        ({"Reading": "のぼる"}, "Reading"),
+    ],
+)
+def test_from_dict_refuses_an_unknown_key(
+    data: dict[str, Any], key: str
+) -> None:
+    with pytest.raises(InvalidChoicesError, match=f"unknown key {key!r}"):
+        Choices.from_dict(data)
+
+
+def test_from_dict_names_every_unknown_key() -> None:
+    with pytest.raises(InvalidChoicesError) as raised:
+        Choices.from_dict({"sense": [1], "own_meaning": "x"})
+    assert "'own_meaning'" in str(raised.value)
+    assert "'sense'" in str(raised.value)
+
+
+def test_from_dict_accepts_every_known_key_at_once() -> None:
+    data = {**VALID_CHOICES_JSON, "skipped_at": "sense_for_sentence"}
+    assert Choices.from_dict(data).to_dict() == data
 
 
 def test_from_dict_reads_null_as_not_made() -> None:
@@ -558,6 +588,200 @@ def test_multi_sense_resolved_to_dict() -> None:
         "sentence_meaning": "to go to (the capital)",
         "sense_numbers": [1, 3],
     }
+
+
+# ---------------------------------------------------------------------
+# Resolved.from_dict: client input from the add-on
+# ---------------------------------------------------------------------
+
+
+# Marks a key that resolved_json removes.
+MISSING = object()
+
+
+def resolved_json(**changes: object) -> dict[str, Any]:
+    """Return valid Resolved JSON, with keys changed or removed.
+
+    A change to the value MISSING removes the key.
+    """
+    data = multi_sense_resolved().to_dict()
+    for key, value in changes.items():
+        if value is MISSING:
+            del data[key]
+        else:
+            data[key] = value
+    return data
+
+
+def assert_refused(data: object, message: str) -> None:
+    with pytest.raises(InvalidResolvedError, match=message):
+        Resolved.from_dict(data)  # type: ignore[arg-type]
+
+
+def test_resolved_from_dict_accepts_valid_json() -> None:
+    assert Resolved.from_dict(resolved_json()) == multi_sense_resolved()
+    text = json.dumps(resolved_json(), ensure_ascii=False)
+    assert Resolved.from_dict(json.loads(text)) == multi_sense_resolved()
+
+
+def test_invalid_resolved_error_is_an_invalid_choices_error() -> None:
+    # A server route catches one class and replies with a 4xx.
+    assert issubclass(InvalidResolvedError, InvalidChoicesError)
+    assert issubclass(InvalidResolvedError, ValueError)
+
+
+@pytest.mark.parametrize("data", [None, [], "resolved", 1])
+def test_resolved_from_dict_refuses_a_non_object(data: object) -> None:
+    assert_refused(data, "must be an object")
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (MISSING, "'user_input' is missing"),
+        (None, "'user_input' is missing"),
+        (1, "'user_input' must be a text"),
+        (["上る"], "'user_input' must be a text"),
+        (True, "'user_input' must be a text"),
+    ],
+)
+def test_resolved_user_input_is_checked(value: object, message: str) -> None:
+    assert_refused(resolved_json(user_input=value), message)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (MISSING, "'entry_id' is missing"),
+        (None, "'entry_id' is missing"),
+        (True, "'entry_id' must be a number"),
+        (False, "'entry_id' must be a number"),
+        ("1352570", "'entry_id' must be a number"),
+        (1352570.0, "'entry_id' must be a number"),
+        ([1352570], "'entry_id' must be a number"),
+    ],
+)
+def test_resolved_entry_id_is_checked(value: object, message: str) -> None:
+    assert_refused(resolved_json(entry_id=value), message)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (MISSING, "'reading' is missing"),
+        (None, "'reading' is missing"),
+        (1, "'reading' must be a text"),
+        (["のぼる"], "'reading' must be a text"),
+    ],
+)
+def test_resolved_reading_is_checked(value: object, message: str) -> None:
+    assert_refused(resolved_json(reading=value), message)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (MISSING, "'meaning' is missing"),
+        (None, "'meaning' is missing"),
+        (1, "'meaning' must be a text"),
+        (["to ascend"], "'meaning' must be a text"),
+    ],
+)
+def test_resolved_meaning_is_checked(value: object, message: str) -> None:
+    assert_refused(resolved_json(meaning=value), message)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (MISSING, "'sentence_meaning' is missing"),
+        (None, "'sentence_meaning' is missing"),
+        (3, "'sentence_meaning' must be a text"),
+        ({"text": "x"}, "'sentence_meaning' must be a text"),
+    ],
+)
+def test_resolved_sentence_meaning_is_checked(
+    value: object, message: str
+) -> None:
+    assert_refused(resolved_json(sentence_meaning=value), message)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (MISSING, "'sense_numbers' is missing"),
+        (None, "'sense_numbers' is missing"),
+        ("12", "'sense_numbers' must be a list of numbers"),
+        (1, "'sense_numbers' must be a list of numbers"),
+        ({"1": 3}, "'sense_numbers' must be a list of numbers"),
+        (["1", "3"], "'sense_numbers' must hold numbers"),
+        ([1, True], "'sense_numbers' must hold numbers"),
+        ([1.0], "'sense_numbers' must hold numbers"),
+    ],
+)
+def test_resolved_sense_numbers_are_checked(
+    value: object, message: str
+) -> None:
+    assert_refused(resolved_json(sense_numbers=value), message)
+
+
+def test_resolved_sense_numbers_must_not_be_empty() -> None:
+    # A resolved word always has at least one sense.
+    assert_refused(
+        resolved_json(sense_numbers=[]),
+        "'sense_numbers' must hold at least one sense number",
+    )
+
+
+def test_resolved_one_sense_number_is_enough() -> None:
+    data = resolved_json(sense_numbers=[3])
+    assert Resolved.from_dict(data).sense_numbers == (3,)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("pitch_type", 2),
+        ("own_meaning", False),
+        ("own_meaning", None),
+        ("Reading", "のぼる"),
+        ("entry_ID", NOBORU_ID),
+    ],
+)
+def test_resolved_from_dict_refuses_an_unknown_key(
+    key: str, value: object
+) -> None:
+    data = {**resolved_json(), key: value}
+    assert_refused(data, f"unknown key {key!r}")
+
+
+def test_resolved_from_dict_names_every_unknown_key() -> None:
+    data = {**resolved_json(), "pitch_type": 2, "own_meaning": False}
+    with pytest.raises(InvalidResolvedError) as raised:
+        Resolved.from_dict(data)
+    message = str(raised.value)
+    assert "unknown keys" in message
+    assert "'own_meaning'" in message
+    assert "'pitch_type'" in message
+
+
+def test_resolved_from_dict_accepts_every_known_key_at_once() -> None:
+    data = resolved_json()
+    assert set(data) == {
+        "user_input",
+        "entry_id",
+        "reading",
+        "meaning",
+        "sentence_meaning",
+        "sense_numbers",
+    }
+    assert Resolved.from_dict(data).to_dict() == data
+
+
+def test_resolve_result_from_dict_checks_the_resolved_object() -> None:
+    data = {"status": "resolved", "resolved": resolved_json(entry_id="1")}
+    with pytest.raises(InvalidResolvedError, match="'entry_id'"):
+        ResolveResult.from_dict(data)
 
 
 @pytest.mark.parametrize(

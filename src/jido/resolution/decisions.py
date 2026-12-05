@@ -43,6 +43,16 @@ class InvalidChoicesError(ValueError):
     """
 
 
+class InvalidResolvedError(InvalidChoicesError):
+    """A resolved object sent back by a client does not fit.
+
+    The add-on sends the resolved object of 4.4 back unchanged to
+    /generate, so it is client input. The error is a subclass, so a
+    route that maps InvalidChoicesError to a 4xx reply covers it too,
+    while the name says which payload was wrong.
+    """
+
+
 class DecisionKind(Enum):
     """The kinds of decision, in the order they are asked.
 
@@ -187,6 +197,7 @@ class Choices:
         if not isinstance(data, dict):
             message = f"the choices must be an object, not {data!r}"
             raise InvalidChoicesError(message)
+        reject_unknown_keys(data, CHOICES_KEYS)
         return cls(
             entry_id=optional_number(data, "entry_id"),
             reading=optional_text(data, "reading"),
@@ -200,6 +211,47 @@ class Choices:
 # ---------------------------------------------------------------------
 # Reading checked values from JSON
 # ---------------------------------------------------------------------
+
+
+# The keys Choices.to_dict() can write. from_dict() refuses any other
+# key, so a misspelled choice ("sense" for "senses") is an error
+# instead of a choice that is silently lost.
+CHOICES_KEYS = frozenset(
+    {
+        "entry_id",
+        "reading",
+        "senses",
+        "duplicate",
+        "sentence_sense",
+        "skipped_at",
+    }
+)
+
+
+# The keys Resolved.to_dict() writes. from_dict() refuses any other
+# key, as for CHOICES_KEYS: the add-on sends the object back, and a
+# key it should not hold (the removed "own_meaning") is an error.
+RESOLVED_KEYS = frozenset(
+    {
+        "user_input",
+        "entry_id",
+        "reading",
+        "meaning",
+        "sentence_meaning",
+        "sense_numbers",
+    }
+)
+
+
+def reject_unknown_keys(data: JsonObject, known: frozenset[str]) -> None:
+    """Raise InvalidChoicesError when the object has an unknown key."""
+    unknown = sorted((key for key in data if key not in known), key=str)
+    if not unknown:
+        return
+    word = "key" if len(unknown) == 1 else "keys"
+    names = ", ".join(repr(key) for key in unknown)
+    message = f"unknown {word} {names}; the known keys are {sorted(known)}"
+    raise InvalidChoicesError(message)
 
 
 def is_number(value: object) -> bool:
@@ -230,6 +282,23 @@ def optional_text(data: JsonObject, key: str) -> str | None:
         message = f"{key!r} must be a text, not {value!r}"
         raise InvalidChoicesError(message)
     return value
+
+
+def required[Value](value: Value | None, key: str) -> Value:
+    """Return a value read with an optional_ reader, or raise.
+
+    The optional_ readers give None for a missing key and for null,
+    so both raise InvalidChoicesError here.
+    """
+    if value is None:
+        message = f"{key!r} is missing"
+        raise InvalidChoicesError(message)
+    return value
+
+
+def required_text(data: JsonObject, key: str) -> str:
+    """Return the text under the key, or raise when it is absent."""
+    return required(optional_text(data, key), key)
 
 
 def optional_numbers(data: JsonObject, key: str) -> SenseNumbers | None:
@@ -546,15 +615,41 @@ class Resolved:
 
     @classmethod
     def from_dict(cls, data: JsonObject) -> "Resolved":
-        """Build the resolution from the object to_dict() returns."""
-        return cls(
-            user_input=data["user_input"],
-            entry_id=data["entry_id"],
-            reading=data["reading"],
-            meaning=data["meaning"],
-            sentence_meaning=data["sentence_meaning"],
-            sense_numbers=tuple(data["sense_numbers"]),
-        )
+        """Build the resolution from the object to_dict() returns.
+
+        The object comes back from a client (the add-on sends it to
+        /generate), so every value is checked with the readers that
+        Choices.from_dict uses. A missing key, null, or a value of the
+        wrong type, an unknown key, or an empty `sense_numbers` raises
+        InvalidResolvedError.
+        """
+        if not isinstance(data, dict):
+            message = f"the resolved value must be an object, not {data!r}"
+            raise InvalidResolvedError(message)
+        try:
+            reject_unknown_keys(data, RESOLVED_KEYS)
+            sense_numbers = required(
+                optional_numbers(data, "sense_numbers"), "sense_numbers"
+            )
+            if not sense_numbers:
+                # A resolved word always has at least one sense.
+                message = "'sense_numbers' must hold at least one sense number"
+                raise InvalidResolvedError(message)
+            return cls(
+                user_input=required_text(data, "user_input"),
+                entry_id=required(
+                    optional_number(data, "entry_id"), "entry_id"
+                ),
+                reading=required_text(data, "reading"),
+                meaning=required_text(data, "meaning"),
+                sentence_meaning=required_text(data, "sentence_meaning"),
+                sense_numbers=sense_numbers,
+            )
+        except InvalidResolvedError:
+            raise
+        except InvalidChoicesError as error:
+            # The readers raise the base class; name the payload.
+            raise InvalidResolvedError(str(error)) from error
 
 
 # ---------------------------------------------------------------------

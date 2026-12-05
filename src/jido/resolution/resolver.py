@@ -23,7 +23,6 @@ earlier one is still open, or a skip marker for a decision that is
 not the next one.
 """
 
-import html
 from dataclasses import dataclass, replace
 
 from ..lookup.chain import find_word_matches
@@ -48,7 +47,12 @@ from .decisions import (
     SenseNumbers,
     SenseOption,
 )
-from .duplicates import DeckLookup, ExistingNote, find_duplicates
+from .duplicates import (
+    DeckLookup,
+    ExistingNote,
+    find_duplicates,
+    plain_meaning,
+)
 
 # The first gloss shown at the entry prompt, when a sense has none.
 NO_GLOSS = ""
@@ -322,15 +326,14 @@ def duplicate_option(note: ExistingNote) -> DuplicateOption:
     """Return the duplicate prompt line for one existing note.
 
     The meaning is shown as plain text, like the glosses of the other
-    decisions: Anki stores it HTML-escaped (R&amp;D), so it is
-    unescaped here. A card from this run holds plain glosses, and no
-    JMdict 3.6.2 gloss changes under unescaping.
+    decisions: a deck note's Meaning is unescaped (R&amp;D), and a
+    card from this run is shown as it is (plain_meaning).
     """
     return DuplicateOption(
         note_id=note.note_id,
         expression=note.expression,
         reading=note.reading,
-        meaning=html.unescape(note.meaning),
+        meaning=plain_meaning(note),
         this_run=note.this_run,
     )
 

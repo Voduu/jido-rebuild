@@ -54,6 +54,7 @@ SENSE_4 = "to be promoted"
 RND_ID = 9300001  # 研開 / けんかい: "R&D" and "lab"
 KOU_ID = 9300002  # 甲 / こう: one sense
 KINOE_ID = 9300003  # 甲 / きのえ: one sense
+TAG_ID = 9300004  # 札記 / さっき: "&lt;tag&gt;" (literal) and "label"
 
 
 @pytest.fixture
@@ -78,6 +79,12 @@ def made_up(tmp_path: Path) -> LookupIndexes:
                 ["甲"],
                 ["きのえ"],
                 [sense(["first sign of the calendar"])],
+            ),
+            entry(
+                str(TAG_ID),
+                ["札記"],
+                ["さっき"],
+                [sense(["&lt;tag&gt;"]), sense(["label"])],
             ),
         ],
     )
@@ -319,6 +326,41 @@ def test_escaped_meaning_is_shown_as_plain_text(
     assert decision.options == (
         DuplicateOption(302, "研開", "けんかい", "R&D", this_run=False),
     )
+
+
+def test_run_card_text_is_compared_and_shown_unchanged(
+    made_up: LookupIndexes,
+) -> None:
+    # The gloss holds the literal text "&lt;tag&gt;". A card made in
+    # this run keeps it as it is: it is not an Anki field, so it is
+    # not unescaped for the comparison or for the prompt.
+    run_cards = RunCards()
+    run("札記", made_up, [choose(SENSE, (1,))], run_cards=run_cards)
+    result, front_end = run(
+        "札記",
+        made_up,
+        [choose(SENSE, (1,)), Answer.skip()],
+        run_cards=run_cards,
+    )
+    assert kinds(front_end) == [SENSE, DUPLICATE]
+    assert front_end.asked[1].options == (
+        DuplicateOption(None, "札記", "さっき", "&lt;tag&gt;", this_run=True),
+    )
+    assert result == ResolveResult.skipped(DUPLICATE)
+
+
+def test_run_card_text_is_not_free_text_for_another_sense(
+    made_up: LookupIndexes,
+) -> None:
+    # Read unchanged, the run card is sense 1, so a card for sense 2
+    # is not a duplicate. Unescaped, it would read as free text.
+    run_cards = RunCards()
+    run("札記", made_up, [choose(SENSE, (1,))], run_cards=run_cards)
+    result, front_end = run(
+        "札記", made_up, [choose(SENSE, (2,))], run_cards=run_cards
+    )
+    assert kinds(front_end) == [SENSE]
+    assert resolved_of(result).meaning == "label"
 
 
 def test_escaped_meaning_json_round_trip(made_up: LookupIndexes) -> None:
