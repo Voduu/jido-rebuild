@@ -1,12 +1,16 @@
 """The resolver: a typed word plus the choices so far (design 4.4).
 
 resolve() runs the lookup chain and walks the decisions in their
-fixed order: entry, reading, sense, sentence sense. At each one:
+fixed order: entry, reading, sense, duplicate, sentence sense. At
+each one:
 
 - with several options, the user's stored choice is used, or the
   decision is returned when there is none yet;
 - with one option, the resolver takes it without asking and stores
   nothing, so the choice is worked out again on the next call.
+
+The duplicate decision (design doc 4.6) appears only when an existing
+note matches the card; its answer is skip or continue.
 
 A word with no decision left is resolved. The resolver does no I/O
 and keeps no state between calls: the caller sends the choices with
@@ -14,11 +18,12 @@ every call, as the stateless server route does.
 
 Choices that do not fit the word raise InvalidChoicesError: a choice
 that is not among the options, a choice for a decision the resolver
-makes itself, a choice for a later decision while an earlier one is
-still open, or a skip marker for a decision that is not the next one.
+makes itself or does not ask, a choice for a later decision while an
+earlier one is still open, or a skip marker for a decision that is
+not the next one.
 """
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from ..lookup.chain import find_word_matches
 from ..lookup.index import LookupIndexes
@@ -26,10 +31,11 @@ from ..lookup.matching import Match, senses_for
 from ..lookup.ordering import is_common_entry
 from .decisions import (
     DECISION_ORDER,
-    MEANING_SEPARATOR,
+    SENSE_SEPARATOR,
     Choices,
     Decision,
     DecisionKind,
+    DuplicateOption,
     EntryOption,
     Extra,
     Option,
@@ -39,6 +45,7 @@ from .decisions import (
     SenseNumbers,
     SenseOption,
 )
+from .duplicates import DeckLookup, ExistingNote, find_duplicates
 from .readings import offered_readings
 
 # The first gloss shown at the entry prompt, when a sense has none.
@@ -49,13 +56,39 @@ class InvalidChoicesError(ValueError):
     """The stored choices do not fit the word's decisions."""
 
 
+@dataclass(frozen=True, slots=True)
+class SenseSelection:
+    """The outcome of the sense stage.
+
+    Either `selected` holds the chosen senses in dictionary order and
+    `own_meaning` is None, or `own_meaning` holds the typed text and
+    `selected` is empty.
+    """
+
+    selected: tuple[SenseOption, ...]
+    own_meaning: str | None
+
+    @property
+    def card_meaning(self) -> str:
+        """Return the Meaning field the card gets (design doc 5.1)."""
+        if self.own_meaning is not None:
+            return self.own_meaning
+        return SENSE_SEPARATOR.join(option.meaning for option in self.selected)
+
+
 def resolve(
-    word: str, choices: Choices, indexes: LookupIndexes
+    word: str,
+    choices: Choices,
+    indexes: LookupIndexes,
+    lookup: DeckLookup,
+    regenerating_note_id: int | None = None,
 ) -> ResolveResult:
     """Return the next decision for the word, or its final result.
 
     `word` is the typed word (already stripped of whitespace). See
-    the module docstring for how `choices` are used.
+    the module docstring for how `choices` are used. `lookup` finds
+    the existing notes for the duplicate check, and the note with id
+    `regenerating_note_id` is left out of it (design doc 4.6).
     """
     check_choice_shapes(choices)
     matches = find_word_matches(word, indexes)
@@ -65,28 +98,70 @@ def resolve(
             raise InvalidChoicesError(message)
         return ResolveResult.no_match(word)
 
-    # Entry.
+    match = choose_entry(matches, choices)
+    if isinstance(match, ResolveResult):
+        return match
+    reading = choose_reading(match, choices)
+    if isinstance(reading, ResolveResult):
+        return reading
+    selection = choose_senses(match, reading, choices)
+    if isinstance(selection, ResolveResult):
+        return selection
+    duplicate_result = check_duplicates(
+        match, reading, selection, choices, lookup, regenerating_note_id
+    )
+    if duplicate_result is not None:
+        return duplicate_result
+
+    if selection.own_meaning is not None:
+        reject_unused_skip(choices)
+        return ResolveResult.resolved_as(
+            resolved_with_own_meaning(match, reading, selection.own_meaning)
+        )
+    sentence_sense = choose_sentence_sense(selection.selected, choices)
+    if isinstance(sentence_sense, ResolveResult):
+        return sentence_sense
+    reject_unused_skip(choices)
+    return ResolveResult.resolved_as(
+        resolved_with_senses(match, reading, selection, sentence_sense)
+    )
+
+
+# ---------------------------------------------------------------------
+# The stages. Each returns its outcome, or the ResolveResult to return
+# at once (a decision to ask, or skipped).
+# ---------------------------------------------------------------------
+
+
+def choose_entry(
+    matches: tuple[Match, ...], choices: Choices
+) -> Match | ResolveResult:
+    """Return the chosen match, or the entry decision."""
     if len(matches) > 1:
         if choices.entry_id is None:
             options = tuple(entry_option(match) for match in matches)
             return ask(DecisionKind.ENTRY, options, choices)
-        match = chosen_match(matches, choices.entry_id)
-    else:
-        reject_automatic_choice(choices, DecisionKind.ENTRY)
-        match = matches[0]
+        return chosen_match(matches, choices.entry_id)
+    reject_automatic_choice(choices, DecisionKind.ENTRY)
+    return matches[0]
 
-    # Reading.
+
+def choose_reading(match: Match, choices: Choices) -> str | ResolveResult:
+    """Return the chosen reading, or the reading decision."""
     readings = [reading.text for reading in offered_readings(match)]
     if len(readings) > 1:
         if choices.reading is None:
             options = tuple(ReadingOption(text) for text in readings)
             return ask(DecisionKind.READING, options, choices)
-        reading = chosen_reading(readings, choices.reading)
-    else:
-        reject_automatic_choice(choices, DecisionKind.READING)
-        reading = readings[0]
+        return chosen_reading(readings, choices.reading)
+    reject_automatic_choice(choices, DecisionKind.READING)
+    return readings[0]
 
-    # Sense.
+
+def choose_senses(
+    match: Match, reading: str, choices: Choices
+) -> SenseSelection | ResolveResult:
+    """Return the chosen senses or own meaning, or the decision."""
     sense_options = tuple(
         SenseOption(sense.number, sense.glosses)
         for sense in senses_for(match, reading)
@@ -95,30 +170,59 @@ def resolve(
         if choices.choice_for(DecisionKind.SENSE) is None:
             return ask(DecisionKind.SENSE, sense_options, choices)
         if choices.own_meaning is not None:
-            reject_unused_skip(choices)
-            return ResolveResult.resolved_as(
-                resolved_with_own_meaning(match, reading, choices.own_meaning)
-            )
+            return SenseSelection(selected=(), own_meaning=choices.own_meaning)
         selected = chosen_senses(sense_options, choices.senses)
-    else:
-        reject_automatic_choice(choices, DecisionKind.SENSE)
-        selected = sense_options
+        return SenseSelection(selected=selected, own_meaning=None)
+    reject_automatic_choice(choices, DecisionKind.SENSE)
+    return SenseSelection(selected=sense_options, own_meaning=None)
 
-    # Sentence sense.
+
+def check_duplicates(
+    match: Match,
+    reading: str,
+    selection: SenseSelection,
+    choices: Choices,
+    lookup: DeckLookup,
+    regenerating_note_id: int | None,
+) -> ResolveResult | None:
+    """Return the duplicate decision, or None to go on.
+
+    With no duplicate, a stored duplicate choice is refused, because
+    the decision was never asked.
+    """
+    duplicates = find_duplicates(
+        match.typed_form,
+        reading,
+        selection.card_meaning,
+        match.entry.senses,
+        lookup,
+        regenerating_note_id,
+        own_meaning=selection.own_meaning is not None,
+    )
+    if not duplicates:
+        if choices.duplicate is not None:
+            message = (
+                "a 'duplicate' choice was stored, but no existing note "
+                "matches this card"
+            )
+            raise InvalidChoicesError(message)
+        return None
+    if choices.duplicate is None:
+        options = tuple(duplicate_option(note) for note in duplicates)
+        return ask(DecisionKind.DUPLICATE, options, choices)
+    return None
+
+
+def choose_sentence_sense(
+    selected: tuple[SenseOption, ...], choices: Choices
+) -> SenseOption | ResolveResult:
+    """Return the sentence sense, or the sentence-sense decision."""
     if len(selected) > 1:
         if choices.sentence_sense is None:
             return ask(DecisionKind.SENSE_FOR_SENTENCE, selected, choices)
-        sentence_sense = chosen_sentence_sense(
-            selected, choices.sentence_sense
-        )
-    else:
-        reject_automatic_choice(choices, DecisionKind.SENSE_FOR_SENTENCE)
-        sentence_sense = selected[0]
-
-    reject_unused_skip(choices)
-    return ResolveResult.resolved_as(
-        resolved_with_senses(match, reading, selected, sentence_sense)
-    )
+        return chosen_sentence_sense(selected, choices.sentence_sense)
+    reject_automatic_choice(choices, DecisionKind.SENSE_FOR_SENTENCE)
+    return selected[0]
 
 
 def go_back(choices: Choices) -> Choices:
@@ -126,8 +230,8 @@ def go_back(choices: Choices) -> Choices:
 
     A skip marker is the latest choice when it is set. Otherwise the
     latest choice is the last one set in the fixed order (entry,
-    reading, sense, sentence sense). Automatic choices are never
-    stored, so they are never removed. Empty choices come back
+    reading, sense, duplicate, sentence sense). Automatic choices are
+    never stored, so they are never removed. Empty choices come back
     unchanged. The choices belong to one word, so going back never
     reaches the previous word.
     """
@@ -176,11 +280,14 @@ def extras_for(kind: DecisionKind, choices: Choices) -> tuple[Extra, ...]:
     """Return the extras a decision offers.
 
     Skip is always offered, own meaning only at the sense decision,
-    and back once the user has made a choice for this word.
+    continue only at the duplicate decision, and back once the user
+    has made a choice for this word.
     """
     extras = [Extra.SKIP]
     if kind is DecisionKind.SENSE:
         extras.append(Extra.OWN_MEANING)
+    if kind is DecisionKind.DUPLICATE:
+        extras.append(Extra.CONTINUE)
     if choices.has_user_choice():
         extras.append(Extra.BACK)
     return tuple(extras)
@@ -208,6 +315,17 @@ def entry_option(match: Match) -> EntryOption:
         readings=tuple(reading.text for reading in readings),
         first_gloss=first_gloss,
         common=is_common_entry(entry),
+    )
+
+
+def duplicate_option(note: ExistingNote) -> DuplicateOption:
+    """Return the duplicate prompt line for one existing note."""
+    return DuplicateOption(
+        note_id=note.note_id,
+        expression=note.expression,
+        reading=note.reading,
+        meaning=note.meaning,
+        this_run=note.this_run,
     )
 
 
@@ -343,7 +461,7 @@ def reject_unused_skip(choices: Choices) -> None:
 def resolved_with_senses(
     match: Match,
     reading: str,
-    selected: tuple[SenseOption, ...],
+    selection: SenseSelection,
     sentence_sense: SenseOption,
 ) -> Resolved:
     """Return the resolution for dictionary senses (design doc 5.1)."""
@@ -351,9 +469,9 @@ def resolved_with_senses(
         user_input=match.typed_form,
         entry_id=int(match.entry.id),
         reading=reading,
-        meaning=MEANING_SEPARATOR.join(option.meaning for option in selected),
+        meaning=selection.card_meaning,
         sentence_meaning=sentence_sense.meaning,
-        sense_numbers=tuple(option.number for option in selected),
+        sense_numbers=tuple(option.number for option in selection.selected),
         own_meaning=False,
     )
 

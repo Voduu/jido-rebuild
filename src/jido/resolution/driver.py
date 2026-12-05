@@ -6,6 +6,9 @@ add-on. resolve_word() calls the resolver, hands each decision to the
 front end, turns the answer into the next Choices, and stops at the
 first result that is not a decision. The core itself never reads
 input (design doc 4.4).
+
+Each resolved card is added to the run's RunCards, so a word that
+comes up again in the same run raises the duplicate prompt.
 """
 
 from dataclasses import dataclass, replace
@@ -17,11 +20,13 @@ from .decisions import (
     Choices,
     Decision,
     DecisionKind,
+    DuplicateChoice,
     Extra,
     ResolveResult,
     SenseNumbers,
     Status,
 )
+from .duplicates import DeckLookup, RunCards, combine_lookups
 from .resolver import go_back, resolve
 
 # The value of a choice: an entry id or a sentence sense number, a
@@ -35,6 +40,7 @@ class AnswerAction(Enum):
     CHOOSE = "choose"
     SKIP = "skip"
     OWN_MEANING = "own_meaning"
+    CONTINUE = "continue"
     BACK = "back"
 
 
@@ -42,6 +48,7 @@ class AnswerAction(Enum):
 EXTRA_FOR_ACTION: dict[AnswerAction, Extra] = {
     AnswerAction.SKIP: Extra.SKIP,
     AnswerAction.OWN_MEANING: Extra.OWN_MEANING,
+    AnswerAction.CONTINUE: Extra.CONTINUE,
     AnswerAction.BACK: Extra.BACK,
 }
 
@@ -80,6 +87,11 @@ class Answer:
         return cls(AnswerAction.OWN_MEANING, text=text)
 
     @classmethod
+    def continue_anyway(cls) -> "Answer":
+        """Return an answer that makes the card despite a duplicate."""
+        return cls(AnswerAction.CONTINUE)
+
+    @classmethod
     def back(cls) -> "Answer":
         """Return an answer that goes back one choice."""
         return cls(AnswerAction.BACK)
@@ -94,17 +106,36 @@ class FrontEnd(Protocol):
 
 
 def resolve_word(
-    word: str, indexes: LookupIndexes, front_end: FrontEnd
+    word: str,
+    indexes: LookupIndexes,
+    front_end: FrontEnd,
+    lookup: DeckLookup,
+    run_cards: RunCards | None = None,
+    regenerating_note_id: int | None = None,
 ) -> ResolveResult:
     """Resolve one word, asking the front end at each decision.
+
+    `lookup` finds existing notes (the deck mirror), and `run_cards`
+    holds the cards resolved earlier in this run; both feed the
+    duplicate check. A resolved card is added to `run_cards`. Pass
+    the same RunCards for every word of a run; without one, the word
+    is checked against the deck only. The note with id
+    `regenerating_note_id` is left out of the check.
 
     Returns the first result that is not needs_decision: resolved,
     no_match or skipped.
     """
+    if run_cards is None:
+        run_cards = RunCards()
+    all_notes = combine_lookups(lookup, run_cards)
     choices = Choices()
     while True:
-        result = resolve(word, choices, indexes)
+        result = resolve(
+            word, choices, indexes, all_notes, regenerating_note_id
+        )
         if result.status is not Status.NEEDS_DECISION:
+            if result.resolved is not None:
+                run_cards.add(result.resolved)
             return result
         decision = result.decision
         # A needs_decision result always carries its decision.
@@ -120,7 +151,8 @@ def apply_answer(
 
     Back removes the latest user choice (go_back), skip sets the skip
     marker to the decision's kind, an own meaning becomes the sense
-    choice, and a choice is stored under the decision's kind. An
+    choice, continue becomes the duplicate choice, and a choice is
+    stored under the decision's kind. An
     extra the decision does not offer, or a choice for another kind,
     raises AnswerError. Whether a chosen value is among the options
     is checked by the resolver on the next call.
@@ -139,13 +171,22 @@ def apply_answer(
         return replace(choices, skipped_at=decision.kind)
     if answer.action is AnswerAction.OWN_MEANING:
         return replace(choices, own_meaning=answer.text)
+    if answer.action is AnswerAction.CONTINUE:
+        return replace(choices, duplicate=DuplicateChoice.CONTINUE)
     return store_choice(choices, decision, answer)
 
 
 def store_choice(
     choices: Choices, decision: Decision, answer: Answer
 ) -> Choices:
-    """Return the choices with the answer's value stored."""
+    """Return the choices with the answer's value stored.
+
+    The duplicate decision lists notes to look at, not to pick, so a
+    choice there is refused: its answers are skip and continue.
+    """
+    if decision.kind is DecisionKind.DUPLICATE:
+        message = "the 'duplicate' decision takes skip or continue"
+        raise AnswerError(message)
     if answer.kind is not decision.kind:
         kind_name = None if answer.kind is None else answer.kind.value
         message = (

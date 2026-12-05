@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from support.made_up_jmdict import build, entry, sense
 from support.scripted_front_end import ScriptedFrontEnd, ScriptError
+from support.stub_deck_mirror import EMPTY_DECK
 
 from jido.lookup.index import LookupIndexes
 from jido.resolution.decisions import (
@@ -83,7 +84,7 @@ def run(
 ) -> tuple[ResolveResult, ScriptedFrontEnd]:
     """Resolve the word and check that every answer was used."""
     front_end = ScriptedFrontEnd(answers)
-    result = resolve_word(word, indexes, front_end)
+    result = resolve_word(word, indexes, front_end, EMPTY_DECK)
     assert front_end.unused == []
     return result, front_end
 
@@ -240,8 +241,9 @@ def test_two_senses_ask_the_sentence_sense(indexes: LookupIndexes) -> None:
     assert kinds(front_end) == [ENTRY, SENSE, SENTENCE]
     assert front_end.asked[2].option_values() == [1, 2]
     resolved = resolved_of(result)
+    # Glosses joined by "; ", senses by " / " (task 10).
     assert resolved.meaning == (
-        "to ascend; to go up; to climb; "
+        "to ascend; to go up; to climb / "
         "to ascend (as a natural process, e.g. the Sun); to rise"
     )
     assert resolved.sentence_meaning == (
@@ -332,7 +334,7 @@ def test_script_errors(
     message: str,
 ) -> None:
     with pytest.raises(ScriptError, match=message):
-        resolve_word(word, indexes, ScriptedFrontEnd(answers))
+        resolve_word(word, indexes, ScriptedFrontEnd(answers), EMPTY_DECK)
 
 
 class TrustingFrontEnd:
@@ -351,7 +353,7 @@ def test_core_refuses_an_option_that_is_not_offered(
     # Without the front end's check, the resolver refuses the value.
     front_end = TrustingFrontEnd([choose(ENTRY, 1)])
     with pytest.raises(InvalidChoicesError, match="not among"):
-        resolve_word("上る", indexes, front_end)
+        resolve_word("上る", indexes, front_end, EMPTY_DECK)
 
 
 def test_core_refuses_an_extra_that_is_not_offered(
@@ -359,7 +361,7 @@ def test_core_refuses_an_extra_that_is_not_offered(
 ) -> None:
     front_end = TrustingFrontEnd([Answer.back()])
     with pytest.raises(AnswerError, match="does not offer 'back'"):
-        resolve_word("上る", indexes, front_end)
+        resolve_word("上る", indexes, front_end, EMPTY_DECK)
 
 
 # ---------------------------------------------------------------------

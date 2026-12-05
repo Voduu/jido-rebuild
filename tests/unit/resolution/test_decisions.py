@@ -4,6 +4,7 @@ import json
 from typing import Any
 
 import pytest
+from support.stub_deck_mirror import EMPTY_DECK
 
 from jido.lookup.index import LookupIndexes
 from jido.resolution.decisions import (
@@ -19,9 +20,20 @@ from jido.resolution.decisions import (
     SenseOption,
     Status,
 )
-from jido.resolution.resolver import resolve
+from jido.resolution.resolver import resolve as resolve_with_lookup
 
 NOBORU_ID = 1352570
+
+
+def resolve(
+    word: str, choices: Choices, indexes: LookupIndexes
+) -> ResolveResult:
+    """Resolve against an empty deck, so no duplicate prompt appears.
+
+    The duplicate check has its own tests in test_duplicates.py.
+    """
+    return resolve_with_lookup(word, choices, indexes, EMPTY_DECK)
+
 
 # The needs_decision illustration of design doc 4.4, for 上る after
 # the user chose the のぼる entry. The illustration shortens the list
@@ -164,6 +176,7 @@ def test_decision_kinds_have_the_fixed_order() -> None:
         "entry",
         "reading",
         "sense",
+        "duplicate",
         "sense_for_sentence",
     ]
 

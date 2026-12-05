@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from support.made_up_jmdict import build, entry, sense
+from support.stub_deck_mirror import EMPTY_DECK
 
 from jido.lookup.index import LookupIndexes
 from jido.resolution.decisions import (
@@ -27,7 +28,8 @@ from jido.resolution.decisions import (
     SenseOption,
     Status,
 )
-from jido.resolution.resolver import InvalidChoicesError, go_back, resolve
+from jido.resolution.resolver import InvalidChoicesError, go_back
+from jido.resolution.resolver import resolve as resolve_with_lookup
 
 NOBORU_ID = 1352570
 AGARU_ID = 1352290
@@ -53,6 +55,16 @@ DOUSHI_IDS = [
 # Made-up ids.
 KOU_ID = 9200001  # 甲: こう and かぶと, two senses each
 KINOE_ID = 9200002  # 甲: きのえ, one sense
+
+
+def resolve(
+    word: str, choices: Choices, indexes: LookupIndexes
+) -> ResolveResult:
+    """Resolve against an empty deck, so no duplicate prompt appears.
+
+    The duplicate check has its own tests in test_duplicates.py.
+    """
+    return resolve_with_lookup(word, choices, indexes, EMPTY_DECK)
 
 
 @pytest.fixture
@@ -322,8 +334,9 @@ def test_multi_sense_meaning_joins_senses(indexes: LookupIndexes) -> None:
     resolved = resolved_of(
         resolve("昇る", Choices(senses=(2, 4), sentence_sense=4), indexes)
     )
+    # Glosses joined by "; ", senses by " / " (task 10).
     assert resolved.meaning == (
-        "to ascend (as a natural process, e.g. the Sun); to rise; "
+        "to ascend (as a natural process, e.g. the Sun); to rise / "
         "to be promoted"
     )
     assert resolved.sentence_meaning == "to be promoted"

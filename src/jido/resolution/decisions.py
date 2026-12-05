@@ -5,7 +5,8 @@ dicts use only JSON types (objects, lists, strings, numbers, booleans
 and null), so json.dumps(value.to_dict()) is the payload of 4.4.
 
 - Choices: what the user chose so far for one word.
-- Decision: the next question for the user, with its options.
+- Decision: the next question for the user, with its options
+  (entries, readings, senses or existing notes).
 - Resolved: the finished resolution of one word.
 - ResolveResult: what one call of the resolver returns.
 
@@ -23,29 +24,38 @@ JsonObject = dict[str, Any]
 # typed. A sentence sense is one number.
 SenseNumbers = tuple[int, ...]
 
-# The separator between the glosses of one sense, and between the
-# senses of a multi-sense card (design doc 5.1).
-MEANING_SEPARATOR = "; "
+# The separator between the glosses of one sense (design doc 5.1).
+GLOSS_SEPARATOR = "; "
+
+# The separator between the senses of a multi-sense card. It replaces
+# "; " between senses (decided in task 10), so a Meaning field can be
+# split back into its senses: no gloss of JMdict 3.6.2 contains " / ",
+# while 871 senses have a gloss that contains "; ".
+SENSE_SEPARATOR = " / "
 
 
 class DecisionKind(Enum):
     """The kinds of decision, in the order they are asked.
 
-    Design doc 4.4 also names `duplicate` and `pitch`. They belong to
-    later tasks and are not listed yet.
+    Design doc 4.4 also names `pitch`. It belongs to a later task and
+    is not listed yet.
     """
 
     ENTRY = "entry"
     READING = "reading"
     SENSE = "sense"
+    DUPLICATE = "duplicate"
     SENSE_FOR_SENTENCE = "sense_for_sentence"
 
 
-# The fixed order of the decisions for one word.
+# The fixed order of the decisions for one word. The duplicate check
+# comes right after the sense choice, so a word the user skips there
+# costs no sentence-sense question.
 DECISION_ORDER: tuple[DecisionKind, ...] = (
     DecisionKind.ENTRY,
     DecisionKind.READING,
     DecisionKind.SENSE,
+    DecisionKind.DUPLICATE,
     DecisionKind.SENSE_FOR_SENTENCE,
 )
 
@@ -55,7 +65,17 @@ class Extra(Enum):
 
     SKIP = "skip"
     OWN_MEANING = "own_meaning"
+    CONTINUE = "continue"
     BACK = "back"
+
+
+class DuplicateChoice(Enum):
+    """The user's choice at the duplicate prompt, when it is stored.
+
+    Skip ends the word and is stored as the skip marker instead.
+    """
+
+    CONTINUE = "continue"
 
 
 class Status(Enum):
@@ -82,14 +102,16 @@ class Choices:
 
     The sense choice is either `senses` (one or more sense numbers)
     or `own_meaning` (a meaning the user typed), never both.
-    `skipped_at` is the skip marker: the kind of the decision the
-    user skipped.
+    `duplicate` holds "continue" once the user chose to make the card
+    despite a duplicate. `skipped_at` is the skip marker: the kind of
+    the decision the user skipped.
     """
 
     entry_id: int | None = None
     reading: str | None = None
     senses: SenseNumbers | None = None
     own_meaning: str | None = None
+    duplicate: DuplicateChoice | None = None
     sentence_sense: int | None = None
     skipped_at: DecisionKind | None = None
 
@@ -107,6 +129,8 @@ class Choices:
             if self.senses is not None:
                 return self.senses
             return self.own_meaning
+        if kind is DecisionKind.DUPLICATE:
+            return self.duplicate
         return self.sentence_sense
 
     def has_user_choice(self) -> bool:
@@ -126,6 +150,8 @@ class Choices:
             return replace(self, reading=None)
         if kind is DecisionKind.SENSE:
             return replace(self, senses=None, own_meaning=None)
+        if kind is DecisionKind.DUPLICATE:
+            return replace(self, duplicate=None)
         return replace(self, sentence_sense=None)
 
     def to_dict(self) -> JsonObject:
@@ -143,6 +169,8 @@ class Choices:
             result["senses"] = list(self.senses)
         if self.own_meaning is not None:
             result["own_meaning"] = self.own_meaning
+        if self.duplicate is not None:
+            result["duplicate"] = self.duplicate.value
         if self.sentence_sense is not None:
             result["sentence_sense"] = self.sentence_sense
         if self.skipped_at is not None:
@@ -156,12 +184,16 @@ class Choices:
         A missing key means the choice was not made.
         """
         senses = data.get("senses")
+        duplicate = data.get("duplicate")
         skipped_at = data.get("skipped_at")
         return cls(
             entry_id=data.get("entry_id"),
             reading=data.get("reading"),
             senses=None if senses is None else tuple(senses),
             own_meaning=data.get("own_meaning"),
+            duplicate=(
+                None if duplicate is None else DuplicateChoice(duplicate)
+            ),
             sentence_sense=data.get("sentence_sense"),
             skipped_at=(
                 None if skipped_at is None else DecisionKind(skipped_at)
@@ -257,7 +289,7 @@ class SenseOption:
     @property
     def meaning(self) -> str:
         """Return the glosses joined as the Meaning field joins them."""
-        return MEANING_SEPARATOR.join(self.glosses)
+        return GLOSS_SEPARATOR.join(self.glosses)
 
     def to_dict(self) -> JsonObject:
         """Return the option as a JSON object."""
@@ -269,13 +301,58 @@ class SenseOption:
         return cls(number=data["number"], glosses=tuple(data["glosses"]))
 
 
-Option = EntryOption | ReadingOption | SenseOption
+@dataclass(frozen=True, slots=True)
+class DuplicateOption:
+    """One existing note at the duplicate prompt (design doc 4.6).
+
+    `note_id` is the Anki note id, or None for a card made earlier
+    in this run (`this_run` is then True). `meaning` is the note's
+    Meaning field as stored, so the user sees what the card shows.
+    The options are shown, not chosen: the answer is skip or
+    continue.
+    """
+
+    note_id: int | None
+    expression: str
+    reading: str
+    meaning: str
+    this_run: bool
+
+    @property
+    def value(self) -> int | None:
+        """Return the note id, which names the option."""
+        return self.note_id
+
+    def to_dict(self) -> JsonObject:
+        """Return the option as a JSON object."""
+        return {
+            "note_id": self.note_id,
+            "expression": self.expression,
+            "reading": self.reading,
+            "meaning": self.meaning,
+            "this_run": self.this_run,
+        }
+
+    @classmethod
+    def from_dict(cls, data: JsonObject) -> "DuplicateOption":
+        """Build the option from the object to_dict() returns."""
+        return cls(
+            note_id=data["note_id"],
+            expression=data["expression"],
+            reading=data["reading"],
+            meaning=data["meaning"],
+            this_run=data["this_run"],
+        )
+
+
+Option = EntryOption | ReadingOption | SenseOption | DuplicateOption
 
 # The option type each decision kind lists.
 OPTION_TYPE_FOR_KIND: dict[DecisionKind, type[Option]] = {
     DecisionKind.ENTRY: EntryOption,
     DecisionKind.READING: ReadingOption,
     DecisionKind.SENSE: SenseOption,
+    DecisionKind.DUPLICATE: DuplicateOption,
     DecisionKind.SENSE_FOR_SENTENCE: SenseOption,
 }
 
@@ -365,8 +442,9 @@ class Resolved:
     """The finished resolution of one word (design doc 4.4).
 
     `user_input` is the typed form, or the stem when a する or な was
-    stripped. `meaning` holds the selected senses, each sense's
-    glosses joined by "; " and the senses joined by "; " (5.1).
+    stripped. `meaning` holds the selected senses in dictionary
+    order, each sense's glosses joined by "; " and the senses joined
+    by " / " (SENSE_SEPARATOR).
     `sentence_meaning` holds the glosses of the sentence sense. With
     an own meaning, both hold the entered text, `sense_numbers` is
     empty and `own_meaning` is True.

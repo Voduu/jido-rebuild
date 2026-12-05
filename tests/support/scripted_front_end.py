@@ -55,6 +55,10 @@ def check_answer(decision: Decision, answer: Answer) -> None:
             )
         return
     assert answer.action is AnswerAction.CHOOSE
+    if decision.kind is DecisionKind.DUPLICATE:
+        raise ScriptError(
+            "the 'duplicate' decision takes skip or continue, not a choice"
+        )
     if answer.kind is not decision.kind:
         raise ScriptError(
             f"the answer is for {answer.kind!r}, but the decision is "
