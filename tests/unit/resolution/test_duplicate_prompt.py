@@ -186,9 +186,9 @@ def test_free_text_meaning_is_shown_in_the_prompt(
     lookup = deck((104, "登る", "のぼる", "climb (a mountain) &amp; hike"))
     decision = decision_of(resolve("登る", Choices(), indexes, lookup))
     assert decision.kind is DUPLICATE
-    # The meaning is shown as the note stores it.
+    # The meaning is shown as plain text, unescaped (task 10b).
     assert decision.options[0] == DuplicateOption(
-        104, "登る", "のぼる", "climb (a mountain) &amp; hike", this_run=False
+        104, "登る", "のぼる", "climb (a mountain) & hike", this_run=False
     )
 
 
@@ -304,6 +304,47 @@ def test_resolve_word_passes_the_regenerating_note(
 # ---------------------------------------------------------------------
 # HTML, multi-sense cards and own meanings
 # ---------------------------------------------------------------------
+
+
+def test_escaped_meaning_is_shown_as_plain_text(
+    made_up: LookupIndexes,
+) -> None:
+    lookup = deck((302, "研開", "けんかい", "R&amp;D"))
+    decision = decision_of(
+        resolve("研開", Choices(senses=(1,)), made_up, lookup)
+    )
+    # The comparison matched the stored R&amp;D with the sense R&D,
+    # and the prompt shows the plain text.
+    assert decision.kind is DUPLICATE
+    assert decision.options == (
+        DuplicateOption(302, "研開", "けんかい", "R&D", this_run=False),
+    )
+
+
+def test_escaped_meaning_json_round_trip(made_up: LookupIndexes) -> None:
+    lookup = deck((302, "研開", "けんかい", "R&amp;D"))
+    result = resolve("研開", Choices(senses=(1,)), made_up, lookup)
+    data = result.to_dict()
+    assert data["decision"]["options"][0]["meaning"] == "R&D"
+    text = json.dumps(data, ensure_ascii=False)
+    assert "&amp;" not in text
+    assert ResolveResult.from_dict(json.loads(text)) == result
+
+
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [
+        ("&lt;b&gt;bold&lt;/b&gt;", "<b>bold</b>"),
+        ("&quot;yes&quot; &amp; &#39;no&#39;", "\"yes\" & 'no'"),
+        ("to climb; to hike", "to climb; to hike"),  # nothing to undo
+    ],
+)
+def test_other_escapes_are_undone(
+    indexes: LookupIndexes, stored: str, shown: str
+) -> None:
+    lookup = deck((303, "登る", "のぼる", stored))
+    decision = decision_of(resolve("登る", Choices(), indexes, lookup))
+    assert decision.options[0].meaning == shown  # type: ignore[union-attr]
 
 
 def test_html_escaped_meaning_matches(made_up: LookupIndexes) -> None:

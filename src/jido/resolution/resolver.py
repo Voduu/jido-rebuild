@@ -23,6 +23,7 @@ earlier one is still open, or a skip marker for a decision that is
 not the next one.
 """
 
+import html
 from dataclasses import dataclass, replace
 
 from ..lookup.chain import find_word_matches
@@ -319,12 +320,18 @@ def entry_option(match: Match) -> EntryOption:
 
 
 def duplicate_option(note: ExistingNote) -> DuplicateOption:
-    """Return the duplicate prompt line for one existing note."""
+    """Return the duplicate prompt line for one existing note.
+
+    The meaning is shown as plain text, like the glosses of the other
+    decisions: Anki stores it HTML-escaped (R&amp;D), so it is
+    unescaped here. A card from this run holds plain glosses, and no
+    JMdict 3.6.2 gloss changes under unescaping.
+    """
     return DuplicateOption(
         note_id=note.note_id,
         expression=note.expression,
         reading=note.reading,
-        meaning=note.meaning,
+        meaning=html.unescape(note.meaning),
         this_run=note.this_run,
     )
 

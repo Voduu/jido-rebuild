@@ -307,7 +307,8 @@ class DuplicateOption:
 
     `note_id` is the Anki note id, or None for a card made earlier
     in this run (`this_run` is then True). `meaning` is the note's
-    Meaning field as stored, so the user sees what the card shows.
+    Meaning field as plain text: the HTML escaping Anki stores is
+    undone, as for every other text in a decision.
     The options are shown, not chosen: the answer is skip or
     continue.
     """
