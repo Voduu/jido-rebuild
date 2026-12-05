@@ -1,11 +1,13 @@
 """The loop that resolves one word by asking a front end.
 
-A front end is anything with an answer(decision) method: the CLI
-prompt, a test's scripted answers, or (through the server) the Anki
-add-on. resolve_word() calls the resolver, hands each decision to the
-front end, turns the answer into the next Choices, and stops at the
-first result that is not a decision. The core itself never reads
-input (design doc 4.4).
+A front end is anything with answer(decision) and rejected(reason)
+methods: the CLI prompt, a test's scripted answers, or (through the
+server) the Anki add-on. resolve_word() calls the resolver, hands
+each decision to the front end, checks the answer (check_answer),
+turns it into the next Choices, and stops at the first result that is
+not a decision. An invalid answer is passed back with its reason
+through rejected(), and the same decision is asked again. The core
+itself never reads input (design doc 4.4).
 
 Each resolved card is added to the run's RunCards, so a word that
 comes up again in the same run raises the duplicate prompt.
@@ -25,6 +27,7 @@ from .decisions import (
     ResolveResult,
     SenseNumbers,
     Status,
+    is_number,
 )
 from .duplicates import DeckLookup, RunCards, combine_lookups
 from .resolver import go_back, resolve
@@ -104,6 +107,13 @@ class FrontEnd(Protocol):
         """Return the user's answer to one decision."""
         ...
 
+    def rejected(self, reason: str) -> None:
+        """Tell the user why the last answer was refused.
+
+        The same decision is asked again right after this call.
+        """
+        ...
+
 
 def resolve_word(
     word: str,
@@ -140,8 +150,22 @@ def resolve_word(
         decision = result.decision
         # A needs_decision result always carries its decision.
         assert decision is not None
-        answer = front_end.answer(decision)
+        answer = ask_until_valid(front_end, decision)
         choices = apply_answer(choices, decision, answer)
+
+
+def ask_until_valid(front_end: FrontEnd, decision: Decision) -> Answer:
+    """Ask the decision until the front end gives a valid answer.
+
+    Each invalid answer is passed back through rejected() with the
+    reason check_answer gives, and the same decision is asked again.
+    """
+    while True:
+        answer = front_end.answer(decision)
+        reason = check_answer(decision, answer)
+        if reason is None:
+            return answer
+        front_end.rejected(reason)
 
 
 def apply_answer(
@@ -151,80 +175,178 @@ def apply_answer(
 
     Back removes the latest user choice (go_back), skip sets the skip
     marker to the decision's kind, an own meaning becomes the sense
-    choice, continue becomes the duplicate choice, and a choice is
-    stored under the decision's kind. An
-    extra the decision does not offer, or a choice for another kind,
-    raises AnswerError. Whether a chosen value is among the options
-    is checked by the resolver on the next call.
+    choice with the whitespace around it removed, continue becomes
+    the duplicate choice, and a choice is stored under the decision's
+    kind. An answer check_answer refuses raises AnswerError.
     """
-    required_extra = EXTRA_FOR_ACTION.get(answer.action)
-    if required_extra is not None and required_extra not in decision.extras:
-        message = (
-            f"the {decision.kind.value!r} decision does not offer "
-            f"{required_extra.value!r}"
-        )
-        raise AnswerError(message)
+    reason = check_answer(decision, answer)
+    if reason is not None:
+        raise AnswerError(reason)
 
     if answer.action is AnswerAction.BACK:
         return go_back(choices)
     if answer.action is AnswerAction.SKIP:
         return replace(choices, skipped_at=decision.kind)
     if answer.action is AnswerAction.OWN_MEANING:
-        return replace(choices, own_meaning=answer.text)
+        # check_answer made sure the text is a text that is not blank.
+        assert answer.text is not None
+        return replace(choices, own_meaning=answer.text.strip())
     if answer.action is AnswerAction.CONTINUE:
         return replace(choices, duplicate=DuplicateChoice.CONTINUE)
-    return store_choice(choices, decision, answer)
+    return store_choice(choices, decision, answer.value)
 
 
 def store_choice(
-    choices: Choices, decision: Decision, answer: Answer
+    choices: Choices, decision: Decision, value: AnswerValue | None
 ) -> Choices:
-    """Return the choices with the answer's value stored.
+    """Return the choices with a checked value stored.
+
+    check_answer has made sure the value has the type the decision's
+    kind needs; the isinstance checks only tell the type checker.
+    """
+    if decision.kind is DecisionKind.READING:
+        assert isinstance(value, str)
+        return replace(choices, reading=value)
+    if decision.kind is DecisionKind.SENSE:
+        assert isinstance(value, tuple)
+        return replace(choices, senses=value)
+    assert isinstance(value, int)
+    if decision.kind is DecisionKind.ENTRY:
+        return replace(choices, entry_id=value)
+    return replace(choices, sentence_sense=value)
+
+
+# ---------------------------------------------------------------------
+# Checking an answer
+# ---------------------------------------------------------------------
+
+
+def check_answer(decision: Decision, answer: Answer) -> str | None:
+    """Return why the answer does not fit the decision, or None.
+
+    An answer is refused when it uses an extra the decision does not
+    offer (so back is refused while the choices hold no user choice:
+    the resolver offers back only once they do), when it continues
+    at a decision that is not the duplicate decision, when its own
+    meaning is blank, or when its choice is for another kind, has
+    the wrong type, or names a value that was not offered. A pure
+    function: nothing is changed.
+    """
+    extra = EXTRA_FOR_ACTION.get(answer.action)
+    if extra is not None and extra not in decision.extras:
+        return (
+            f"{extra.value!r} is not offered at the "
+            f"{decision.kind.value!r} decision"
+        )
+    if answer.action is AnswerAction.CONTINUE:
+        return continue_problem(decision)
+    if answer.action is AnswerAction.OWN_MEANING:
+        return own_meaning_problem(answer.text)
+    if answer.action is AnswerAction.CHOOSE:
+        return choice_problem(decision, answer)
+    return None
+
+
+def continue_problem(decision: Decision) -> str | None:
+    """Return why continue does not fit the decision, or None."""
+    if decision.kind is not DecisionKind.DUPLICATE:
+        return (
+            f"continue is answered only at the 'duplicate' decision, "
+            f"not at the {decision.kind.value!r} decision"
+        )
+    return None
+
+
+def own_meaning_problem(text: str | None) -> str | None:
+    """Return why the own meaning cannot be used, or None."""
+    if not isinstance(text, str):
+        return f"the own meaning must be a text, not {text!r}"
+    if not text.strip():
+        return "the own meaning is blank"
+    return None
+
+
+def choice_problem(decision: Decision, answer: Answer) -> str | None:
+    """Return why the chosen value does not fit the decision, or None.
 
     The duplicate decision lists notes to look at, not to pick, so a
     choice there is refused: its answers are skip and continue.
     """
     if decision.kind is DecisionKind.DUPLICATE:
-        message = "the 'duplicate' decision takes skip or continue"
-        raise AnswerError(message)
+        return "the 'duplicate' decision takes skip or continue"
     if answer.kind is not decision.kind:
         kind_name = None if answer.kind is None else answer.kind.value
-        message = (
-            f"a {kind_name!r} answer was given to the "
-            f"{decision.kind.value!r} decision"
+        return (
+            f"a {kind_name!r} answer was given, but the decision is "
+            f"{decision.kind.value!r}"
         )
-        raise AnswerError(message)
-    value = answer.value
-    if decision.kind is DecisionKind.ENTRY:
-        return replace(choices, entry_id=require_int(value))
-    if decision.kind is DecisionKind.READING:
-        return replace(choices, reading=require_str(value))
     if decision.kind is DecisionKind.SENSE:
-        return replace(choices, senses=require_numbers(value))
-    return replace(choices, sentence_sense=require_int(value))
+        return sense_numbers_problem(decision, answer.value)
+    type_reason = value_type_problem(decision.kind, answer.value)
+    if type_reason is not None:
+        return type_reason
+    return not_offered_problem(decision, answer.value)
 
 
-def require_int(value: AnswerValue | None) -> int:
-    """Return the value when it is a number (not a boolean)."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        message = f"the answer must be a number, not {value!r}"
-        raise AnswerError(message)
-    return value
+def value_type_problem(
+    kind: DecisionKind, value: AnswerValue | None
+) -> str | None:
+    """Return why a single value has the wrong type, or None.
+
+    The reading decision takes a text; the entry and sentence-sense
+    decisions take a number, never a boolean (True equals 1).
+    """
+    if kind is DecisionKind.READING:
+        if not isinstance(value, str):
+            return f"the answer must be a text, not {value!r}"
+        return None
+    if not is_number(value):
+        return f"the answer must be a number, not {value!r}"
+    return None
 
 
-def require_str(value: AnswerValue | None) -> str:
-    """Return the value when it is a text."""
-    if not isinstance(value, str):
-        message = f"the answer must be a text, not {value!r}"
-        raise AnswerError(message)
-    return value
+def sense_numbers_problem(
+    decision: Decision, value: AnswerValue | None
+) -> str | None:
+    """Return why the sense numbers cannot be chosen, or None.
 
-
-def require_numbers(value: AnswerValue | None) -> SenseNumbers:
-    """Return the value when it is a tuple of sense numbers."""
+    The value is a tuple of one or more numbers that do not repeat,
+    and each is among the offered senses.
+    """
     if not isinstance(value, tuple):
-        message = f"the answer must be a tuple of numbers, not {value!r}"
-        raise AnswerError(message)
+        return f"the answer must be a tuple of numbers, not {value!r}"
+    if not value:
+        return "the sense choice holds no sense number"
     for number in value:
-        require_int(number)
-    return value
+        if not is_number(number):
+            return f"each sense must be a number, not {number!r}"
+    if len(set(value)) != len(value):
+        return f"the sense numbers repeat: {list(value)}"
+    for number in value:
+        reason = not_offered_problem(decision, number)
+        if reason is not None:
+            return reason
+    return None
+
+
+# The word that names a value in a reason, for each decision kind.
+VALUE_NAME_FOR_KIND: dict[DecisionKind, str] = {
+    DecisionKind.ENTRY: "entry",
+    DecisionKind.READING: "reading",
+    DecisionKind.SENSE: "sense",
+    DecisionKind.SENSE_FOR_SENTENCE: "sentence sense",
+}
+
+
+def not_offered_problem(
+    decision: Decision, value: AnswerValue | None
+) -> str | None:
+    """Return a reason when the value is not among the options."""
+    offered = decision.option_values()
+    if value in offered:
+        return None
+    value_name = VALUE_NAME_FOR_KIND[decision.kind]
+    return (
+        f"{value_name} {value!r} is not among the options of the "
+        f"{decision.kind.value!r} decision: {offered}"
+    )

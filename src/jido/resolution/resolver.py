@@ -39,6 +39,7 @@ from .decisions import (
     DuplicateOption,
     EntryOption,
     Extra,
+    InvalidChoicesError,
     Option,
     ReadingOption,
     Resolved,
@@ -51,10 +52,6 @@ from .readings import offered_readings
 
 # The first gloss shown at the entry prompt, when a sense has none.
 NO_GLOSS = ""
-
-
-class InvalidChoicesError(ValueError):
-    """The stored choices do not fit the word's decisions."""
 
 
 @dataclass(frozen=True, slots=True)

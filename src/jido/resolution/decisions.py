@@ -34,6 +34,15 @@ GLOSS_SEPARATOR = "; "
 SENSE_SEPARATOR = " / "
 
 
+class InvalidChoicesError(ValueError):
+    """Choices, or a payload that carries them, do not fit.
+
+    The resolver raises it for choices that do not fit the word's
+    decisions, and the from-JSON readers raise it for a value of the
+    wrong type, so a server route maps one error to a 4xx reply.
+    """
+
+
 class DecisionKind(Enum):
     """The kinds of decision, in the order they are asked.
 
@@ -181,24 +190,91 @@ class Choices:
     def from_dict(cls, data: JsonObject) -> "Choices":
         """Build Choices from the object to_dict() returns.
 
-        A missing key means the choice was not made.
+        A missing key, or null, means the choice was not made. A value
+        of the wrong type raises InvalidChoicesError: the object comes
+        from a client of the stateless server route, so nothing in it
+        is trusted.
         """
-        senses = data.get("senses")
-        duplicate = data.get("duplicate")
-        skipped_at = data.get("skipped_at")
+        if not isinstance(data, dict):
+            message = f"the choices must be an object, not {data!r}"
+            raise InvalidChoicesError(message)
         return cls(
-            entry_id=data.get("entry_id"),
-            reading=data.get("reading"),
-            senses=None if senses is None else tuple(senses),
-            own_meaning=data.get("own_meaning"),
-            duplicate=(
-                None if duplicate is None else DuplicateChoice(duplicate)
-            ),
-            sentence_sense=data.get("sentence_sense"),
-            skipped_at=(
-                None if skipped_at is None else DecisionKind(skipped_at)
-            ),
+            entry_id=optional_number(data, "entry_id"),
+            reading=optional_text(data, "reading"),
+            senses=optional_numbers(data, "senses"),
+            own_meaning=optional_text(data, "own_meaning"),
+            duplicate=optional_member(data, "duplicate", DuplicateChoice),
+            sentence_sense=optional_number(data, "sentence_sense"),
+            skipped_at=optional_member(data, "skipped_at", DecisionKind),
         )
+
+
+# ---------------------------------------------------------------------
+# Reading checked values from JSON
+# ---------------------------------------------------------------------
+
+
+def is_number(value: object) -> bool:
+    """Return True for an int that is not a bool.
+
+    bool is a subclass of int, so true would otherwise read as 1.
+    """
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def optional_number(data: JsonObject, key: str) -> int | None:
+    """Return the number under the key, or None when it is absent."""
+    value = data.get(key)
+    if value is None:
+        return None
+    if not is_number(value):
+        message = f"{key!r} must be a number, not {value!r}"
+        raise InvalidChoicesError(message)
+    return value
+
+
+def optional_text(data: JsonObject, key: str) -> str | None:
+    """Return the text under the key, or None when it is absent."""
+    value = data.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        message = f"{key!r} must be a text, not {value!r}"
+        raise InvalidChoicesError(message)
+    return value
+
+
+def optional_numbers(data: JsonObject, key: str) -> SenseNumbers | None:
+    """Return the list of numbers under the key as a tuple, or None.
+
+    Only a JSON list is accepted: a text such as "12" would otherwise
+    become ("1", "2").
+    """
+    value = data.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, list):
+        message = f"{key!r} must be a list of numbers, not {value!r}"
+        raise InvalidChoicesError(message)
+    for item in value:
+        if not is_number(item):
+            message = f"{key!r} must hold numbers, not {item!r}"
+            raise InvalidChoicesError(message)
+    return tuple(value)
+
+
+def optional_member[EnumType: Enum](
+    data: JsonObject, key: str, enum_type: type[EnumType]
+) -> EnumType | None:
+    """Return the member the text under the key names, or None."""
+    value = optional_text(data, key)
+    if value is None:
+        return None
+    known = [member.value for member in enum_type]
+    if value not in known:
+        message = f"{key!r} must be one of {known}, not {value!r}"
+        raise InvalidChoicesError(message)
+    return enum_type(value)
 
 
 # ---------------------------------------------------------------------
@@ -424,13 +500,23 @@ def suggestion_to_json(suggested: Suggestion) -> object:
 
 
 def suggestion_from_json(suggested: object) -> Suggestion:
-    """Return a suggestion read from JSON: a list becomes a tuple."""
+    """Return a suggestion read from JSON: a list becomes a tuple.
+
+    A suggestion is a number (not a boolean, which would read as 1),
+    a text, or a list of numbers. Anything else raises
+    InvalidChoicesError.
+    """
     if isinstance(suggested, list):
+        for item in suggested:
+            if not is_number(item):
+                message = f"a suggestion list must hold numbers, not {item!r}"
+                raise InvalidChoicesError(message)
         return tuple(suggested)
-    if isinstance(suggested, (int, str)):
+    is_bool = isinstance(suggested, bool)
+    if not is_bool and isinstance(suggested, (int, str)):
         return suggested
     message = f"a suggestion must be a number, a text or a list: {suggested!r}"
-    raise ValueError(message)
+    raise InvalidChoicesError(message)
 
 
 # ---------------------------------------------------------------------

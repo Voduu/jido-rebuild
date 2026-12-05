@@ -1,13 +1,14 @@
 """A front end that answers decisions from a fixed list (slice 1).
 
 Each decision takes the next answer from the list. The answer is
-checked against the decision first, so a script that drifts from the
-prompts the word really raises fails with a clear message instead of
-an error deep in the resolver.
+checked with the core's check_answer() first, so a script that drifts
+from the prompts the word really raises fails with a clear message
+instead of being asked again. An invalid scripted answer is a bug in
+the test, so rejected() raises too.
 """
 
-from jido.resolution.decisions import Decision, DecisionKind
-from jido.resolution.driver import EXTRA_FOR_ACTION, Answer, AnswerAction
+from jido.resolution.decisions import Decision
+from jido.resolution.driver import Answer, check_answer
 
 
 class ScriptError(AssertionError):
@@ -35,45 +36,15 @@ class ScriptedFrontEnd:
             )
         answer = self.answers[self.position]
         self.position += 1
-        check_answer(decision, answer)
+        reason = check_answer(decision, answer)
+        if reason is not None:
+            raise ScriptError(reason)
         return answer
+
+    def rejected(self, reason: str) -> None:
+        raise ScriptError(reason)
 
     @property
     def unused(self) -> list[Answer]:
         """Return the answers that were never given."""
         return self.answers[self.position :]
-
-
-def check_answer(decision: Decision, answer: Answer) -> None:
-    """Raise ScriptError when the answer does not fit the decision."""
-    extra = EXTRA_FOR_ACTION.get(answer.action)
-    if extra is not None:
-        if extra not in decision.extras:
-            raise ScriptError(
-                f"{extra.value!r} is not offered at the "
-                f"{decision.kind.value!r} decision"
-            )
-        return
-    assert answer.action is AnswerAction.CHOOSE
-    if decision.kind is DecisionKind.DUPLICATE:
-        raise ScriptError(
-            "the 'duplicate' decision takes skip or continue, not a choice"
-        )
-    if answer.kind is not decision.kind:
-        raise ScriptError(
-            f"the answer is for {answer.kind!r}, but the decision is "
-            f"{decision.kind.value!r}"
-        )
-    offered = decision.option_values()
-    chosen = (
-        list(answer.value)
-        if decision.kind is DecisionKind.SENSE
-        and isinstance(answer.value, tuple)
-        else [answer.value]
-    )
-    for value in chosen:
-        if value not in offered:
-            raise ScriptError(
-                f"{value!r} is not among the options of the "
-                f"{decision.kind.value!r} decision: {offered}"
-            )

@@ -12,14 +12,18 @@ from jido.resolution.decisions import (
     Choices,
     Decision,
     DecisionKind,
+    DuplicateChoice,
     EntryOption,
     Extra,
+    InvalidChoicesError,
     ReadingOption,
     Resolved,
     ResolveResult,
     SenseOption,
     Status,
+    suggestion_from_json,
 )
+from jido.resolution.resolver import InvalidChoicesError as ResolverError
 from jido.resolution.resolver import resolve as resolve_with_lookup
 
 NOBORU_ID = 1352570
@@ -244,6 +248,102 @@ def test_unknown_skip_stage_is_refused() -> None:
         Choices.from_dict({"skipped_at": "pitch"})
 
 
+# The JSON of every valid choice, to check that the type checks do
+# not refuse a valid value.
+VALID_CHOICES_JSON: dict[str, Any] = {
+    "entry_id": NOBORU_ID,
+    "reading": "のぼる",
+    "senses": [1, 3],
+    "duplicate": "continue",
+    "sentence_sense": 3,
+}
+
+
+def test_from_dict_accepts_every_valid_value() -> None:
+    assert Choices.from_dict(VALID_CHOICES_JSON) == Choices(
+        entry_id=NOBORU_ID,
+        reading="のぼる",
+        senses=(1, 3),
+        duplicate=DuplicateChoice.CONTINUE,
+        sentence_sense=3,
+    )
+    assert Choices.from_dict(
+        {"own_meaning": "mine", "skipped_at": "sense"}
+    ) == Choices(own_meaning="mine", skipped_at=DecisionKind.SENSE)
+
+
+def test_from_dict_reads_null_as_not_made() -> None:
+    keys = [*VALID_CHOICES_JSON, "own_meaning", "skipped_at"]
+    data = {key: None for key in keys}
+    assert Choices.from_dict(data) == Choices()
+
+
+def test_from_dict_accepts_zero_and_negative_numbers() -> None:
+    # The type is checked here; whether the number is offered is the
+    # resolver's check.
+    assert Choices.from_dict({"entry_id": 0}) == Choices(entry_id=0)
+    assert Choices.from_dict({"sentence_sense": -1}) == Choices(
+        sentence_sense=-1
+    )
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        # senses: a list of numbers.
+        ({"senses": 2}, "'senses' must be a list of numbers"),
+        ({"senses": "12"}, "'senses' must be a list of numbers"),
+        ({"senses": {"1": 2}}, "'senses' must be a list of numbers"),
+        ({"senses": [1, "2"]}, "'senses' must hold numbers"),
+        ({"senses": [1, True]}, "'senses' must hold numbers"),
+        ({"senses": [1.0]}, "'senses' must hold numbers"),
+        ({"senses": [None]}, "'senses' must hold numbers"),
+        ({"senses": [[1]]}, "'senses' must hold numbers"),
+        # entry_id and sentence_sense: a number, not a boolean.
+        ({"entry_id": True}, "'entry_id' must be a number"),
+        ({"entry_id": False}, "'entry_id' must be a number"),
+        ({"entry_id": "1352570"}, "'entry_id' must be a number"),
+        ({"entry_id": 1.0}, "'entry_id' must be a number"),
+        ({"entry_id": [1]}, "'entry_id' must be a number"),
+        ({"sentence_sense": True}, "'sentence_sense' must be a number"),
+        ({"sentence_sense": 1.0}, "'sentence_sense' must be a number"),
+        ({"sentence_sense": "2"}, "'sentence_sense' must be a number"),
+        # reading and own_meaning: a text.
+        ({"reading": 1}, "'reading' must be a text"),
+        ({"reading": ["のぼる"]}, "'reading' must be a text"),
+        ({"reading": True}, "'reading' must be a text"),
+        ({"own_meaning": 1}, "'own_meaning' must be a text"),
+        ({"own_meaning": ["mine"]}, "'own_meaning' must be a text"),
+        # duplicate and skipped_at: one of the known texts.
+        ({"duplicate": True}, "'duplicate' must be a text"),
+        ({"duplicate": ["continue"]}, "'duplicate' must be a text"),
+        ({"duplicate": "skip"}, "'duplicate' must be one of"),
+        ({"skipped_at": 1}, "'skipped_at' must be a text"),
+        ({"skipped_at": "pitch"}, "'skipped_at' must be one of"),
+    ],
+)
+def test_from_dict_refuses_values_of_the_wrong_type(
+    data: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(InvalidChoicesError, match=message):
+        Choices.from_dict(data)
+
+
+@pytest.mark.parametrize("data", [[], "choices", 1, None])
+def test_from_dict_refuses_a_payload_that_is_not_an_object(
+    data: object,
+) -> None:
+    with pytest.raises(InvalidChoicesError, match="must be an object"):
+        Choices.from_dict(data)  # type: ignore[arg-type]
+
+
+def test_invalid_choices_error_is_one_class() -> None:
+    # The resolver raises the same class, so a server route catches
+    # one error for both.
+    assert ResolverError is InvalidChoicesError
+    assert issubclass(InvalidChoicesError, ValueError)
+
+
 # ---------------------------------------------------------------------
 # Options and decisions
 # ---------------------------------------------------------------------
@@ -384,6 +484,50 @@ def test_suggestion_of_a_wrong_type_is_refused() -> None:
     data = reading_decision().to_dict()
     data["suggested"] = {"reading": "きょう"}
     with pytest.raises(ValueError, match="suggestion"):
+        Decision.from_dict(data)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (1452400, 1452400),
+        (0, 0),
+        ("きょう", "きょう"),
+        ("", ""),
+        ([2, 4], (2, 4)),
+        ([2], (2,)),
+    ],
+)
+def test_suggestion_from_json_accepts_valid_values(
+    value: object, expected: object
+) -> None:
+    assert suggestion_from_json(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        True,  # equals 1, so it would name option 1
+        False,
+        1.0,
+        {"reading": "きょう"},
+        [2, "4"],
+        [2, True],
+        [2.0],
+        [None],
+        [[2]],
+        (2, 4),  # JSON gives a list, never a tuple
+    ],
+)
+def test_suggestion_from_json_refuses_wrong_types(value: object) -> None:
+    with pytest.raises(InvalidChoicesError, match="suggestion"):
+        suggestion_from_json(value)
+
+
+def test_decision_with_a_boolean_suggestion_is_refused() -> None:
+    data = reading_decision().to_dict()
+    data["suggested"] = True
+    with pytest.raises(InvalidChoicesError, match="suggestion"):
         Decision.from_dict(data)
 
 

@@ -19,23 +19,30 @@ from jido.resolution.decisions import (
     Choices,
     Decision,
     DecisionKind,
+    DuplicateChoice,
+    DuplicateOption,
+    EntryOption,
     Extra,
     ReadingOption,
     Resolved,
     ResolveResult,
+    SenseOption,
 )
 from jido.resolution.driver import (
     Answer,
     AnswerAction,
     AnswerError,
     apply_answer,
+    check_answer,
     resolve_word,
 )
-from jido.resolution.resolver import InvalidChoicesError
+from jido.resolution.duplicates import RunCards
+from jido.resolution.resolver import resolve
 
 ENTRY = DecisionKind.ENTRY
 READING = DecisionKind.READING
 SENSE = DecisionKind.SENSE
+DUPLICATE = DecisionKind.DUPLICATE
 SENTENCE = DecisionKind.SENSE_FOR_SENTENCE
 
 NOBORU_ID = 1352570
@@ -278,6 +285,32 @@ def test_own_meaning(indexes: LookupIndexes) -> None:
 
 
 @pytest.mark.parametrize(
+    "typed",
+    [
+        "  to climb the ranks ",
+        "to climb the ranks\n",
+        "\tto climb the ranks",
+        "　to climb the ranks　",  # ideographic space
+    ],
+)
+def test_own_meaning_is_stripped_everywhere(
+    indexes: LookupIndexes, typed: str
+) -> None:
+    run_cards = RunCards()
+    front_end = ScriptedFrontEnd([Answer.own_meaning(typed)])
+    result = resolve_word("昇る", indexes, front_end, EMPTY_DECK, run_cards)
+    resolved = resolved_of(result)
+    assert resolved.meaning == "to climb the ranks"
+    assert resolved.sentence_meaning == "to climb the ranks"
+    assert [note.meaning for note in run_cards.notes] == ["to climb the ranks"]
+
+
+def test_own_meaning_keeps_inner_spaces(indexes: LookupIndexes) -> None:
+    result, _ = run("昇る", indexes, [Answer.own_meaning(" to  climb up ")])
+    assert resolved_of(result).meaning == "to  climb up"
+
+
+@pytest.mark.parametrize(
     ("word", "answers", "stage"),
     [
         ("上る", [Answer.skip()], ENTRY),
@@ -323,6 +356,10 @@ def test_skip_at_the_reading_after_an_entry(made_up: LookupIndexes) -> None:
         ("上る", [choose(SENSE, (1,))], "the decision is 'entry'"),
         ("上る", [Answer.own_meaning("mine")], "'own_meaning' is not offered"),
         ("上る", [Answer.back()], "'back' is not offered"),
+        ("上る", [Answer.continue_anyway()], "'continue' is not offered"),
+        ("昇る", [choose(SENSE, ())], "no sense number"),
+        ("昇る", [choose(SENSE, (2, 2))], "repeat"),
+        ("昇る", [Answer.own_meaning("   ")], "blank"),
         ("昇る", [], "ran out"),
         ("上る", [choose(ENTRY, NOBORU_ID)], "ran out"),
     ],
@@ -337,31 +374,150 @@ def test_script_errors(
         resolve_word(word, indexes, ScriptedFrontEnd(answers), EMPTY_DECK)
 
 
-class TrustingFrontEnd:
-    """Returns its answers without the scripted front end's checks."""
+def test_scripted_rejected_raises_with_the_reason() -> None:
+    # An invalid scripted answer is a bug in the test, so the
+    # scripted front end never answers again after a rejection.
+    with pytest.raises(ScriptError, match="sense 9 is not offered"):
+        ScriptedFrontEnd([]).rejected("sense 9 is not offered")
+
+
+# ---------------------------------------------------------------------
+# Re-asking after an invalid answer
+# ---------------------------------------------------------------------
+
+
+class RecordingFrontEnd:
+    """Gives its answers unchecked and records every rejection."""
 
     def __init__(self, answers: list[Answer]) -> None:
         self.answers = list(answers)
+        self.asked: list[Decision] = []
+        self.reasons: list[str] = []
 
     def answer(self, decision: Decision) -> Answer:
+        self.asked.append(decision)
         return self.answers.pop(0)
 
+    def rejected(self, reason: str) -> None:
+        self.reasons.append(reason)
 
-def test_core_refuses_an_option_that_is_not_offered(
+
+def run_recording(
+    word: str, indexes: LookupIndexes, answers: list[Answer]
+) -> tuple[ResolveResult, RecordingFrontEnd]:
+    """Resolve the word and check that every answer was used."""
+    front_end = RecordingFrontEnd(answers)
+    result = resolve_word(word, indexes, front_end, EMPTY_DECK)
+    assert front_end.answers == []
+    return result, front_end
+
+
+def test_invalid_answer_is_rejected_and_asked_again(
     indexes: LookupIndexes,
 ) -> None:
-    # Without the front end's check, the resolver refuses the value.
-    front_end = TrustingFrontEnd([choose(ENTRY, 1)])
-    with pytest.raises(InvalidChoicesError, match="not among"):
-        resolve_word("上る", indexes, front_end, EMPTY_DECK)
+    result, front_end = run_recording(
+        "上る",
+        indexes,
+        [choose(ENTRY, 1), choose(ENTRY, NOBORU_ID), choose(SENSE, (3,))],
+    )
+    assert len(front_end.reasons) == 1
+    assert "not among" in front_end.reasons[0]
+    assert [decision.kind for decision in front_end.asked] == [
+        ENTRY,
+        ENTRY,
+        SENSE,
+    ]
+    # The same decision is asked again, unchanged.
+    assert front_end.asked[1] == front_end.asked[0]
+    assert resolved_of(result).entry_id == NOBORU_ID
 
 
-def test_core_refuses_an_extra_that_is_not_offered(
+@pytest.mark.parametrize(
+    ("invalid", "reason"),
+    [
+        (choose(ENTRY, 1), "not among"),
+        (choose(ENTRY, True), "must be a number"),
+        (choose(ENTRY, str(NOBORU_ID)), "must be a number"),
+        (choose(SENSE, (1,)), "the decision is 'entry'"),
+        (Answer.back(), "'back' is not offered"),
+        (Answer.own_meaning("mine"), "'own_meaning' is not offered"),
+        (Answer.continue_anyway(), "'continue' is not offered"),
+    ],
+)
+def test_each_invalid_entry_answer_is_asked_again(
+    indexes: LookupIndexes, invalid: Answer, reason: str
+) -> None:
+    result, front_end = run_recording(
+        "上る", indexes, [invalid, Answer.skip()]
+    )
+    assert result == ResolveResult.skipped(ENTRY)
+    assert len(front_end.reasons) == 1
+    assert reason in front_end.reasons[0]
+
+
+@pytest.mark.parametrize(
+    ("invalid", "reason"),
+    [
+        (choose(SENSE, ()), "no sense number"),
+        (choose(SENSE, (1,)), "not among"),
+        (choose(SENSE, (2, 3)), "not among"),
+        (choose(SENSE, (2, 2)), "repeat"),
+        (choose(SENSE, 2), "tuple of numbers"),
+        (choose(SENSE, (True,)), "must be a number"),
+        (Answer.own_meaning(""), "blank"),
+        (Answer.own_meaning("  \t\n"), "blank"),
+        (Answer.continue_anyway(), "'continue' is not offered"),
+    ],
+)
+def test_each_invalid_sense_answer_is_asked_again(
+    indexes: LookupIndexes, invalid: Answer, reason: str
+) -> None:
+    result, front_end = run_recording(
+        "昇る", indexes, [invalid, choose(SENSE, (2,))]
+    )
+    assert resolved_of(result).sense_numbers == (2,)
+    assert [decision.kind for decision in front_end.asked] == [SENSE, SENSE]
+    assert len(front_end.reasons) == 1
+    assert reason in front_end.reasons[0]
+
+
+def test_several_invalid_answers_in_a_row(indexes: LookupIndexes) -> None:
+    result, front_end = run_recording(
+        "昇る",
+        indexes,
+        [
+            Answer.own_meaning("  "),
+            choose(SENSE, ()),
+            choose(SENSE, (9,)),
+            Answer.own_meaning("  to rise  "),
+        ],
+    )
+    assert len(front_end.reasons) == 3
+    assert resolved_of(result).meaning == "to rise"
+
+
+def test_invalid_sentence_sense_is_asked_again(
     indexes: LookupIndexes,
 ) -> None:
-    front_end = TrustingFrontEnd([Answer.back()])
-    with pytest.raises(AnswerError, match="does not offer 'back'"):
-        resolve_word("上る", indexes, front_end, EMPTY_DECK)
+    result, front_end = run_recording(
+        "昇る",
+        indexes,
+        [choose(SENSE, (2, 4)), choose(SENTENCE, 1), choose(SENTENCE, 4)],
+    )
+    assert [decision.kind for decision in front_end.asked] == [
+        SENSE,
+        SENTENCE,
+        SENTENCE,
+    ]
+    assert len(front_end.reasons) == 1
+    assert resolved_of(result).sense_numbers == (2, 4)
+
+
+def test_valid_answers_are_never_rejected(indexes: LookupIndexes) -> None:
+    _, front_end = run_recording(
+        "上る", indexes, [choose(ENTRY, NOBORU_ID), choose(SENSE, (3,))]
+    )
+    assert front_end.reasons == []
 
 
 # ---------------------------------------------------------------------
@@ -462,8 +618,66 @@ def test_back_after_own_meaning_prompt_and_a_new_choice(
 # ---------------------------------------------------------------------
 
 
-def sense_decision(extras: tuple[Extra, ...]) -> Decision:
-    return Decision(kind=SENSE, options=(), allow_multiple=True, extras=extras)
+def sense_options(*numbers: int) -> tuple[SenseOption, ...]:
+    return tuple(
+        SenseOption(number, (f"gloss {number}",)) for number in numbers
+    )
+
+
+def sense_decision(
+    extras: tuple[Extra, ...], numbers: tuple[int, ...] = (1, 2, 3)
+) -> Decision:
+    return Decision(
+        kind=SENSE,
+        options=sense_options(*numbers),
+        allow_multiple=True,
+        extras=extras,
+    )
+
+
+def entry_decision(*entry_ids: int) -> Decision:
+    options = tuple(
+        EntryOption(entry_id, ("上",), ("よみ",), "gloss", common=True)
+        for entry_id in entry_ids
+    )
+    return Decision(
+        kind=ENTRY, options=options, allow_multiple=False, extras=(Extra.SKIP,)
+    )
+
+
+def reading_decision(*readings: str) -> Decision:
+    options = tuple(ReadingOption(reading) for reading in readings)
+    return Decision(
+        kind=READING,
+        options=options,
+        allow_multiple=False,
+        extras=(Extra.SKIP,),
+    )
+
+
+def sentence_decision(*numbers: int) -> Decision:
+    return Decision(
+        kind=SENTENCE,
+        options=sense_options(*numbers),
+        allow_multiple=False,
+        extras=(Extra.SKIP, Extra.BACK),
+    )
+
+
+def duplicate_decision() -> Decision:
+    option = DuplicateOption(
+        note_id=507,
+        expression="登る",
+        reading="のぼる",
+        meaning="to climb",
+        this_run=False,
+    )
+    return Decision(
+        kind=DUPLICATE,
+        options=(option,),
+        allow_multiple=False,
+        extras=(Extra.SKIP, Extra.CONTINUE),
+    )
 
 
 ALL_SENSE_EXTRAS = (Extra.SKIP, Extra.OWN_MEANING, Extra.BACK)
@@ -471,16 +685,14 @@ ALL_SENSE_EXTRAS = (Extra.SKIP, Extra.OWN_MEANING, Extra.BACK)
 
 def test_apply_choice_for_each_kind() -> None:
     choices = Choices()
-    for kind, value, expected in [
-        (ENTRY, 5, Choices(entry_id=5)),
-        (READING, "よみ", Choices(reading="よみ")),
-        (SENSE, (1, 2), Choices(senses=(1, 2))),
-        (SENTENCE, 2, Choices(sentence_sense=2)),
+    for decision, value, expected in [
+        (entry_decision(5, 6), 5, Choices(entry_id=5)),
+        (reading_decision("よみ", "かな"), "よみ", Choices(reading="よみ")),
+        (sense_decision(()), (1, 2), Choices(senses=(1, 2))),
+        (sentence_decision(1, 2), 2, Choices(sentence_sense=2)),
     ]:
-        decision = Decision(
-            kind=kind, options=(), allow_multiple=False, extras=()
-        )
-        assert apply_answer(choices, decision, choose(kind, value)) == expected
+        answer = choose(decision.kind, value)
+        assert apply_answer(choices, decision, answer) == expected
 
 
 def test_apply_skip_sets_the_marker() -> None:
@@ -498,6 +710,31 @@ def test_apply_own_meaning() -> None:
     assert result == Choices(own_meaning="x")
 
 
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [
+        ("  to nibble ", "to nibble"),
+        ("to nibble\n", "to nibble"),
+        ("\t to nibble", "to nibble"),
+        ("to  nibble", "to  nibble"),  # inner spaces stay
+        ("x", "x"),
+    ],
+)
+def test_apply_own_meaning_strips_the_text(typed: str, stored: str) -> None:
+    result = apply_answer(
+        Choices(), sense_decision(ALL_SENSE_EXTRAS), Answer.own_meaning(typed)
+    )
+    assert result == Choices(own_meaning=stored)
+
+
+def test_apply_continue() -> None:
+    choices = Choices(senses=(1,))
+    result = apply_answer(
+        choices, duplicate_decision(), Answer.continue_anyway()
+    )
+    assert result == Choices(senses=(1,), duplicate=DuplicateChoice.CONTINUE)
+
+
 def test_apply_back() -> None:
     choices = Choices(entry_id=1, reading="よみ")
     result = apply_answer(
@@ -509,9 +746,10 @@ def test_apply_back() -> None:
 @pytest.mark.parametrize(
     ("answer", "message"),
     [
-        (Answer.skip(), "does not offer 'skip'"),
-        (Answer.own_meaning("x"), "does not offer 'own_meaning'"),
-        (Answer.back(), "does not offer 'back'"),
+        (Answer.skip(), "'skip' is not offered"),
+        (Answer.own_meaning("x"), "'own_meaning' is not offered"),
+        (Answer.back(), "'back' is not offered"),
+        (Answer.continue_anyway(), "'continue' is not offered"),
     ],
 )
 def test_apply_refuses_extras_not_offered(
@@ -529,6 +767,10 @@ def test_apply_refuses_extras_not_offered(
         (choose(SENSE, 1), "tuple of numbers"),
         (choose(SENSE, ("1",)), "must be a number"),
         (choose(SENSE, (True,)), "must be a number"),
+        (choose(SENSE, ()), "no sense number"),
+        (choose(SENSE, (4,)), "not among"),
+        (choose(SENSE, (1, 1)), "repeat"),
+        (Answer.own_meaning("   "), "blank"),
     ],
 )
 def test_apply_refuses_wrong_choices(answer: Answer, message: str) -> None:
@@ -537,20 +779,20 @@ def test_apply_refuses_wrong_choices(answer: Answer, message: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "value", "message"),
+    ("decision", "value", "message"),
     [
-        (ENTRY, "1352570", "must be a number"),
-        (ENTRY, True, "must be a number"),
-        (READING, 1, "must be a text"),
-        (SENTENCE, (2,), "must be a number"),
+        (entry_decision(NOBORU_ID), str(NOBORU_ID), "must be a number"),
+        (entry_decision(1), True, "must be a number"),
+        (reading_decision("よみ"), 1, "must be a text"),
+        (sentence_decision(1, 2), (2,), "must be a number"),
+        (sentence_decision(0, 1), False, "must be a number"),
     ],
 )
 def test_apply_refuses_values_of_the_wrong_type(
-    kind: DecisionKind, value: object, message: str
+    decision: Decision, value: object, message: str
 ) -> None:
-    decision = Decision(kind=kind, options=(), allow_multiple=False, extras=())
     with pytest.raises(AnswerError, match=message):
-        apply_answer(Choices(), decision, choose(kind, value))
+        apply_answer(Choices(), decision, choose(decision.kind, value))
 
 
 def test_answer_constructors() -> None:
@@ -562,3 +804,139 @@ def test_answer_constructors() -> None:
     assert Answer.choose(READING, "よみ") == Answer(
         AnswerAction.CHOOSE, kind=READING, value="よみ"
     )
+
+
+# ---------------------------------------------------------------------
+# check_answer
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("decision", "answer"),
+    [
+        (entry_decision(5, 6), choose(ENTRY, 6)),
+        (reading_decision("よみ", "かな"), choose(READING, "かな")),
+        (sense_decision(()), choose(SENSE, (1,))),
+        (sense_decision(()), choose(SENSE, (3, 1))),
+        (sense_decision(()), choose(SENSE, (1, 2, 3))),
+        (sentence_decision(2, 4), choose(SENTENCE, 4)),
+        (sense_decision(ALL_SENSE_EXTRAS), Answer.skip()),
+        (sense_decision(ALL_SENSE_EXTRAS), Answer.back()),
+        (sense_decision(ALL_SENSE_EXTRAS), Answer.own_meaning("mine")),
+        (sense_decision(ALL_SENSE_EXTRAS), Answer.own_meaning(" mine ")),
+        (duplicate_decision(), Answer.continue_anyway()),
+        (duplicate_decision(), Answer.skip()),
+    ],
+)
+def test_check_answer_accepts_valid_answers(
+    decision: Decision, answer: Answer
+) -> None:
+    assert check_answer(decision, answer) is None
+
+
+@pytest.mark.parametrize(
+    ("decision", "answer", "reason"),
+    [
+        # An empty sense choice.
+        (sense_decision(()), choose(SENSE, ()), "no sense number"),
+        # Values that were not offered.
+        (sense_decision(()), choose(SENSE, (4,)), "sense 4 is not among"),
+        (sense_decision(()), choose(SENSE, (1, 4)), "sense 4 is not among"),
+        (sense_decision((), (2, 4)), choose(SENSE, (3,)), "not among"),
+        (entry_decision(5, 6), choose(ENTRY, 7), "entry 7 is not among"),
+        (
+            reading_decision("よみ", "かな"),
+            choose(READING, "カナ"),
+            "reading 'カナ' is not among",
+        ),
+        (sentence_decision(2, 4), choose(SENTENCE, 3), "is not among"),
+        # Repeated sense numbers.
+        (sense_decision(()), choose(SENSE, (2, 2)), "repeat"),
+        # Values of the wrong type. True equals 1, so it would
+        # otherwise pass as option 1.
+        (entry_decision(1, 2), choose(ENTRY, True), "must be a number"),
+        (entry_decision(1, 2), choose(ENTRY, "1"), "must be a number"),
+        (entry_decision(1, 2), choose(ENTRY, 1.0), "must be a number"),
+        (entry_decision(1, 2), choose(ENTRY, None), "must be a number"),
+        (reading_decision("よみ"), choose(READING, 1), "must be a text"),
+        (sense_decision(()), choose(SENSE, 1), "tuple of numbers"),
+        (sense_decision(()), choose(SENSE, [1]), "tuple of numbers"),
+        (sense_decision(()), choose(SENSE, (True,)), "must be a number"),
+        (sense_decision(()), choose(SENSE, ("1",)), "must be a number"),
+        (sentence_decision(0, 1), choose(SENTENCE, False), "must be a number"),
+        (sentence_decision(1, 2), choose(SENTENCE, (1,)), "must be a number"),
+        # A choice for another kind, or at the duplicate decision.
+        (entry_decision(5), choose(SENSE, (1,)), "the decision is 'entry'"),
+        (entry_decision(5), Answer(AnswerAction.CHOOSE), "None"),
+        (duplicate_decision(), choose(DUPLICATE, 507), "skip or continue"),
+        # Blank or missing own meanings.
+        (sense_decision(ALL_SENSE_EXTRAS), Answer.own_meaning(""), "blank"),
+        (sense_decision(ALL_SENSE_EXTRAS), Answer.own_meaning(" "), "blank"),
+        (
+            sense_decision(ALL_SENSE_EXTRAS),
+            Answer.own_meaning("\t\n\u3000"),
+            "blank",
+        ),
+        (
+            sense_decision(ALL_SENSE_EXTRAS),
+            Answer(AnswerAction.OWN_MEANING),
+            "must be a text",
+        ),
+        # Extras the decision does not offer.
+        (
+            entry_decision(5),
+            Answer.own_meaning("mine"),
+            "'own_meaning' is not offered at the 'entry' decision",
+        ),
+        (
+            sense_decision((Extra.SKIP,)),
+            Answer.own_meaning("mine"),
+            "'own_meaning' is not offered",
+        ),
+        (
+            sense_decision(ALL_SENSE_EXTRAS),
+            Answer.continue_anyway(),
+            "'continue' is not offered",
+        ),
+        (entry_decision(5), Answer.back(), "'back' is not offered"),
+        (sense_decision(()), Answer.skip(), "'skip' is not offered"),
+        # Continue at a decision that is not the duplicate decision,
+        # even when a hand-built decision lists it.
+        (
+            sense_decision((Extra.CONTINUE,)),
+            Answer.continue_anyway(),
+            "only at the 'duplicate' decision",
+        ),
+    ],
+)
+def test_check_answer_gives_a_reason(
+    decision: Decision, answer: Answer, reason: str
+) -> None:
+    found = check_answer(decision, answer)
+    assert found is not None
+    assert reason in found
+
+
+def test_check_answer_refuses_back_without_a_user_choice(
+    indexes: LookupIndexes,
+) -> None:
+    # The resolver offers back only once the choices hold a user
+    # choice, so check_answer refuses back at the first prompt.
+    first = resolve("上る", Choices(), indexes, EMPTY_DECK).decision
+    assert first is not None
+    assert check_answer(first, Answer.back()) == (
+        "'back' is not offered at the 'entry' decision"
+    )
+    later = resolve(
+        "上る", Choices(entry_id=NOBORU_ID), indexes, EMPTY_DECK
+    ).decision
+    assert later is not None
+    assert check_answer(later, Answer.back()) is None
+
+
+def test_check_answer_does_not_change_its_arguments() -> None:
+    decision = sense_decision(ALL_SENSE_EXTRAS)
+    answer = Answer.own_meaning("  mine  ")
+    check_answer(decision, answer)
+    assert answer.text == "  mine  "
+    assert decision == sense_decision(ALL_SENSE_EXTRAS)
