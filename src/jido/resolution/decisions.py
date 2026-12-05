@@ -20,8 +20,8 @@ from typing import Any
 
 JsonObject = dict[str, Any]
 
-# A sense choice is one or more sense numbers, or a meaning the user
-# typed. A sentence sense is one number.
+# A sense choice is one or more sense numbers. A sentence sense is
+# one number.
 SenseNumbers = tuple[int, ...]
 
 # The separator between the glosses of one sense (design doc 5.1).
@@ -73,7 +73,6 @@ class Extra(Enum):
     """The choices a decision offers besides its options."""
 
     SKIP = "skip"
-    OWN_MEANING = "own_meaning"
     CONTINUE = "continue"
     BACK = "back"
 
@@ -109,9 +108,7 @@ class Choices:
     made automatically (one entry, one reading, one sense) is worked
     out again on every call, so it never appears here.
 
-    The sense choice is either `senses` (one or more sense numbers)
-    or `own_meaning` (a meaning the user typed, stored without the
-    whitespace around it), never both.
+    The sense choice is `senses`: one or more sense numbers.
     `duplicate` holds "continue" once the user chose to make the card
     despite a duplicate. `skipped_at` is the skip marker: the kind of
     the decision the user skipped.
@@ -120,37 +117,18 @@ class Choices:
     entry_id: int | None = None
     reading: str | None = None
     senses: SenseNumbers | None = None
-    own_meaning: str | None = None
     duplicate: DuplicateChoice | None = None
     sentence_sense: int | None = None
     skipped_at: DecisionKind | None = None
 
-    def __post_init__(self) -> None:
-        """Remove the whitespace around an own meaning.
-
-        Done here, so the text is stripped whichever route it took:
-        an answer, from_dict() on the stateless route, or a direct
-        construction. A meaning that is blank becomes "", which the
-        resolver refuses.
-        """
-        if self.own_meaning is not None:
-            # The dataclass is frozen, so the field is set this way.
-            object.__setattr__(self, "own_meaning", self.own_meaning.strip())
-
     def choice_for(self, kind: DecisionKind) -> object:
-        """Return the stored choice for one kind, or None.
-
-        For the sense kind, that is the sense numbers or the own
-        meaning, whichever is set.
-        """
+        """Return the stored choice for one kind, or None."""
         if kind is DecisionKind.ENTRY:
             return self.entry_id
         if kind is DecisionKind.READING:
             return self.reading
         if kind is DecisionKind.SENSE:
-            if self.senses is not None:
-                return self.senses
-            return self.own_meaning
+            return self.senses
         if kind is DecisionKind.DUPLICATE:
             return self.duplicate
         return self.sentence_sense
@@ -171,7 +149,7 @@ class Choices:
         if kind is DecisionKind.READING:
             return replace(self, reading=None)
         if kind is DecisionKind.SENSE:
-            return replace(self, senses=None, own_meaning=None)
+            return replace(self, senses=None)
         if kind is DecisionKind.DUPLICATE:
             return replace(self, duplicate=None)
         return replace(self, sentence_sense=None)
@@ -189,8 +167,6 @@ class Choices:
             result["reading"] = self.reading
         if self.senses is not None:
             result["senses"] = list(self.senses)
-        if self.own_meaning is not None:
-            result["own_meaning"] = self.own_meaning
         if self.duplicate is not None:
             result["duplicate"] = self.duplicate.value
         if self.sentence_sense is not None:
@@ -215,7 +191,6 @@ class Choices:
             entry_id=optional_number(data, "entry_id"),
             reading=optional_text(data, "reading"),
             senses=optional_numbers(data, "senses"),
-            own_meaning=optional_text(data, "own_meaning"),
             duplicate=optional_member(data, "duplicate", DuplicateChoice),
             sentence_sense=optional_number(data, "sentence_sense"),
             skipped_at=optional_member(data, "skipped_at", DecisionKind),
@@ -545,9 +520,8 @@ class Resolved:
     stripped. `meaning` holds the selected senses in dictionary
     order, each sense's glosses joined by "; " and the senses joined
     by " / " (SENSE_SEPARATOR).
-    `sentence_meaning` holds the glosses of the sentence sense. With
-    an own meaning, both hold the entered text, `sense_numbers` is
-    empty and `own_meaning` is True.
+    `sentence_meaning` holds the glosses of the sentence sense.
+    `sense_numbers` always holds at least one sense number.
 
     The pitch and notes fields of 4.4 are added in slice 2.
     """
@@ -558,7 +532,6 @@ class Resolved:
     meaning: str
     sentence_meaning: str
     sense_numbers: SenseNumbers
-    own_meaning: bool
 
     def to_dict(self) -> JsonObject:
         """Return the resolution as a JSON object."""
@@ -569,7 +542,6 @@ class Resolved:
             "meaning": self.meaning,
             "sentence_meaning": self.sentence_meaning,
             "sense_numbers": list(self.sense_numbers),
-            "own_meaning": self.own_meaning,
         }
 
     @classmethod
@@ -582,7 +554,6 @@ class Resolved:
             meaning=data["meaning"],
             sentence_meaning=data["sentence_meaning"],
             sense_numbers=tuple(data["sense_numbers"]),
-            own_meaning=data["own_meaning"],
         )
 
 

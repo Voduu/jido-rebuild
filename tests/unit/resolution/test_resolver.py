@@ -132,7 +132,6 @@ def test_noboru_alternate_form_resolves_without_a_prompt(
         meaning="to ascend; to go up; to climb",
         sentence_meaning="to ascend; to go up; to climb",
         sense_numbers=(1,),
-        own_meaning=False,
     )
 
 
@@ -147,7 +146,7 @@ def test_noboru_restricted_senses_two_and_four(indexes: LookupIndexes) -> None:
         SenseOption(4, ("to be promoted",)),
     )
     assert decision.allow_multiple is True
-    assert decision.extras == (Extra.SKIP, Extra.OWN_MEANING)
+    assert decision.extras == (Extra.SKIP,)
 
 
 def test_ue_ru_lists_noboru_first(indexes: LookupIndexes) -> None:
@@ -343,7 +342,6 @@ def test_multi_sense_meaning_joins_senses(indexes: LookupIndexes) -> None:
     )
     assert resolved.sentence_meaning == "to be promoted"
     assert resolved.sense_numbers == (2, 4)
-    assert resolved.own_meaning is False
 
 
 def test_senses_given_out_of_order_keep_dictionary_order(
@@ -368,23 +366,8 @@ def test_sentence_sense_lists_only_selected_senses(
 
 
 # ---------------------------------------------------------------------
-# Own meaning and skip
+# Skip
 # ---------------------------------------------------------------------
-
-
-def test_own_meaning_ends_the_resolution(indexes: LookupIndexes) -> None:
-    resolved = resolved_of(
-        resolve("昇る", Choices(own_meaning="to climb the ranks"), indexes)
-    )
-    assert resolved == Resolved(
-        user_input="昇る",
-        entry_id=NOBORU_ID,
-        reading="のぼる",
-        meaning="to climb the ranks",
-        sentence_meaning="to climb the ranks",
-        sense_numbers=(),
-        own_meaning=True,
-    )
 
 
 @pytest.mark.parametrize(
@@ -423,17 +406,9 @@ def test_skip_marker_gives_skipped_with_the_stage(
     [
         ("上る", Choices(), (Extra.SKIP,)),
         ("今日", Choices(), (Extra.SKIP,)),
-        ("昇る", Choices(), (Extra.SKIP, Extra.OWN_MEANING)),
-        (
-            "上る",
-            Choices(entry_id=NOBORU_ID),
-            (Extra.SKIP, Extra.OWN_MEANING, Extra.BACK),
-        ),
-        (
-            "今日",
-            Choices(reading="こんにち"),
-            (Extra.SKIP, Extra.OWN_MEANING, Extra.BACK),
-        ),
+        ("昇る", Choices(), (Extra.SKIP,)),
+        ("上る", Choices(entry_id=NOBORU_ID), (Extra.SKIP, Extra.BACK)),
+        ("今日", Choices(reading="こんにち"), (Extra.SKIP, Extra.BACK)),
         ("昇る", Choices(senses=(2, 4)), (Extra.SKIP, Extra.BACK)),
     ],
 )
@@ -444,6 +419,22 @@ def test_extras(
     expected: tuple[Extra, ...],
 ) -> None:
     assert decision_of(resolve(word, choices, indexes)).extras == expected
+
+
+def test_sense_decision_extras_are_skip_and_back_after_a_choice(
+    indexes: LookupIndexes,
+) -> None:
+    # 昇る asks the sense decision first, so no user choice exists.
+    first = decision_of(resolve("昇る", Choices(), indexes))
+    assert first.kind is DecisionKind.SENSE
+    assert first.extras == (Extra.SKIP,)
+    # 上る asks the entry first; after that choice, the sense
+    # decision also offers back.
+    after_entry = decision_of(
+        resolve("上る", Choices(entry_id=NOBORU_ID), indexes)
+    )
+    assert after_entry.kind is DecisionKind.SENSE
+    assert after_entry.extras == (Extra.SKIP, Extra.BACK)
 
 
 # ---------------------------------------------------------------------
@@ -496,28 +487,19 @@ def test_other_entry_resolves_after_the_entry(made_up: LookupIndexes) -> None:
         ("登る", Choices(reading="のぼる"), "chosen automatically"),
         ("登る", Choices(senses=(1,)), "chosen automatically"),
         ("昇る", Choices(senses=(4,), sentence_sense=4), "automatically"),
-        ("登る", Choices(own_meaning="mine"), "chosen automatically"),
         # A later choice while an earlier decision is open.
         ("上る", Choices(senses=(1,)), "still open"),
         ("今日", Choices(senses=(1,)), "still open"),
         ("昇る", Choices(sentence_sense=2), "still open"),
         # Impossible shapes.
-        ("昇る", Choices(senses=(2,), own_meaning="mine"), "both"),
         ("昇る", Choices(senses=()), "no sense number"),
         ("昇る", Choices(senses=(2, 2)), "repeat"),
-        ("昇る", Choices(own_meaning="   "), "blank"),
-        ("昇る", Choices(own_meaning="mine", sentence_sense=2), "no sentence"),
         # A skip marker for a decision that is not next.
         ("上る", Choices(skipped_at=DecisionKind.READING), "skip marker"),
         ("登る", Choices(skipped_at=DecisionKind.SENSE), "skip marker"),
         (
             "昇る",
             Choices(senses=(2, 4), skipped_at=DecisionKind.SENSE),
-            "skip marker",
-        ),
-        (
-            "昇る",
-            Choices(own_meaning="mine", skipped_at=DecisionKind.SENSE),
             "skip marker",
         ),
         # A choice for a word that matched nothing.
@@ -555,10 +537,6 @@ def test_invalid_choices_error_is_a_value_error() -> None:
         (
             Choices(entry_id=1, reading="よみ", senses=(1, 2)),
             Choices(entry_id=1, reading="よみ"),
-        ),
-        (
-            Choices(reading="よみ", own_meaning="mine"),
-            Choices(reading="よみ"),
         ),
         (
             Choices(entry_id=1, senses=(1, 2), sentence_sense=2),
@@ -733,34 +711,3 @@ def test_safeguard_with_a_stored_choice_refuses_the_choices(
     unfiltered_chain(monkeypatch)
     with pytest.raises(InvalidChoicesError, match="matched nothing"):
         resolve("甲", Choices(entry_id=YOROI_ID), restricted_only)
-
-
-# ---------------------------------------------------------------------
-# Own meaning with spaces around it, stored in Choices
-# ---------------------------------------------------------------------
-
-
-def test_stored_own_meaning_is_resolved_without_spaces(
-    indexes: LookupIndexes,
-) -> None:
-    choices = Choices.from_dict({"own_meaning": "  to rise in rank \n"})
-    resolved = resolved_of(resolve("昇る", choices, indexes))
-    assert resolved.meaning == "to rise in rank"
-    assert resolved.sentence_meaning == "to rise in rank"
-
-
-def test_directly_built_own_meaning_is_resolved_without_spaces(
-    indexes: LookupIndexes,
-) -> None:
-    resolved = resolved_of(
-        resolve("昇る", Choices(own_meaning="\tto rise "), indexes)
-    )
-    assert resolved.meaning == "to rise"
-
-
-@pytest.mark.parametrize("blank", ["", " ", "\t\n", "　"])
-def test_stored_blank_own_meaning_is_refused(
-    indexes: LookupIndexes, blank: str
-) -> None:
-    with pytest.raises(InvalidChoicesError, match="blank"):
-        resolve("昇る", Choices.from_dict({"own_meaning": blank}), indexes)

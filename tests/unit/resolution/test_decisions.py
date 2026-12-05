@@ -68,13 +68,13 @@ UE_RU_SENSE_DECISION: dict[str, Any] = {
             {"number": 8, "glosses": ["to come up (on the agenda)"]},
         ],
         "allow_multiple": True,
-        "extras": ["skip", "own_meaning", "back"],
+        "extras": ["skip", "back"],
     },
 }
 
 # The resolved illustration of design doc 4.4 for 登る, without the
 # notes and pitch fields (slice 2) and with the selected sense numbers
-# and the own-meaning flag of this task.
+# of this task.
 NOBORU_RESOLVED: dict[str, Any] = {
     "status": "resolved",
     "resolved": {
@@ -84,7 +84,6 @@ NOBORU_RESOLVED: dict[str, Any] = {
         "meaning": "to ascend; to go up; to climb",
         "sentence_meaning": "to ascend; to go up; to climb",
         "sense_numbers": [1],
-        "own_meaning": False,
     },
 }
 
@@ -163,12 +162,6 @@ def test_every_choice_converts_both_ways() -> None:
     assert Choices.from_dict(json.loads(json.dumps(data))) == choices
 
 
-def test_own_meaning_converts_both_ways() -> None:
-    choices = Choices(own_meaning="to climb (a mountain)")
-    assert choices.to_dict() == {"own_meaning": "to climb (a mountain)"}
-    assert Choices.from_dict(choices.to_dict()) == choices
-
-
 def test_choices_are_frozen() -> None:
     choices = Choices()
     with pytest.raises(AttributeError):
@@ -191,7 +184,6 @@ def test_decision_kinds_have_the_fixed_order() -> None:
         (Choices(entry_id=1), DecisionKind.ENTRY, 1),
         (Choices(reading="よみ"), DecisionKind.READING, "よみ"),
         (Choices(senses=(1, 3)), DecisionKind.SENSE, (1, 3)),
-        (Choices(own_meaning="mine"), DecisionKind.SENSE, "mine"),
         (Choices(sentence_sense=3), DecisionKind.SENSE_FOR_SENTENCE, 3),
         (Choices(), DecisionKind.ENTRY, None),
         (Choices(), DecisionKind.SENSE, None),
@@ -211,7 +203,6 @@ def test_choice_for(
         (Choices(entry_id=1), True),
         (Choices(reading="よみ"), True),
         (Choices(senses=(1,)), True),
-        (Choices(own_meaning="mine"), True),
         (Choices(sentence_sense=1), True),
         (Choices(skipped_at=DecisionKind.ENTRY), True),
     ],
@@ -238,11 +229,6 @@ def test_without_removes_one_kind() -> None:
     )
 
 
-def test_without_sense_removes_an_own_meaning() -> None:
-    choices = Choices(reading="よみ", own_meaning="mine")
-    assert choices.without(DecisionKind.SENSE) == Choices(reading="よみ")
-
-
 def test_unknown_skip_stage_is_refused() -> None:
     with pytest.raises(ValueError):
         Choices.from_dict({"skipped_at": "pitch"})
@@ -267,42 +253,15 @@ def test_from_dict_accepts_every_valid_value() -> None:
         duplicate=DuplicateChoice.CONTINUE,
         sentence_sense=3,
     )
-    assert Choices.from_dict(
-        {"own_meaning": "mine", "skipped_at": "sense"}
-    ) == Choices(own_meaning="mine", skipped_at=DecisionKind.SENSE)
+    assert Choices.from_dict({"skipped_at": "sense"}) == Choices(
+        skipped_at=DecisionKind.SENSE
+    )
 
 
 def test_from_dict_reads_null_as_not_made() -> None:
-    keys = [*VALID_CHOICES_JSON, "own_meaning", "skipped_at"]
+    keys = [*VALID_CHOICES_JSON, "skipped_at"]
     data = {key: None for key in keys}
     assert Choices.from_dict(data) == Choices()
-
-
-@pytest.mark.parametrize(
-    ("stored", "expected"),
-    [
-        (" to eat ", "to eat"),
-        ("to eat\n", "to eat"),
-        ("\tto eat", "to eat"),
-        ("\u3000to eat\u3000", "to eat"),
-        ("to  eat", "to  eat"),  # inner spaces stay
-        ("to eat", "to eat"),
-    ],
-)
-def test_own_meaning_is_stripped_in_choices(
-    stored: str, expected: str
-) -> None:
-    from_json = Choices.from_dict({"own_meaning": stored})
-    built = Choices(own_meaning=stored)
-    assert from_json.own_meaning == expected
-    assert built.own_meaning == expected
-    assert built.to_dict() == {"own_meaning": expected}
-
-
-def test_blank_own_meaning_is_stored_as_empty_text() -> None:
-    # Choices holds it; the resolver refuses it as blank.
-    assert Choices(own_meaning="   ").own_meaning == ""
-    assert Choices().own_meaning is None
 
 
 def test_from_dict_accepts_zero_and_negative_numbers() -> None:
@@ -335,12 +294,10 @@ def test_from_dict_accepts_zero_and_negative_numbers() -> None:
         ({"sentence_sense": True}, "'sentence_sense' must be a number"),
         ({"sentence_sense": 1.0}, "'sentence_sense' must be a number"),
         ({"sentence_sense": "2"}, "'sentence_sense' must be a number"),
-        # reading and own_meaning: a text.
+        # reading: a text.
         ({"reading": 1}, "'reading' must be a text"),
         ({"reading": ["のぼる"]}, "'reading' must be a text"),
         ({"reading": True}, "'reading' must be a text"),
-        ({"own_meaning": 1}, "'own_meaning' must be a text"),
-        ({"own_meaning": ["mine"]}, "'own_meaning' must be a text"),
         # duplicate and skipped_at: one of the known texts.
         ({"duplicate": True}, "'duplicate' must be a text"),
         ({"duplicate": ["continue"]}, "'duplicate' must be a text"),
@@ -581,27 +538,25 @@ def test_unknown_decision_kind_is_refused() -> None:
 # ---------------------------------------------------------------------
 
 
-def own_meaning_resolved() -> Resolved:
+def multi_sense_resolved() -> Resolved:
     return Resolved(
-        user_input="昇る",
+        user_input="上る",
         entry_id=1352570,
         reading="のぼる",
-        meaning="to climb the ranks",
-        sentence_meaning="to climb the ranks",
-        sense_numbers=(),
-        own_meaning=True,
+        meaning="to ascend; to go up; to climb / to go to (the capital)",
+        sentence_meaning="to go to (the capital)",
+        sense_numbers=(1, 3),
     )
 
 
-def test_own_meaning_resolved_to_dict() -> None:
-    assert own_meaning_resolved().to_dict() == {
-        "user_input": "昇る",
+def test_multi_sense_resolved_to_dict() -> None:
+    assert multi_sense_resolved().to_dict() == {
+        "user_input": "上る",
         "entry_id": 1352570,
         "reading": "のぼる",
-        "meaning": "to climb the ranks",
-        "sentence_meaning": "to climb the ranks",
-        "sense_numbers": [],
-        "own_meaning": True,
+        "meaning": "to ascend; to go up; to climb / to go to (the capital)",
+        "sentence_meaning": "to go to (the capital)",
+        "sense_numbers": [1, 3],
     }
 
 
@@ -624,10 +579,10 @@ def test_own_meaning_resolved_to_dict() -> None:
             },
         ),
         (
-            ResolveResult.resolved_as(own_meaning_resolved()),
+            ResolveResult.resolved_as(multi_sense_resolved()),
             {
                 "status": "resolved",
-                "resolved": own_meaning_resolved().to_dict(),
+                "resolved": multi_sense_resolved().to_dict(),
             },
         ),
     ],

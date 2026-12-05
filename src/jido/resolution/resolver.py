@@ -58,13 +58,11 @@ NO_GLOSS = ""
 class SenseSelection:
     """The outcome of the sense stage.
 
-    Either `selected` holds the chosen senses in dictionary order and
-    `own_meaning` is None, or `own_meaning` holds the typed text and
-    `selected` is empty.
+    `selected` holds the chosen senses in dictionary order, at least
+    one.
     """
 
     selected: tuple[SenseOption, ...]
-    own_meaning: str | None
 
     @property
     def sense_numbers(self) -> SenseNumbers:
@@ -74,8 +72,6 @@ class SenseSelection:
     @property
     def card_meaning(self) -> str:
         """Return the Meaning field the card gets (design doc 5.1)."""
-        if self.own_meaning is not None:
-            return self.own_meaning
         return SENSE_SEPARATOR.join(option.meaning for option in self.selected)
 
 
@@ -116,11 +112,6 @@ def resolve(
     if duplicate_result is not None:
         return duplicate_result
 
-    if selection.own_meaning is not None:
-        reject_unused_skip(choices)
-        return ResolveResult.resolved_as(
-            resolved_with_own_meaning(match, reading, selection.own_meaning)
-        )
     sentence_sense = choose_sentence_sense(selection.selected, choices)
     if isinstance(sentence_sense, ResolveResult):
         return sentence_sense
@@ -176,20 +167,18 @@ def choose_reading(match: Match, choices: Choices) -> str | ResolveResult:
 def choose_senses(
     match: Match, reading: str, choices: Choices
 ) -> SenseSelection | ResolveResult:
-    """Return the chosen senses or own meaning, or the decision."""
+    """Return the chosen senses, or the sense decision."""
     sense_options = tuple(
         SenseOption(sense.number, sense.glosses)
         for sense in senses_for(match, reading)
     )
     if len(sense_options) > 1:
-        if choices.choice_for(DecisionKind.SENSE) is None:
+        if choices.senses is None:
             return ask(DecisionKind.SENSE, sense_options, choices)
-        if choices.own_meaning is not None:
-            return SenseSelection(selected=(), own_meaning=choices.own_meaning)
         selected = chosen_senses(sense_options, choices.senses)
-        return SenseSelection(selected=selected, own_meaning=None)
+        return SenseSelection(selected=selected)
     reject_automatic_choice(choices, DecisionKind.SENSE)
-    return SenseSelection(selected=sense_options, own_meaning=None)
+    return SenseSelection(selected=sense_options)
 
 
 def check_duplicates(
@@ -205,24 +194,14 @@ def check_duplicates(
     With no duplicate, a stored duplicate choice is refused, because
     the decision was never asked.
     """
-    if selection.own_meaning is not None:
-        duplicates = find_duplicates(
-            match.typed_form,
-            reading,
-            match.entry.senses,
-            lookup,
-            regenerating_note_id,
-            own_meaning=selection.own_meaning,
-        )
-    else:
-        duplicates = find_duplicates(
-            match.typed_form,
-            reading,
-            match.entry.senses,
-            lookup,
-            regenerating_note_id,
-            selected_senses=selection.sense_numbers,
-        )
+    duplicates = find_duplicates(
+        match.typed_form,
+        reading,
+        match.entry.senses,
+        lookup,
+        regenerating_note_id,
+        selected_senses=selection.sense_numbers,
+    )
     if not duplicates:
         if choices.duplicate is not None:
             message = (
@@ -303,13 +282,10 @@ def ask(
 def extras_for(kind: DecisionKind, choices: Choices) -> tuple[Extra, ...]:
     """Return the extras a decision offers.
 
-    Skip is always offered, own meaning only at the sense decision,
-    continue only at the duplicate decision, and back once the user
-    has made a choice for this word.
+    Skip is always offered, continue only at the duplicate decision,
+    and back once the user has made a choice for this word.
     """
     extras = [Extra.SKIP]
-    if kind is DecisionKind.SENSE:
-        extras.append(Extra.OWN_MEANING)
     if kind is DecisionKind.DUPLICATE:
         extras.append(Extra.CONTINUE)
     if choices.has_user_choice():
@@ -422,27 +398,14 @@ def chosen_sentence_sense(
 def check_choice_shapes(choices: Choices) -> None:
     """Refuse choices that cannot be right for any word.
 
-    The sense choice is sense numbers or an own meaning, not both.
-    The sense numbers are not empty and do not repeat. An own meaning
-    is not blank, and it has no sentence sense, because its text is
-    the sentence meaning.
+    The sense numbers are not empty and do not repeat.
     """
-    if choices.senses is not None and choices.own_meaning is not None:
-        message = "the sense choice holds both senses and an own meaning"
-        raise InvalidChoicesError(message)
     if choices.senses is not None:
         if not choices.senses:
             message = "the sense choice holds no sense number"
             raise InvalidChoicesError(message)
         if len(set(choices.senses)) != len(choices.senses):
             message = f"the sense numbers repeat: {list(choices.senses)}"
-            raise InvalidChoicesError(message)
-    if choices.own_meaning is not None:
-        if not choices.own_meaning.strip():
-            message = "the own meaning is blank"
-            raise InvalidChoicesError(message)
-        if choices.sentence_sense is not None:
-            message = "an own meaning takes no sentence sense"
             raise InvalidChoicesError(message)
 
 
@@ -502,20 +465,4 @@ def resolved_with_senses(
         meaning=selection.card_meaning,
         sentence_meaning=sentence_sense.meaning,
         sense_numbers=selection.sense_numbers,
-        own_meaning=False,
-    )
-
-
-def resolved_with_own_meaning(
-    match: Match, reading: str, own_meaning: str
-) -> Resolved:
-    """Return the resolution for a meaning the user typed."""
-    return Resolved(
-        user_input=match.typed_form,
-        entry_id=int(match.entry.id),
-        reading=reading,
-        meaning=own_meaning,
-        sentence_meaning=own_meaning,
-        sense_numbers=(),
-        own_meaning=True,
     )

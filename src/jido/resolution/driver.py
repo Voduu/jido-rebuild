@@ -42,7 +42,6 @@ class AnswerAction(Enum):
 
     CHOOSE = "choose"
     SKIP = "skip"
-    OWN_MEANING = "own_meaning"
     CONTINUE = "continue"
     BACK = "back"
 
@@ -50,7 +49,6 @@ class AnswerAction(Enum):
 # The extra each action needs on the decision. CHOOSE needs none.
 EXTRA_FOR_ACTION: dict[AnswerAction, Extra] = {
     AnswerAction.SKIP: Extra.SKIP,
-    AnswerAction.OWN_MEANING: Extra.OWN_MEANING,
     AnswerAction.CONTINUE: Extra.CONTINUE,
     AnswerAction.BACK: Extra.BACK,
 }
@@ -66,13 +64,12 @@ class Answer:
 
     Build one with the class methods. A choice carries the decision
     kind it answers and the chosen value (for the sense decision, a
-    tuple of sense numbers). An own meaning carries its text.
+    tuple of sense numbers).
     """
 
     action: AnswerAction
     kind: DecisionKind | None = None
     value: AnswerValue | None = None
-    text: str | None = None
 
     @classmethod
     def choose(cls, kind: DecisionKind, value: AnswerValue) -> "Answer":
@@ -83,11 +80,6 @@ class Answer:
     def skip(cls) -> "Answer":
         """Return an answer that skips the word."""
         return cls(AnswerAction.SKIP)
-
-    @classmethod
-    def own_meaning(cls, text: str) -> "Answer":
-        """Return an answer that enters the user's own meaning."""
-        return cls(AnswerAction.OWN_MEANING, text=text)
 
     @classmethod
     def continue_anyway(cls) -> "Answer":
@@ -174,10 +166,9 @@ def apply_answer(
     """Return the choices after one answer to the decision.
 
     Back removes the latest user choice (go_back), skip sets the skip
-    marker to the decision's kind, an own meaning becomes the sense
-    choice with the whitespace around it removed, continue becomes
-    the duplicate choice, and a choice is stored under the decision's
-    kind. An answer check_answer refuses raises AnswerError.
+    marker to the decision's kind, continue becomes the duplicate
+    choice, and a choice is stored under the decision's kind. An
+    answer check_answer refuses raises AnswerError.
     """
     reason = check_answer(decision, answer)
     if reason is not None:
@@ -187,10 +178,6 @@ def apply_answer(
         return go_back(choices)
     if answer.action is AnswerAction.SKIP:
         return replace(choices, skipped_at=decision.kind)
-    if answer.action is AnswerAction.OWN_MEANING:
-        # check_answer made sure the text is a text that is not blank.
-        assert answer.text is not None
-        return replace(choices, own_meaning=answer.text.strip())
     if answer.action is AnswerAction.CONTINUE:
         return replace(choices, duplicate=DuplicateChoice.CONTINUE)
     return store_choice(choices, decision, answer.value)
@@ -227,10 +214,9 @@ def check_answer(decision: Decision, answer: Answer) -> str | None:
     An answer is refused when it uses an extra the decision does not
     offer (so back is refused while the choices hold no user choice:
     the resolver offers back only once they do), when it continues
-    at a decision that is not the duplicate decision, when its own
-    meaning is blank, or when its choice is for another kind, has
-    the wrong type, or names a value that was not offered. A pure
-    function: nothing is changed.
+    at a decision that is not the duplicate decision, or when its
+    choice is for another kind, has the wrong type, or names a value
+    that was not offered. A pure function: nothing is changed.
     """
     extra = EXTRA_FOR_ACTION.get(answer.action)
     if extra is not None and extra not in decision.extras:
@@ -240,8 +226,6 @@ def check_answer(decision: Decision, answer: Answer) -> str | None:
         )
     if answer.action is AnswerAction.CONTINUE:
         return continue_problem(decision)
-    if answer.action is AnswerAction.OWN_MEANING:
-        return own_meaning_problem(answer.text)
     if answer.action is AnswerAction.CHOOSE:
         return choice_problem(decision, answer)
     return None
@@ -254,15 +238,6 @@ def continue_problem(decision: Decision) -> str | None:
             f"continue is answered only at the 'duplicate' decision, "
             f"not at the {decision.kind.value!r} decision"
         )
-    return None
-
-
-def own_meaning_problem(text: str | None) -> str | None:
-    """Return why the own meaning cannot be used, or None."""
-    if not isinstance(text, str):
-        return f"the own meaning must be a text, not {text!r}"
-    if not text.strip():
-        return "the own meaning is blank"
     return None
 
 

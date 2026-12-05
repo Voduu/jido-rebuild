@@ -149,46 +149,32 @@ def find_duplicates(
     lookup: DeckLookup,
     regenerating_note_id: int | None,
     *,
-    selected_senses: SenseNumbers = (),
-    own_meaning: str | None = None,
+    selected_senses: SenseNumbers,
 ) -> tuple[ExistingNote, ...]:
     """Return the existing notes that should raise the prompt.
 
-    The new card is given by exactly one of `selected_senses` (the
-    numbers of its senses) and `own_meaning` (the text the user
-    typed); giving both or neither raises ValueError. `entry_senses`
-    are all the senses of the chosen entry. The note whose id is
+    The new card is given by `selected_senses`, the numbers of its
+    senses; giving none raises ValueError. `entry_senses` are all the
+    senses of the chosen entry. The note whose id is
     `regenerating_note_id` is never its own duplicate and is left
     out.
 
-    For a card made from senses, a note is a duplicate when its
-    Meaning shares a sense with the new card, or when its Meaning is
-    free text. For an own meaning, the typed text is the sense: a
-    note is a duplicate when its Meaning equals that text or is free
-    text, and not when it is made of senses of the entry.
+    A note is a duplicate when its Meaning shares a sense with the
+    new card, or when its Meaning is free text.
 
     The new card's senses come from their numbers, not from its
     joined Meaning, so a gloss that contains SENSE_SEPARATOR does not
     break the check. An existing note keeps only its text, so its
     Meaning is still split on SENSE_SEPARATOR.
     """
-    has_senses = bool(selected_senses)
-    has_own_meaning = own_meaning is not None
-    if has_senses == has_own_meaning:
-        message = "give either selected senses or an own meaning"
+    if not selected_senses:
+        message = "give at least one selected sense"
         raise ValueError(message)
     candidates = [
         note
         for note in lookup.matching(expression, reading)
         if note.note_id is None or note.note_id != regenerating_note_id
     ]
-    if own_meaning is not None:
-        own_text = own_meaning.strip()
-        return tuple(
-            note
-            for note in candidates
-            if is_own_meaning_duplicate(note, own_text, entry_senses)
-        )
     selected = senses_sharing_text(selected_senses, entry_senses)
     return tuple(
         note
@@ -236,18 +222,6 @@ def is_sense_duplicate(
         # Free text: the check cannot tell, so the user decides.
         return True
     return bool(existing & selected)
-
-
-def is_own_meaning_duplicate(
-    note: ExistingNote, own_text: str, entry_senses: Sequence[Sense]
-) -> bool:
-    """Return True when a note duplicates a card with an own meaning."""
-    existing_text = stored_meaning(note)
-    if existing_text == own_text:
-        return True
-    # A different meaning made of the entry's senses is another sense.
-    # Any other text is free text, and the user decides.
-    return senses_in_meaning(existing_text, entry_senses) is None
 
 
 def stored_meaning(note: ExistingNote) -> str:

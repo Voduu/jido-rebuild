@@ -302,7 +302,7 @@ def test_resolve_word_passes_the_regenerating_note(
 
 
 # ---------------------------------------------------------------------
-# HTML, multi-sense cards and own meanings
+# HTML and multi-sense cards
 # ---------------------------------------------------------------------
 
 
@@ -439,50 +439,6 @@ def test_partial_sense_text_counts_as_free_text(
     )
 
 
-@pytest.mark.parametrize(
-    ("existing", "is_duplicate"),
-    [
-        ("to climb the ranks", True),  # the same typed text
-        (SENSE_4, False),  # a sense of the entry
-        (f"{SENSE_2} / {SENSE_4}", False),  # senses of the entry
-        ("to go up in the world", True),  # other free text
-    ],
-)
-def test_own_meaning(
-    indexes: LookupIndexes, existing: str, is_duplicate: bool
-) -> None:
-    lookup = deck((401, "昇る", "のぼる", existing))
-    result, front_end = run(
-        "昇る",
-        indexes,
-        [Answer.own_meaning("to climb the ranks")]
-        + ([Answer.continue_anyway()] if is_duplicate else []),
-        lookup,
-    )
-    expected = [SENSE, DUPLICATE] if is_duplicate else [SENSE]
-    assert kinds(front_end) == expected
-    resolved = resolved_of(result)
-    assert resolved.own_meaning is True
-    assert resolved.meaning == "to climb the ranks"
-
-
-def test_own_meaning_repeated_in_one_run(indexes: LookupIndexes) -> None:
-    run_cards = RunCards()
-    run(
-        "昇る",
-        indexes,
-        [Answer.own_meaning("to rise up")],
-        run_cards=run_cards,
-    )
-    _, front_end = run(
-        "昇る",
-        indexes,
-        [Answer.own_meaning("to rise up"), Answer.skip()],
-        run_cards=run_cards,
-    )
-    assert kinds(front_end) == [SENSE, DUPLICATE]
-
-
 # ---------------------------------------------------------------------
 # Skip, continue and back
 # ---------------------------------------------------------------------
@@ -603,9 +559,6 @@ def test_continue_is_offered_only_at_the_duplicate_prompt(
     for decision in decisions:
         offered = Extra.CONTINUE in decision.extras
         assert offered is (decision.kind is DUPLICATE)
-        assert (Extra.OWN_MEANING in decision.extras) is (
-            decision.kind is SENSE
-        )
 
 
 def test_continue_is_refused_where_it_is_not_offered(
@@ -890,19 +843,3 @@ def test_slash_sense_repeated_in_one_run(slash_word: LookupIndexes) -> None:
     )
     assert kinds(front_end) == [SENSE, DUPLICATE]
     assert second == ResolveResult.skipped(DUPLICATE)
-
-
-# ---------------------------------------------------------------------
-# Own meaning with spaces, stored in Choices
-# ---------------------------------------------------------------------
-
-
-def test_stored_own_meaning_reaches_run_cards_without_spaces(
-    indexes: LookupIndexes,
-) -> None:
-    run_cards = RunCards()
-    lookup = combine_lookups(EMPTY_DECK, run_cards)
-    choices = Choices.from_dict({"own_meaning": " to climb up "})
-    result = resolve("昇る", choices, indexes, lookup)
-    run_cards.add(resolved_of(result))
-    assert [note.meaning for note in run_cards.notes] == ["to climb up"]
