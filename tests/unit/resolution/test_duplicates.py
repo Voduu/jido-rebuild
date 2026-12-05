@@ -21,7 +21,7 @@ import pytest
 from support.stub_deck_mirror import EMPTY_DECK, StubDeckMirror
 
 from jido.lookup.jmdict import Dictionary, Sense
-from jido.resolution.decisions import Resolved
+from jido.resolution.decisions import Resolved, SenseNumbers
 from jido.resolution.duplicates import (
     CombinedLookup,
     ExistingNote,
@@ -62,22 +62,34 @@ def deck_note(note_id: int, meaning: str) -> ExistingNote:
 
 
 def check(
-    new_meaning: str,
+    new: SenseNumbers | str,
     senses: Sequence[Sense],
     notes: list[ExistingNote],
-    own_meaning: bool = False,
     regenerating_note_id: int | None = None,
 ) -> list[int | None]:
-    """Return the note ids find_duplicates gives for 上る / のぼる."""
-    found = find_duplicates(
-        "上る",
-        "のぼる",
-        new_meaning,
-        senses,
-        StubDeckMirror(notes),
-        regenerating_note_id,
-        own_meaning=own_meaning,
-    )
+    """Return the note ids find_duplicates gives for 上る / のぼる.
+
+    `new` is the new card's selected sense numbers, or its own
+    meaning when it is a text.
+    """
+    if isinstance(new, str):
+        found = find_duplicates(
+            "上る",
+            "のぼる",
+            senses,
+            StubDeckMirror(notes),
+            regenerating_note_id,
+            own_meaning=new,
+        )
+    else:
+        found = find_duplicates(
+            "上る",
+            "のぼる",
+            senses,
+            StubDeckMirror(notes),
+            regenerating_note_id,
+            selected_senses=new,
+        )
     return [note.note_id for note in found]
 
 
@@ -184,18 +196,18 @@ def test_stored_meaning_is_unescaped_and_stripped(
 
 
 def test_same_sense_is_a_duplicate(noboru_senses: tuple[Sense, ...]) -> None:
-    assert check(SENSE_1, noboru_senses, [deck_note(101, SENSE_1)]) == [101]
+    assert check((1,), noboru_senses, [deck_note(101, SENSE_1)]) == [101]
 
 
 def test_other_sense_is_not_a_duplicate(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
-    assert check(SENSE_2, noboru_senses, [deck_note(101, SENSE_4)]) == []
+    assert check((2,), noboru_senses, [deck_note(101, SENSE_4)]) == []
 
 
 def test_free_text_is_a_duplicate(noboru_senses: tuple[Sense, ...]) -> None:
     notes = [deck_note(102, "to climb (a mountain)")]
-    assert check(SENSE_2, noboru_senses, notes) == [102]
+    assert check((2,), noboru_senses, notes) == [102]
 
 
 def test_partial_sense_text_is_free_text(
@@ -204,45 +216,45 @@ def test_partial_sense_text_is_free_text(
     # "to ascend; to go up" is not a whole sense, so the check cannot
     # tell, even for a new card made from sense 3.
     notes = [deck_note(103, "to ascend; to go up")]
-    assert check(SENSE_3, noboru_senses, notes) == [103]
+    assert check((3,), noboru_senses, notes) == [103]
 
 
 def test_new_card_with_several_senses_sharing_one(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(104, SENSE_3)]
-    assert check(f"{SENSE_1} / {SENSE_3}", noboru_senses, notes) == [104]
+    assert check((1, 3), noboru_senses, notes) == [104]
 
 
 def test_new_card_with_several_senses_sharing_none(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(104, SENSE_3)]
-    assert check(f"{SENSE_1} / {SENSE_2}", noboru_senses, notes) == []
+    assert check((1, 2), noboru_senses, notes) == []
 
 
 def test_existing_card_with_two_senses(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(105, f"{SENSE_2} / {SENSE_4}")]
-    assert check(SENSE_4, noboru_senses, notes) == [105]
-    assert check(SENSE_2, noboru_senses, notes) == [105]
-    assert check(SENSE_1, noboru_senses, notes) == []
-    assert check(f"{SENSE_1} / {SENSE_3}", noboru_senses, notes) == []
+    assert check((4,), noboru_senses, notes) == [105]
+    assert check((2,), noboru_senses, notes) == [105]
+    assert check((1,), noboru_senses, notes) == []
+    assert check((1, 3), noboru_senses, notes) == []
 
 
 def test_html_escaped_existing_meaning_matches() -> None:
     senses = [made_up_sense(1, ("R&D",)), made_up_sense(2, ("lab",))]
-    assert check("R&D", senses, [deck_note(106, "R&amp;D")]) == [106]
-    assert check("lab", senses, [deck_note(106, "R&amp;D")]) == []
+    assert check((1,), senses, [deck_note(106, "R&amp;D")]) == [106]
+    assert check((2,), senses, [deck_note(106, "R&amp;D")]) == []
 
 
 def test_whitespace_around_existing_meaning_is_ignored(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(107, f"  {SENSE_4}\n")]
-    assert check(SENSE_4, noboru_senses, notes) == [107]
-    assert check(SENSE_2, noboru_senses, notes) == []
+    assert check((4,), noboru_senses, notes) == [107]
+    assert check((2,), noboru_senses, notes) == []
 
 
 def test_several_notes_keep_their_order(
@@ -254,14 +266,75 @@ def test_several_notes_keep_their_order(
         deck_note(203, SENSE_1),
         deck_note(204, f"{SENSE_1} / {SENSE_4}"),
     ]
-    assert check(SENSE_1, noboru_senses, notes) == [201, 203, 204]
+    assert check((1,), noboru_senses, notes) == [201, 203, 204]
 
 
-def test_new_meaning_that_is_not_made_of_senses_is_an_error(
+def test_new_card_with_two_senses_of_the_same_text() -> None:
+    # Sense 1 and sense 2 share a text, so a note holding that text
+    # is read as both, and a new card with sense 2 meets it.
+    senses = [
+        made_up_sense(1, ("to open",)),
+        made_up_sense(2, ("to open",)),
+        made_up_sense(3, ("to bloom",)),
+    ]
+    assert check((2,), senses, [deck_note(108, "to open")]) == [108]
+    assert check((3,), senses, [deck_note(108, "to open")]) == []
+
+
+# A made-up entry whose first sense has a gloss with " / " inside it.
+SLASH_SENSES = [
+    made_up_sense(1, ("either / or", "one of two")),
+    made_up_sense(2, ("both",)),
+]
+SLASH_SENSE_1 = "either / or; one of two"
+
+
+def test_new_card_with_a_slash_in_a_gloss() -> None:
+    # The new card's senses come from their numbers, so the " / "
+    # inside the gloss is never split.
+    assert check((1,), SLASH_SENSES, [deck_note(109, "both")]) == []
+    assert check((2,), SLASH_SENSES, [deck_note(109, "both")]) == [109]
+    assert check((1, 2), SLASH_SENSES, [deck_note(109, "both")]) == [109]
+
+
+def test_existing_meaning_with_a_slash_in_a_gloss_is_free_text() -> None:
+    # Only the text of an existing note is stored, so it is split on
+    # " / ": "either" is no sense text, so the note is free text and
+    # raises the prompt for every new card of the word.
+    assert senses_in_meaning(SLASH_SENSE_1, SLASH_SENSES) is None
+    note = deck_note(110, SLASH_SENSE_1)
+    assert check((1,), SLASH_SENSES, [note]) == [110]
+    assert check((2,), SLASH_SENSES, [note]) == [110]
+
+
+@pytest.mark.parametrize(
+    ("selected", "message"),
+    [
+        ((99,), "sense 99 is not a sense of the entry"),
+        ((1, 99), "sense 99 is not a sense of the entry"),
+        ((), "selected senses or an own meaning"),
+    ],
+)
+def test_selected_senses_must_belong_to_the_entry(
+    noboru_senses: tuple[Sense, ...], selected: SenseNumbers, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        check(selected, noboru_senses, [])
+
+
+def test_senses_and_own_meaning_together_are_an_error(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
-    with pytest.raises(ValueError, match="not made of senses"):
-        check("to climb (a mountain)", noboru_senses, [])
+    with pytest.raises(ValueError, match="selected senses or an own"):
+        find_duplicates(
+            "上る",
+            "のぼる",
+            noboru_senses,
+            EMPTY_DECK,
+            None,
+            selected_senses=(1,),
+            own_meaning="mine",
+        )
 
 
 # ---------------------------------------------------------------------
@@ -273,28 +346,21 @@ def test_own_meaning_equal_to_existing_is_a_duplicate(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(301, "to climb (a mountain)")]
-    assert check(
-        "to climb (a mountain)", noboru_senses, notes, own_meaning=True
-    ) == [301]
+    assert check("to climb (a mountain)", noboru_senses, notes) == [301]
 
 
 def test_own_meaning_against_entry_senses_is_not_a_duplicate(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(302, SENSE_1), deck_note(303, f"{SENSE_2} / {SENSE_4}")]
-    assert (
-        check("to climb (a mountain)", noboru_senses, notes, own_meaning=True)
-        == []
-    )
+    assert check("to climb (a mountain)", noboru_senses, notes) == []
 
 
 def test_own_meaning_against_other_free_text_is_a_duplicate(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(304, "to go uphill")]
-    assert check(
-        "to climb (a mountain)", noboru_senses, notes, own_meaning=True
-    ) == [304]
+    assert check("to climb (a mountain)", noboru_senses, notes) == [304]
 
 
 def test_own_meaning_equal_to_a_sense_text(
@@ -303,16 +369,14 @@ def test_own_meaning_equal_to_a_sense_text(
     # The typed text is the sense identity, so it matches the same
     # text, even when that text is a sense of the entry.
     notes = [deck_note(305, SENSE_4), deck_note(306, SENSE_1)]
-    assert check(SENSE_4, noboru_senses, notes, own_meaning=True) == [305]
+    assert check(SENSE_4, noboru_senses, notes) == [305]
 
 
 def test_own_meaning_compared_without_outer_spaces(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(307, "to climb &amp; descend ")]
-    assert check(
-        " to climb & descend", noboru_senses, notes, own_meaning=True
-    ) == [307]
+    assert check(" to climb & descend", noboru_senses, notes) == [307]
 
 
 # ---------------------------------------------------------------------
@@ -324,25 +388,21 @@ def test_note_under_regeneration_is_not_its_own_duplicate(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(401, SENSE_1)]
-    assert check(SENSE_1, noboru_senses, notes, regenerating_note_id=401) == []
+    assert check((1,), noboru_senses, notes, regenerating_note_id=401) == []
 
 
 def test_other_note_still_counts_during_regeneration(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(401, SENSE_1), deck_note(402, SENSE_1)]
-    assert check(SENSE_1, noboru_senses, notes, regenerating_note_id=401) == [
-        402
-    ]
+    assert check((1,), noboru_senses, notes, regenerating_note_id=401) == [402]
 
 
 def test_regenerating_an_unknown_note_changes_nothing(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(401, SENSE_1)]
-    assert check(SENSE_1, noboru_senses, notes, regenerating_note_id=999) == [
-        401
-    ]
+    assert check((1,), noboru_senses, notes, regenerating_note_id=999) == [401]
 
 
 def test_run_cards_stay_during_regeneration(
@@ -350,7 +410,7 @@ def test_run_cards_stay_during_regeneration(
 ) -> None:
     run_note = ExistingNote(None, "上る", "のぼる", SENSE_1, this_run=True)
     assert check(
-        SENSE_1, noboru_senses, [run_note], regenerating_note_id=401
+        (1,), noboru_senses, [run_note], regenerating_note_id=401
     ) == [None]
 
 
@@ -369,7 +429,7 @@ def test_expression_and_reading_must_both_be_equal(
         ExistingNote(4, "上る ", "のぼる", SENSE_1, this_run=False),
         ExistingNote(5, "上る", "のぼる", SENSE_1, this_run=False),
     ]
-    assert check(SENSE_1, noboru_senses, notes) == [5]
+    assert check((1,), noboru_senses, notes) == [5]
 
 
 def test_notes_matching_is_exact() -> None:
@@ -391,11 +451,10 @@ def test_empty_deck_has_no_duplicates(
     found = find_duplicates(
         "上る",
         "のぼる",
-        SENSE_1,
         noboru_senses,
         EMPTY_DECK,
         None,
-        own_meaning=False,
+        selected_senses=(1,),
     )
     assert found == ()
 

@@ -110,7 +110,8 @@ class Choices:
     out again on every call, so it never appears here.
 
     The sense choice is either `senses` (one or more sense numbers)
-    or `own_meaning` (a meaning the user typed), never both.
+    or `own_meaning` (a meaning the user typed, stored without the
+    whitespace around it), never both.
     `duplicate` holds "continue" once the user chose to make the card
     despite a duplicate. `skipped_at` is the skip marker: the kind of
     the decision the user skipped.
@@ -123,6 +124,18 @@ class Choices:
     duplicate: DuplicateChoice | None = None
     sentence_sense: int | None = None
     skipped_at: DecisionKind | None = None
+
+    def __post_init__(self) -> None:
+        """Remove the whitespace around an own meaning.
+
+        Done here, so the text is stripped whichever route it took:
+        an answer, from_dict() on the stateless route, or a direct
+        construction. A meaning that is blank becomes "", which the
+        resolver refuses.
+        """
+        if self.own_meaning is not None:
+            # The dataclass is frozen, so the field is set this way.
+            object.__setattr__(self, "own_meaning", self.own_meaning.strip())
 
     def choice_for(self, kind: DecisionKind) -> object:
         """Return the stored choice for one kind, or None.

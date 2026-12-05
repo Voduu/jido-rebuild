@@ -813,3 +813,96 @@ def test_duplicate_option_round_trip() -> None:
     option = DuplicateOption(None, "登る", "のぼる", "x", this_run=True)
     assert DuplicateOption.from_dict(option.to_dict()) == option
     assert option.value is None
+
+
+# ---------------------------------------------------------------------
+# A gloss with " / " inside it (made-up entry)
+# ---------------------------------------------------------------------
+
+SLASH_ID = 9300004  # 双択 / そうたく: a gloss "either / or"
+SLASH_SENSE_1 = "either / or; one of two"
+SLASH_SENSE_2 = "both"
+
+
+@pytest.fixture
+def slash_word(tmp_path: Path) -> LookupIndexes:
+    return build(
+        tmp_path,
+        [
+            entry(
+                str(SLASH_ID),
+                ["双択"],
+                ["そうたく"],
+                [sense(["either / or", "one of two"]), sense(["both"])],
+            )
+        ],
+    )
+
+
+def test_sense_with_a_slash_in_a_gloss_resolves(
+    slash_word: LookupIndexes,
+) -> None:
+    result = resolve("双択", Choices(senses=(1,)), slash_word, EMPTY_DECK)
+    resolved = resolved_of(result)
+    assert resolved.meaning == SLASH_SENSE_1
+    assert resolved.sense_numbers == (1,)
+
+
+def test_both_senses_with_a_slash_in_a_gloss_resolve(
+    slash_word: LookupIndexes,
+) -> None:
+    choices = Choices(senses=(1, 2), sentence_sense=1)
+    resolved = resolved_of(resolve("双択", choices, slash_word, EMPTY_DECK))
+    assert resolved.meaning == f"{SLASH_SENSE_1} / {SLASH_SENSE_2}"
+
+
+def test_slash_sense_against_another_sense_is_no_duplicate(
+    slash_word: LookupIndexes,
+) -> None:
+    lookup = deck((801, "双択", "そうたく", SLASH_SENSE_2))
+    result = resolve("双択", Choices(senses=(1,)), slash_word, lookup)
+    assert resolved_of(result).sense_numbers == (1,)
+
+
+def test_slash_sense_card_meets_the_same_sense_as_free_text(
+    slash_word: LookupIndexes,
+) -> None:
+    # The stored note is split on " / ", so its "either" part is no
+    # sense text: the note is free text and raises the prompt.
+    lookup = deck((802, "双択", "そうたく", SLASH_SENSE_1))
+    result = resolve("双択", Choices(senses=(2,)), slash_word, lookup)
+    decision = decision_of(result)
+    assert decision.kind is DUPLICATE
+    assert decision.option_values() == [802]
+
+
+def test_slash_sense_repeated_in_one_run(slash_word: LookupIndexes) -> None:
+    run_cards = RunCards()
+    first, _ = run(
+        "双択", slash_word, [choose(SENSE, (1,))], run_cards=run_cards
+    )
+    assert resolved_of(first).meaning == SLASH_SENSE_1
+    second, front_end = run(
+        "双択",
+        slash_word,
+        [choose(SENSE, (1,)), Answer.skip()],
+        run_cards=run_cards,
+    )
+    assert kinds(front_end) == [SENSE, DUPLICATE]
+    assert second == ResolveResult.skipped(DUPLICATE)
+
+
+# ---------------------------------------------------------------------
+# Own meaning with spaces, stored in Choices
+# ---------------------------------------------------------------------
+
+
+def test_stored_own_meaning_reaches_run_cards_without_spaces(
+    indexes: LookupIndexes,
+) -> None:
+    run_cards = RunCards()
+    lookup = combine_lookups(EMPTY_DECK, run_cards)
+    choices = Choices.from_dict({"own_meaning": " to climb up "})
+    result = resolve("昇る", choices, indexes, lookup)
+    run_cards.add(resolved_of(result))
+    assert [note.meaning for note in run_cards.notes] == ["to climb up"]

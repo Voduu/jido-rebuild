@@ -1,7 +1,7 @@
 """The readings the reading prompt offers for one match.
 
-readings_for (lookup/matching.py) returns the readings that apply to
-the typed form. This module narrows them twice:
+readings_for (matching.py) returns the readings that apply to the
+typed form. This module narrows them twice:
 
 1. A reading with no sense (senses_for gives nothing) is dropped,
    because the user could not finish a card with it.
@@ -15,11 +15,15 @@ The twin must itself be offered. So a variant is hidden only when
 its twin is there to choose instead, and the list never becomes
 empty through this rule. Kana input offers only the typed reading,
 so typing アガる keeps アガる.
+
+The lookup chain (chain.py) keeps a match only when this function
+offers it a reading, and the reading and entry prompts list what it
+returns, so a match that leaves the chain always has a reading.
 """
 
 from ..kana import contains_katakana, katakana_to_hiragana
-from ..lookup.jmdict import KanaForm
-from ..lookup.matching import Match, readings_for, senses_for
+from .jmdict import KanaForm
+from .matching import Match, readings_for, senses_for
 
 
 def offered_readings(match: Match) -> tuple[KanaForm, ...]:

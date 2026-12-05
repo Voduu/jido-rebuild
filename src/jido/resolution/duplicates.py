@@ -23,7 +23,12 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from ..lookup.jmdict import Sense
-from .decisions import GLOSS_SEPARATOR, SENSE_SEPARATOR, Resolved
+from .decisions import (
+    GLOSS_SEPARATOR,
+    SENSE_SEPARATOR,
+    Resolved,
+    SenseNumbers,
+)
 
 SenseNumberSet = frozenset[int]
 
@@ -140,50 +145,83 @@ def notes_matching(
 def find_duplicates(
     expression: str,
     reading: str,
-    new_meaning: str,
     entry_senses: Sequence[Sense],
     lookup: DeckLookup,
     regenerating_note_id: int | None,
     *,
-    own_meaning: bool,
+    selected_senses: SenseNumbers = (),
+    own_meaning: str | None = None,
 ) -> tuple[ExistingNote, ...]:
     """Return the existing notes that should raise the prompt.
 
-    `new_meaning` is the new card's Meaning: its selected senses
-    joined as Resolved.meaning joins them, or the text the user typed
-    when `own_meaning` is True. `entry_senses` are all the senses of
-    the chosen entry. The note whose id is `regenerating_note_id` is
-    never its own duplicate and is left out.
+    The new card is given by exactly one of `selected_senses` (the
+    numbers of its senses) and `own_meaning` (the text the user
+    typed); giving both or neither raises ValueError. `entry_senses`
+    are all the senses of the chosen entry. The note whose id is
+    `regenerating_note_id` is never its own duplicate and is left
+    out.
 
     For a card made from senses, a note is a duplicate when its
     Meaning shares a sense with the new card, or when its Meaning is
     free text. For an own meaning, the typed text is the sense: a
     note is a duplicate when its Meaning equals that text or is free
     text, and not when it is made of senses of the entry.
+
+    The new card's senses come from their numbers, not from its
+    joined Meaning, so a gloss that contains SENSE_SEPARATOR does not
+    break the check. An existing note keeps only its text, so its
+    Meaning is still split on SENSE_SEPARATOR.
     """
+    has_senses = bool(selected_senses)
+    has_own_meaning = own_meaning is not None
+    if has_senses == has_own_meaning:
+        message = "give either selected senses or an own meaning"
+        raise ValueError(message)
     candidates = [
         note
         for note in lookup.matching(expression, reading)
         if note.note_id is None or note.note_id != regenerating_note_id
     ]
-    if own_meaning:
-        own_text = new_meaning.strip()
+    if own_meaning is not None:
+        own_text = own_meaning.strip()
         return tuple(
             note
             for note in candidates
             if is_own_meaning_duplicate(note, own_text, entry_senses)
         )
-    selected = senses_in_meaning(new_meaning, entry_senses)
-    if selected is None:
-        message = (
-            f"the new meaning {new_meaning!r} is not made of senses of "
-            f"the entry"
-        )
-        raise ValueError(message)
+    selected = senses_sharing_text(selected_senses, entry_senses)
     return tuple(
         note
         for note in candidates
         if is_sense_duplicate(note, selected, entry_senses)
+    )
+
+
+def senses_sharing_text(
+    selected_senses: SenseNumbers, entry_senses: Sequence[Sense]
+) -> SenseNumberSet:
+    """Return the selected senses and the senses with the same text.
+
+    The new card's sense texts are built from the selected numbers.
+    A sense whose full text equals one of them counts as selected
+    too, as senses_in_meaning counts a stored text as each sense
+    that has it. A number that is not a sense of the entry raises
+    ValueError.
+    """
+    text_by_number = {
+        sense.number: GLOSS_SEPARATOR.join(sense.glosses)
+        for sense in entry_senses
+    }
+    selected_texts = set()
+    for number in selected_senses:
+        if number not in text_by_number:
+            message = f"sense {number} is not a sense of the entry"
+            raise ValueError(message)
+        selected_texts.add(text_by_number[number])
+    return frozenset(
+        number
+        for number, text in text_by_number.items()
+        if text in selected_texts
     )
 
 

@@ -278,6 +278,33 @@ def test_from_dict_reads_null_as_not_made() -> None:
     assert Choices.from_dict(data) == Choices()
 
 
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        (" to eat ", "to eat"),
+        ("to eat\n", "to eat"),
+        ("\tto eat", "to eat"),
+        ("\u3000to eat\u3000", "to eat"),
+        ("to  eat", "to  eat"),  # inner spaces stay
+        ("to eat", "to eat"),
+    ],
+)
+def test_own_meaning_is_stripped_in_choices(
+    stored: str, expected: str
+) -> None:
+    from_json = Choices.from_dict({"own_meaning": stored})
+    built = Choices(own_meaning=stored)
+    assert from_json.own_meaning == expected
+    assert built.own_meaning == expected
+    assert built.to_dict() == {"own_meaning": expected}
+
+
+def test_blank_own_meaning_is_stored_as_empty_text() -> None:
+    # Choices holds it; the resolver refuses it as blank.
+    assert Choices(own_meaning="   ").own_meaning == ""
+    assert Choices().own_meaning is None
+
+
 def test_from_dict_accepts_zero_and_negative_numbers() -> None:
     # The type is checked here; whether the number is offered is the
     # resolver's check.

@@ -13,7 +13,7 @@ from support.made_up_jmdict import build, entry, reading, sense
 from jido.lookup.index import LookupIndexes
 from jido.lookup.kana_fallback import find_kana_fallback_matches
 from jido.lookup.matching import Match, find_matches, readings_for
-from jido.resolution.readings import is_katakana_variant, offered_readings
+from jido.lookup.readings import is_katakana_variant, offered_readings
 
 AGARU_ID = "1352290"
 OISHII_ID = "1486650"

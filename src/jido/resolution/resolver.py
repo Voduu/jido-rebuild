@@ -30,6 +30,7 @@ from ..lookup.chain import find_word_matches
 from ..lookup.index import LookupIndexes
 from ..lookup.matching import Match, senses_for
 from ..lookup.ordering import is_common_entry
+from ..lookup.readings import offered_readings
 from .decisions import (
     DECISION_ORDER,
     SENSE_SEPARATOR,
@@ -48,7 +49,6 @@ from .decisions import (
     SenseOption,
 )
 from .duplicates import DeckLookup, ExistingNote, find_duplicates
-from .readings import offered_readings
 
 # The first gloss shown at the entry prompt, when a sense has none.
 NO_GLOSS = ""
@@ -65,6 +65,11 @@ class SenseSelection:
 
     selected: tuple[SenseOption, ...]
     own_meaning: str | None
+
+    @property
+    def sense_numbers(self) -> SenseNumbers:
+        """Return the numbers of the selected senses, in order."""
+        return tuple(option.number for option in self.selected)
 
     @property
     def card_meaning(self) -> str:
@@ -89,7 +94,7 @@ def resolve(
     `regenerating_note_id` is left out of it (design doc 4.6).
     """
     check_choice_shapes(choices)
-    matches = find_word_matches(word, indexes)
+    matches = matches_with_readings(find_word_matches(word, indexes))
     if not matches:
         if choices.has_user_choice():
             message = f"{word!r} matched nothing, so it takes no choices"
@@ -123,6 +128,18 @@ def resolve(
     return ResolveResult.resolved_as(
         resolved_with_senses(match, reading, selection, sentence_sense)
     )
+
+
+def matches_with_readings(matches: tuple[Match, ...]) -> tuple[Match, ...]:
+    """Return the matches that offer at least one reading, in order.
+
+    A safeguard: the lookup chain already drops a match that offers
+    no reading, with the same offered_readings(). Without a reading,
+    the reading stage would have nothing to take and the entry prompt
+    no first gloss to show, so such a match is never offered, and a
+    word left with none gives no_match.
+    """
+    return tuple(match for match in matches if offered_readings(match))
 
 
 # ---------------------------------------------------------------------
@@ -188,15 +205,24 @@ def check_duplicates(
     With no duplicate, a stored duplicate choice is refused, because
     the decision was never asked.
     """
-    duplicates = find_duplicates(
-        match.typed_form,
-        reading,
-        selection.card_meaning,
-        match.entry.senses,
-        lookup,
-        regenerating_note_id,
-        own_meaning=selection.own_meaning is not None,
-    )
+    if selection.own_meaning is not None:
+        duplicates = find_duplicates(
+            match.typed_form,
+            reading,
+            match.entry.senses,
+            lookup,
+            regenerating_note_id,
+            own_meaning=selection.own_meaning,
+        )
+    else:
+        duplicates = find_duplicates(
+            match.typed_form,
+            reading,
+            match.entry.senses,
+            lookup,
+            regenerating_note_id,
+            selected_senses=selection.sense_numbers,
+        )
     if not duplicates:
         if choices.duplicate is not None:
             message = (
@@ -475,7 +501,7 @@ def resolved_with_senses(
         reading=reading,
         meaning=selection.card_meaning,
         sentence_meaning=sentence_sense.meaning,
-        sense_numbers=tuple(option.number for option in selection.selected),
+        sense_numbers=selection.sense_numbers,
         own_meaning=False,
     )
 

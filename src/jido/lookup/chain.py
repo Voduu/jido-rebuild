@@ -9,12 +9,14 @@ something to show ends the chain:
 4. the kana fallback on the stem.
 
 After each step, a match is kept only when it has something to show:
-at least one reading, and at least one sense for one of those
-readings. A step whose matches are all dropped counts as a step that
-found nothing, so the next step runs. Without this filter, a
+offered_readings (readings.py), the function the reading and entry
+prompts use, offers it at least one reading. That function keeps
+only readings with a sense, so a kept match has a reading and a
+sense for it. A step whose matches are all dropped counts as a step
+that found nothing, so the next step runs. Without this filter, a
 usually-kana entry whose `uk` senses apply to other readings, or a
-search-only kanji spelling that no reading applies to, would end the
-chain with a match the user cannot build a card from.
+kanji spelling that `restr` or `stagk` rule out for every reading,
+would end the chain with a match the user cannot build a card from.
 
 The winning step's matches are put in entry-prompt order. The step
 functions are unchanged by the filter; it lives here only.
@@ -24,8 +26,9 @@ from collections.abc import Callable
 
 from .index import LookupIndexes
 from .kana_fallback import find_kana_fallback_matches
-from .matching import Match, find_matches, readings_for, senses_for
+from .matching import Match, find_matches
 from .ordering import order_matches
+from .readings import offered_readings
 from .suffix import find_suffix_kana_matches, find_suffix_matches
 
 LookupStep = Callable[[str, LookupIndexes], tuple[Match, ...]]
@@ -46,14 +49,14 @@ def lookup_steps() -> tuple[LookupStep, ...]:
 
 
 def has_something_to_show(match: Match) -> bool:
-    """Return True when the match has a reading with a sense.
+    """Return True when the reading prompt offers the match a reading.
 
     A match with no reading, or whose readings each have no sense,
     gives the user nothing to choose at the reading or sense prompt.
+    The same function decides what the prompts offer, so the filter
+    and the prompts never disagree.
     """
-    return any(
-        senses_for(match, reading.text) for reading in readings_for(match)
-    )
+    return bool(offered_readings(match))
 
 
 def keep_matches_to_show(matches: tuple[Match, ...]) -> tuple[Match, ...]:

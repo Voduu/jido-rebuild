@@ -12,10 +12,12 @@ followed by a reading decision, which the extract lacks.
 from pathlib import Path
 
 import pytest
-from support.made_up_jmdict import build, entry, sense
+from support.made_up_jmdict import build, entry, reading, sense
 from support.stub_deck_mirror import EMPTY_DECK
 
 from jido.lookup.index import LookupIndexes
+from jido.lookup.matching import find_matches
+from jido.resolution import resolver
 from jido.resolution.decisions import (
     Choices,
     Decision,
@@ -604,3 +606,161 @@ def test_go_back_returns_new_choices(indexes: LookupIndexes) -> None:
     choices = Choices(entry_id=1, reading="よみ")
     go_back(choices)
     assert choices == Choices(entry_id=1, reading="よみ")
+
+
+# ---------------------------------------------------------------------
+# Matches with no reading to offer
+# ---------------------------------------------------------------------
+
+# Made-up ids for kanji spellings that no reading can be offered for.
+YOROI_ID = 9300001  # 甲 and 鎧: よろい applies to 鎧 only (restr)
+TSUBAME_ID = 9300002  # 乙 and 鳦: the one sense is for 鳦 (stagk)
+KOU_ONLY_ID = 9300003  # 甲 / こう: a normal entry
+OTSU_ONLY_ID = 9300004  # 乙 / おつ: a normal entry
+
+
+def restricted_entries() -> list[dict[str, object]]:
+    """Return the two entries whose 甲 and 乙 offer no reading."""
+    return [
+        entry(
+            str(YOROI_ID),
+            ["甲", "鎧"],
+            [reading("よろい", applies_to_kanji=["鎧"])],
+            [sense(["armour"])],
+        ),
+        entry(
+            str(TSUBAME_ID),
+            ["乙", "鳦"],
+            ["おつ"],
+            [sense(["swallow (bird)"], kanji=["鳦"])],
+        ),
+    ]
+
+
+@pytest.fixture
+def restricted_only(tmp_path: Path) -> LookupIndexes:
+    return build(tmp_path, restricted_entries())
+
+
+@pytest.fixture
+def restricted_among_others(tmp_path: Path) -> LookupIndexes:
+    return build(
+        tmp_path,
+        [
+            *restricted_entries(),
+            entry(str(KOU_ONLY_ID), ["甲"], ["こう"], [sense(["first"])]),
+            entry(str(OTSU_ONLY_ID), ["乙"], ["おつ"], [sense(["second"])]),
+        ],
+    )
+
+
+@pytest.mark.parametrize("word", ["甲", "乙"])
+def test_only_match_with_no_reading_is_no_match(
+    restricted_only: LookupIndexes, word: str
+) -> None:
+    assert resolve(word, Choices(), restricted_only) == (
+        ResolveResult.no_match(word)
+    )
+
+
+@pytest.mark.parametrize(
+    ("word", "entry_id", "meaning"),
+    [("甲", KOU_ONLY_ID, "first"), ("乙", OTSU_ONLY_ID, "second")],
+)
+def test_match_with_no_reading_is_left_out_of_the_entries(
+    restricted_among_others: LookupIndexes,
+    word: str,
+    entry_id: int,
+    meaning: str,
+) -> None:
+    # The restricted entry is not offered, so the other entry is the
+    # only one and is chosen without an entry prompt.
+    resolved = resolved_of(resolve(word, Choices(), restricted_among_others))
+    assert resolved.entry_id == entry_id
+    assert resolved.meaning == meaning
+
+
+@pytest.mark.parametrize("word", ["甲", "乙"])
+def test_restricted_spellings_resolve_their_own_entry(
+    restricted_only: LookupIndexes, word: str
+) -> None:
+    # The other spelling of each entry still resolves.
+    other = {"甲": "鎧", "乙": "鳦"}[word]
+    resolved = resolved_of(resolve(other, Choices(), restricted_only))
+    assert resolved.entry_id in {YOROI_ID, TSUBAME_ID}
+
+
+def unfiltered_chain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the resolver use the first lookup without the chain filter.
+
+    This reaches the resolver's own safeguard, which the chain filter
+    otherwise keeps a match from ever needing.
+    """
+    monkeypatch.setattr(resolver, "find_word_matches", find_matches)
+
+
+@pytest.mark.parametrize("word", ["甲", "乙"])
+def test_safeguard_only_match_with_no_reading_is_no_match(
+    restricted_only: LookupIndexes,
+    monkeypatch: pytest.MonkeyPatch,
+    word: str,
+) -> None:
+    unfiltered_chain(monkeypatch)
+    assert resolve(word, Choices(), restricted_only) == (
+        ResolveResult.no_match(word)
+    )
+
+
+@pytest.mark.parametrize(
+    ("word", "entry_id"), [("甲", KOU_ONLY_ID), ("乙", OTSU_ONLY_ID)]
+)
+def test_safeguard_drops_a_match_with_no_reading(
+    restricted_among_others: LookupIndexes,
+    monkeypatch: pytest.MonkeyPatch,
+    word: str,
+    entry_id: int,
+) -> None:
+    unfiltered_chain(monkeypatch)
+    resolved = resolved_of(resolve(word, Choices(), restricted_among_others))
+    assert resolved.entry_id == entry_id
+
+
+def test_safeguard_with_a_stored_choice_refuses_the_choices(
+    restricted_only: LookupIndexes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A word left with no match takes no choices, as for any word
+    # that matched nothing.
+    unfiltered_chain(monkeypatch)
+    with pytest.raises(InvalidChoicesError, match="matched nothing"):
+        resolve("甲", Choices(entry_id=YOROI_ID), restricted_only)
+
+
+# ---------------------------------------------------------------------
+# Own meaning with spaces around it, stored in Choices
+# ---------------------------------------------------------------------
+
+
+def test_stored_own_meaning_is_resolved_without_spaces(
+    indexes: LookupIndexes,
+) -> None:
+    choices = Choices.from_dict({"own_meaning": "  to rise in rank \n"})
+    resolved = resolved_of(resolve("昇る", choices, indexes))
+    assert resolved.meaning == "to rise in rank"
+    assert resolved.sentence_meaning == "to rise in rank"
+
+
+def test_directly_built_own_meaning_is_resolved_without_spaces(
+    indexes: LookupIndexes,
+) -> None:
+    resolved = resolved_of(
+        resolve("昇る", Choices(own_meaning="\tto rise "), indexes)
+    )
+    assert resolved.meaning == "to rise"
+
+
+@pytest.mark.parametrize("blank", ["", " ", "\t\n", "　"])
+def test_stored_blank_own_meaning_is_refused(
+    indexes: LookupIndexes, blank: str
+) -> None:
+    with pytest.raises(InvalidChoicesError, match="blank"):
+        resolve("昇る", Choices.from_dict({"own_meaning": blank}), indexes)
