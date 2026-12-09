@@ -18,6 +18,7 @@ from support.import_scan import (
     ImportFinding,
     boundary_problems,
     classification_problems,
+    group_overlap_problems,
     module_exists,
     scan_core,
     scan_file,
@@ -32,7 +33,8 @@ ROOT_PACKAGE = "jido"
 
 # Every top-level name under src/jido/ belongs to exactly one of the
 # four groups below; test_every_top_level_name_is_classified fails
-# for a name in none of them.
+# for a name in none of them, and test_no_name_is_in_two_groups for
+# a name in more than one.
 
 # The Japanese-specific modules; each name covers its submodules.
 # jido.cards (slice 2) is planned and listed already. A later slice
@@ -51,6 +53,9 @@ CORE_PACKAGES = (
     "jido.audio",
     "jido.export",
     "jido.runlog",
+    # The settings loader reads jido.toml. It is shared code, so it
+    # must not import Japanese-specific modules.
+    "jido.settings",
 )
 
 # Not scanned: these wire the pieces together, so they may import
@@ -59,7 +64,6 @@ WIRING_MODULES = (
     "jido.pipeline",
     "jido.server",
     "jido.cli",
-    "jido.settings",
 )
 
 # Not scanned: folders of data files, not Python code.
@@ -69,8 +73,9 @@ OTHER_MODULES = (
 )
 
 # The names from the layout in design doc 11.10 that do not exist
-# yet. A name listed here may be missing; once it exists it is
-# checked like any other name, so remove it when its slice lands.
+# yet. A name listed here may be missing. Once it exists,
+# test_every_top_level_name_is_classified fails until the name is
+# removed from this list; the package is scanned either way.
 # jido.sentences has no group yet (its Japanese parts are split off
 # in slice 3 or 7), so when it lands it fails as unclassified until
 # that is decided.
@@ -88,6 +93,15 @@ NOT_YET_BUILT = (
     "jido.server",  # slice 6
     "jido.cli",  # slice 8
 )
+
+# The four groups by name, for the overlap check. NOT_YET_BUILT is
+# not one of them: its names belong to a group as well, by design.
+GROUPS = {
+    "CORE_PACKAGES": CORE_PACKAGES,
+    "JAPANESE_SPECIFIC": JAPANESE_SPECIFIC,
+    "WIRING_MODULES": WIRING_MODULES,
+    "OTHER_MODULES": OTHER_MODULES,
+}
 
 CLASSIFIED = (
     *CORE_PACKAGES,
@@ -149,6 +163,11 @@ def test_every_top_level_name_is_classified() -> None:
     problems = classification_problems(
         SOURCE_ROOT, ROOT_PACKAGE, CLASSIFIED, NOT_YET_BUILT
     )
+    assert not problems, "\n".join(problems)
+
+
+def test_no_name_is_in_two_groups() -> None:
+    problems = group_overlap_problems(GROUPS)
     assert not problems, "\n".join(problems)
 
 
@@ -356,6 +375,20 @@ def test_scan_core_leaves_packages_outside_the_core(tmp_path: Path) -> None:
     assert scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE) == []
 
 
+def test_settings_loader_is_scanned_as_core(tmp_path: Path) -> None:
+    # Uses the real groups: the settings loader is shared code, so a
+    # settings.py that imports jido.kana is a leak.
+    write_module(
+        tmp_path,
+        "jido/settings.py",
+        "from .kana import katakana_to_hiragana\n",
+    )
+    findings = scan_core(tmp_path, CORE_PACKAGES, JAPANESE_SPECIFIC)
+    assert boundary_problems(findings, {}) == [
+        "jido/settings.py:1 imports jido.kana (not on the allowlist)"
+    ]
+
+
 # ---------------------------------------------------------------------
 # Classifying the top-level names on made-up source trees
 # ---------------------------------------------------------------------
@@ -397,6 +430,10 @@ def unclassified_message(name: str) -> str:
     )
 
 
+def still_listed_message(name: str) -> str:
+    return f"{name} now exists: remove it from NOT_YET_BUILT"
+
+
 def test_top_level_names_lists_folders_and_module_files(
     tmp_path: Path,
 ) -> None:
@@ -432,6 +469,26 @@ def test_top_level_names_counts_a_folder_without_init(
     (tmp_path / "jido" / "prompts").mkdir()
     (tmp_path / "jido" / "prompts" / "system_prompt.txt").touch()
     assert "jido.prompts" in top_level_names(tmp_path, MADE_UP_ROOT)
+
+
+def test_top_level_names_ignores_hidden_names(tmp_path: Path) -> None:
+    # Tool folders such as .mypy_cache are not modules.
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / ".mypy_cache" / "3.12").mkdir(parents=True)
+    (tmp_path / "jido" / ".hidden.py").touch()
+    assert top_level_names(tmp_path, MADE_UP_ROOT) == [
+        "jido.kana",
+        "jido.lookup",
+        "jido.resolution",
+    ]
+
+
+def test_hidden_folder_is_not_a_classification_problem(
+    tmp_path: Path,
+) -> None:
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / ".mypy_cache").mkdir()
+    assert classify(tmp_path) == []
 
 
 def test_classified_tree_passes(tmp_path: Path) -> None:
@@ -500,12 +557,45 @@ def test_missing_not_yet_built_name_is_skipped(tmp_path: Path) -> None:
     assert scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE) == []
 
 
+def test_existing_not_yet_built_name_fails(tmp_path: Path) -> None:
+    # jido.db has been built but is still in NOT_YET_BUILT.
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/db/store.py", "import os\n")
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def test_existing_not_yet_built_module_file_fails(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/db.py", "import os\n")
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def test_existing_not_yet_built_data_folder_fails(tmp_path: Path) -> None:
+    # A data folder counts as built too.
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / "prompts").mkdir()
+    assert classify(tmp_path) == [still_listed_message("jido.prompts")]
+
+
+def test_every_existing_not_yet_built_name_is_reported(
+    tmp_path: Path,
+) -> None:
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/pipeline.py", "import os\n")
+    write_module(tmp_path, "jido/db/store.py", "import os\n")
+    assert classify(tmp_path) == [
+        still_listed_message("jido.db"),
+        still_listed_message("jido.pipeline"),
+    ]
+
+
 def test_existing_not_yet_built_name_is_scanned(tmp_path: Path) -> None:
-    # jido.db has been built but is still in NOT_YET_BUILT: it passes
-    # the classification check and is scanned like any core package.
+    # jido.db has been built but is still in NOT_YET_BUILT: the
+    # classification check reports it, and it is still scanned like
+    # any core package.
     write_classified_tree(tmp_path)
     write_module(tmp_path, "jido/db/store.py", "from ..kana import x\n")
-    assert classify(tmp_path) == []
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
     findings = scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE)
     assert boundary_problems(findings, {}) == [
         "jido/db/store.py:1 imports jido.kana (not on the allowlist)"
@@ -517,7 +607,7 @@ def test_existing_not_yet_built_module_file_is_scanned(
 ) -> None:
     write_classified_tree(tmp_path)
     write_module(tmp_path, "jido/db.py", "import jido.lookup.chain\n")
-    assert classify(tmp_path) == []
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
     findings = scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE)
     assert [(item.file, item.module) for item in findings] == [
         ("jido/db.py", "jido.lookup.chain")
@@ -545,6 +635,74 @@ def test_unclassified_and_missing_are_both_reported(
     assert problems[0] == unclassified_message("jido.extra")
     assert problems[1].startswith("jido.missing is listed but does not")
     assert len(problems) == 2
+
+
+# ---------------------------------------------------------------------
+# Checking that the groups do not overlap
+# ---------------------------------------------------------------------
+
+MADE_UP_GROUPS = {
+    "CORE_PACKAGES": ("jido.resolution", "jido.db"),
+    "JAPANESE_SPECIFIC": ("jido.kana", "jido.lookup"),
+    "WIRING_MODULES": ("jido.pipeline",),
+    "OTHER_MODULES": ("jido.prompts",),
+}
+
+
+def with_extra(group: str, name: str) -> dict[str, tuple[str, ...]]:
+    # MADE_UP_GROUPS with one more name appended to one group.
+    groups = dict(MADE_UP_GROUPS)
+    groups[group] = (*groups[group], name)
+    return groups
+
+
+def test_separate_groups_pass() -> None:
+    assert group_overlap_problems(MADE_UP_GROUPS) == []
+
+
+def test_name_in_two_groups_fails() -> None:
+    groups = with_extra("JAPANESE_SPECIFIC", "jido.db")
+    assert group_overlap_problems(groups) == [
+        "jido.db is listed in CORE_PACKAGES and JAPANESE_SPECIFIC: "
+        "keep it in one group"
+    ]
+
+
+def test_name_in_three_groups_names_every_group() -> None:
+    groups = with_extra("WIRING_MODULES", "jido.kana")
+    groups["OTHER_MODULES"] = (*groups["OTHER_MODULES"], "jido.kana")
+    assert group_overlap_problems(groups) == [
+        "jido.kana is listed in JAPANESE_SPECIFIC, WIRING_MODULES and "
+        "OTHER_MODULES: keep it in one group"
+    ]
+
+
+def test_every_overlapping_name_is_reported_in_order() -> None:
+    groups = with_extra("WIRING_MODULES", "jido.resolution")
+    groups["OTHER_MODULES"] = (*groups["OTHER_MODULES"], "jido.db")
+    problems = group_overlap_problems(groups)
+    assert [problem.split()[0] for problem in problems] == [
+        "jido.db",
+        "jido.resolution",
+    ]
+
+
+def test_name_in_one_group_and_not_yet_built_passes(
+    tmp_path: Path,
+) -> None:
+    # jido.db is in CORE_PACKAGES and in MADE_UP_NOT_YET_BUILT. The
+    # not-yet-built list is not a group, so it is not compared, and
+    # the classification check accepts the missing folder.
+    assert "jido.db" in MADE_UP_NOT_YET_BUILT
+    assert group_overlap_problems(MADE_UP_GROUPS) == []
+    write_classified_tree(tmp_path)
+    assert classify(tmp_path) == []
+
+
+def test_real_not_yet_built_names_also_have_a_group() -> None:
+    # The real lists rely on the same rule: every NOT_YET_BUILT name
+    # except jido.sentences is in a group as well.
+    assert set(NOT_YET_BUILT) - set(CLASSIFIED) == {"jido.sentences"}
 
 
 # ---------------------------------------------------------------------

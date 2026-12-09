@@ -19,6 +19,12 @@ What the scan does not see:
   `jido.lookup.chain.find_word_matches(...)` works whenever another
   module has already imported jido.lookup.chain. Only import
   statements are read, so that call is not reported.
+- `src/jido/__init__.py` is not scanned. If it imports a
+  Japanese-specific module, a core file that uses `import jido`
+  plus attribute access reaches that module unseen.
+- `.pyi` stub files are not scanned; only `.py` files are read.
+- A package-level allowlist entry covers its submodules imported
+  by name (see "How an import is recorded" below).
 
 How an import is recorded: `from jido.lookup import chain` (or
 `from ..lookup import chain`) is recorded as jido.lookup, the module
@@ -32,8 +38,10 @@ jido.lookup.chain.
 
 A core package may be a folder (jido/db/) or a single module file
 (jido/db.py); scan_core reads both. classification_problems checks
-that every top-level name under jido/ is assigned to a group, and
-that every name a group lists exists, unless it is not built yet.
+that every top-level name under jido/ is assigned to a group, that
+every name a group lists exists, unless it is not built yet, and
+that no name marked as not built yet exists. group_overlap_problems
+checks that no name is in more than one group.
 """
 
 import ast
@@ -43,6 +51,9 @@ from pathlib import Path
 
 PACKAGE_FILE_NAME = "__init__.py"
 BYTECODE_FOLDER_NAME = "__pycache__"
+# Names that start with a dot are tool folders (.mypy_cache) or
+# hidden files, never modules.
+HIDDEN_NAME_PREFIX = "."
 MODULE_SUFFIX = ".py"
 MODULE_SEPARATOR = "."
 
@@ -248,11 +259,14 @@ def top_level_names(source_root: Path, root_package: str) -> list[str]:
     A folder counts whether or not it holds an `__init__.py`, since a
     data folder such as prompts/ needs a group too. A file counts
     only when it is a .py module. `__init__.py` and `__pycache__`
-    belong to the root package itself and are left out.
+    belong to the root package itself and are left out, and so is
+    every hidden name (one that starts with a dot).
     """
     names = []
     for entry in package_folder(source_root, root_package).iterdir():
         if entry.name in (PACKAGE_FILE_NAME, BYTECODE_FOLDER_NAME):
+            continue
+        if entry.name.startswith(HIDDEN_NAME_PREFIX):
             continue
         if entry.is_dir():
             names.append(f"{root_package}{MODULE_SEPARATOR}{entry.name}")
@@ -269,10 +283,13 @@ def classification_problems(
 ) -> list[str]:
     """Return a message for each classification problem.
 
-    Two problems are reported: a top-level name under the root that
-    no group lists, and a name a group lists that does not exist and
-    is not marked as not yet built (a typo, or a package that was
-    renamed). Unclassified names come first, each list sorted.
+    Three problems are reported, in this order, each list sorted:
+
+    - a top-level name under the root that no group lists;
+    - a name a group lists that does not exist and is not marked as
+      not yet built (a typo, or a package that was renamed);
+    - a name marked as not yet built that exists, so the mark is
+      out of date. scan_core still reads that package.
     """
     classified = set(classified)
     not_yet_built = set(not_yet_built)
@@ -289,7 +306,40 @@ def classification_problems(
                 "the rename, or add it to NOT_YET_BUILT if it is not "
                 "built yet"
             )
+    for name in sorted(not_yet_built):
+        if module_exists(source_root, name):
+            problems.append(f"{name} now exists: remove it from NOT_YET_BUILT")
     return problems
+
+
+def group_overlap_problems(
+    groups: Mapping[str, Sequence[str]],
+) -> list[str]:
+    """Return a message for each name listed in more than one group.
+
+    `groups` maps a group's name (such as "CORE_PACKAGES") to its
+    module names. The message names the groups in the order of the
+    mapping; the names are reported in sorted order.
+    """
+    groups_of_name: dict[str, list[str]] = {}
+    for group, names in groups.items():
+        for name in names:
+            groups_of_name.setdefault(name, []).append(group)
+    problems = []
+    for name in sorted(groups_of_name):
+        group_names = groups_of_name[name]
+        if len(group_names) > 1:
+            problems.append(
+                f"{name} is listed in {join_group_names(group_names)}: "
+                "keep it in one group"
+            )
+    return problems
+
+
+def join_group_names(group_names: Sequence[str]) -> str:
+    """Join names as "A and B" or "A, B and C"."""
+    *leading, last = group_names
+    return f"{', '.join(leading)} and {last}"
 
 
 def boundary_problems(
