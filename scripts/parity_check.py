@@ -54,13 +54,12 @@ from jido.resolution.duplicates import (
     senses_in_meaning,
     stored_meaning,
 )
+from jido.settings import DATA_DIR_VARIABLE, resolve_data_dir
 
 # ---------------------------------------------------------------------
 # Files
 # ---------------------------------------------------------------------
 
-DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
-DEFAULT_DATA_DIR = Path("data")
 DICTIONARY_FILE_NAME = "jmdict-eng-3.6.2.json"
 REPORT_FILE_NAME = "parity_report.txt"
 
@@ -948,11 +947,6 @@ def report_text(results: Sequence[NoteResult], load_line: str) -> str:
 # ---------------------------------------------------------------------
 
 
-def data_dir() -> Path:
-    """Return the data folder ($JIDO_DATA_DIR, default ./data)."""
-    return Path(os.environ.get(DATA_DIR_VARIABLE, DEFAULT_DATA_DIR))
-
-
 def peak_memory_mebibytes() -> float:
     """Return the process's peak resident memory in MiB (Linux)."""
     peak_kibibytes = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -1039,7 +1033,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parse_arguments(argv)
     try:
         notes, dictionary_path, report_path = prepare_run(
-            arguments, data_dir()
+            arguments, resolve_data_dir()
         )
         indexes, load_line = load_indexes(dictionary_path)
         results = [check_note(note, indexes) for note in notes]

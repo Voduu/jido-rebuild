@@ -1344,6 +1344,29 @@ def test_main_with_data_folder_that_is_a_file(
     assert "data folder" in error
 
 
+def test_main_with_empty_data_dir_variable_uses_data(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    no_dictionary_load: None,
+) -> None:
+    # The script takes its folder from jido.settings.resolve_data_dir,
+    # so an empty JIDO_DATA_DIR means ./data, not the current folder.
+    # tmp_path is the current folder and has no data/, so the run
+    # stops at the data-folder check instead of looking for an export
+    # in tmp_path.
+    # The variable is set directly: run_main_expecting_error would
+    # pass str(Path("")), which is "." and not empty.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("JIDO_DATA_DIR", "")
+    assert PARITY.main([]) == 1
+    error = capsys.readouterr().err
+    assert error == (
+        "error: the data folder data does not exist or is not a folder "
+        "(set JIDO_DATA_DIR or create it)\n"
+    )
+
+
 @pytest.mark.skipif(
     hasattr(os, "geteuid") and os.geteuid() == 0,
     reason="root can write to a read-only folder",
