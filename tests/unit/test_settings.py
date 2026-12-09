@@ -1,5 +1,6 @@
 """Tests for the jido.toml loader and the data folder lookup."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -401,6 +402,50 @@ def test_data_folder_messages_are_exact(tmp_path: Path) -> None:
     assert str(raised.value) == (
         f"the data folder {a_file} is not a folder (check JIDO_DATA_DIR)"
     )
+
+
+def test_data_folder_below_a_file_does_not_exist(tmp_path: Path) -> None:
+    # The parent is a regular file, so stat fails with ENOTDIR.
+    parent = tmp_path / "file"
+    parent.write_text("", encoding="utf-8")
+    data_dir = parent / "data"
+    with pytest.raises(SettingsError) as raised:
+        load_settings(data_dir)
+    assert str(raised.value) == (
+        f"the data folder {data_dir} does not exist (check JIDO_DATA_DIR)"
+    )
+    assert isinstance(raised.value.__cause__, NotADirectoryError)
+
+
+def test_missing_data_folder_keeps_the_cause(tmp_path: Path) -> None:
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path / "absent")
+    assert isinstance(raised.value.__cause__, FileNotFoundError)
+
+
+def test_data_folder_stat_permission_error_is_wrapped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # chmod would not block a test run as root, so stat is replaced
+    # with one that fails for the data folder only. Every other path
+    # goes to the real stat, so tmp_path keeps working.
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    error = PermissionError(13, "Permission denied", str(data_dir))
+    original_stat = Path.stat
+
+    def refuse_data_dir(
+        self: Path, *, follow_symlinks: bool = True
+    ) -> os.stat_result:
+        if self == data_dir:
+            raise error
+        return original_stat(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "stat", refuse_data_dir)
+    with pytest.raises(SettingsError) as raised:
+        load_settings(data_dir)
+    assert str(raised.value) == f"cannot read {data_dir}: Permission denied"
+    assert raised.value.__cause__ is error
 
 
 # ---------------------------------------------------------------------

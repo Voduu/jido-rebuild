@@ -12,6 +12,7 @@ a misspelled key does not silently fall back to its default.
 """
 
 import os
+import stat
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -105,13 +106,21 @@ def check_data_dir(data_dir: Path) -> None:
     """Raise SettingsError unless data_dir is an existing folder.
 
     A wrong JIDO_DATA_DIR would otherwise look like a folder without
-    jido.toml and quietly give the defaults.
+    jido.toml and quietly give the defaults. stat() is called
+    directly, because Path.exists and Path.is_dir let errors such as
+    a PermissionError escape instead of returning False.
     """
     hint = f"(check {DATA_DIR_VARIABLE})"
-    if not data_dir.exists():
+    try:
+        status = data_dir.stat()
+    except (FileNotFoundError, NotADirectoryError) as error:
+        # NotADirectoryError: a part of the path above it is a file.
         message = f"the data folder {data_dir} does not exist {hint}"
-        raise SettingsError(message)
-    if not data_dir.is_dir():
+        raise SettingsError(message) from error
+    except OSError as error:
+        message = f"cannot read {data_dir}: {error.strerror}"
+        raise SettingsError(message) from error
+    if not stat.S_ISDIR(status.st_mode):
         message = f"the data folder {data_dir} is not a folder {hint}"
         raise SettingsError(message)
 
