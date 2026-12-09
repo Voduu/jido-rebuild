@@ -79,6 +79,22 @@ def made_up_entries() -> list[dict]:
         # Two entries share 人, with different readings.
         entry("700", ["人"], ["ひと"], [sense(["person"])]),
         entry("710", ["人"], ["じん"], [sense(["-ian; -ite"], ["suf"])]),
+        # あく applies to 開く but no sense lists it, so the chain
+        # drops it (a raw reading that is not offered).
+        entry(
+            "800",
+            ["開く"],
+            ["ひらく", "あく"],
+            [sense(["to open"], ["v5k"], kana=["ひらく"])],
+        ),
+        # A kana-only entry with two readings: typing one gives that
+        # reading only.
+        entry(
+            "900",
+            [],
+            ["ちょっと", "ちっと"],
+            [sense(["a little"], ["adv"])],
+        ),
     ]
 
 
@@ -523,14 +539,45 @@ def test_reading_katakana_only_the_other_way(indexes: LookupIndexes) -> None:
 
 
 def test_reading_hidden_raw(indexes: LookupIndexes) -> None:
-    # あがる applies to 上る only, so the chain does not offer it for
-    # 登る, but the entry lists it.
-    matches = matches_for("登る", indexes)
-    assert [form.text for form in PARITY.offered_readings(matches[0])] == [
-        "のぼる"
-    ]
-    result = PARITY.classify_reading("あがる", matches)
+    # あく applies to 開く, but no sense lists it, so the chain drops
+    # it. It is a raw reading of the typed form that is not offered.
+    matches = matches_for("開く", indexes)
+    assert PARITY.offered_texts(matches[0]) == ["ひらく"]
+    result = PARITY.classify_reading("あく", matches)
     assert result is PARITY.ReadingClass.HIDDEN_RAW
+
+
+def test_reading_restricted_to_another_spelling_is_no_match(
+    indexes: LookupIndexes,
+) -> None:
+    # あがる is a reading of the entry, but restr limits it to 上る.
+    # It does not apply to 登る at all, so it is no match, not a
+    # hidden reading.
+    matches = matches_for("登る", indexes)
+    assert PARITY.offered_texts(matches[0]) == ["のぼる"]
+    result = PARITY.classify_reading("あがる", matches)
+    assert result is PARITY.ReadingClass.NO_MATCH
+
+
+def test_reading_of_kana_input_other_reading_is_no_match(
+    indexes: LookupIndexes,
+) -> None:
+    # Kana input applies only the typed kana. The entry's other
+    # reading ちっと is not a hidden reading of ちょっと.
+    matches = matches_for("ちょっと", indexes)
+    assert PARITY.offered_texts(matches[0]) == ["ちょっと"]
+    result = PARITY.classify_reading("ちっと", matches)
+    assert result is PARITY.ReadingClass.NO_MATCH
+
+
+def test_reading_hidden_raw_compares_exactly(
+    indexes: LookupIndexes,
+) -> None:
+    # The hidden-raw check is exact: アく is not the raw reading あく,
+    # and after katakana to hiragana it is still not offered.
+    matches = matches_for("開く", indexes)
+    result = PARITY.classify_reading("アく", matches)
+    assert result is PARITY.ReadingClass.NO_MATCH
 
 
 def test_reading_offered_wins_over_hidden(indexes: LookupIndexes) -> None:
@@ -577,14 +624,14 @@ def test_reading_without_matches_is_not_checked() -> None:
 
 def test_meaning_match_one_sense(indexes: LookupIndexes) -> None:
     matches = matches_for("食べる", indexes)
-    result = PARITY.classify_meaning("to eat", "たべる", matches)
+    result = PARITY.classify_meaning("to eat", matches)
     assert result is PARITY.MeaningClass.MATCH
 
 
 def test_meaning_match_two_senses(indexes: LookupIndexes) -> None:
     matches = matches_for("発見", indexes)
     meaning = "discovery; detection / finding"
-    result = PARITY.classify_meaning(meaning, "はっけん", matches)
+    result = PARITY.classify_meaning(meaning, matches)
     assert result is PARITY.MeaningClass.MATCH
 
 
@@ -592,13 +639,13 @@ def test_meaning_match_on_second_of_several_matches(
     indexes: LookupIndexes,
 ) -> None:
     matches = matches_for("人", indexes)
-    result = PARITY.classify_meaning("-ian; -ite", "じん", matches)
+    result = PARITY.classify_meaning("-ian; -ite", matches)
     assert result is PARITY.MeaningClass.MATCH
 
 
 def test_meaning_free_text(indexes: LookupIndexes) -> None:
     matches = matches_for("発見", indexes)
-    result = PARITY.classify_meaning("discovery", "はっけん", matches)
+    result = PARITY.classify_meaning("discovery", matches)
     assert result is PARITY.MeaningClass.FREE_TEXT
 
 
@@ -608,31 +655,42 @@ def test_meaning_with_old_separator_is_free_text(
     # Senses joined by "; " instead of " / " are not sense texts.
     matches = matches_for("発見", indexes)
     meaning = "discovery; detection; finding"
-    result = PARITY.classify_meaning(meaning, "はっけん", matches)
+    result = PARITY.classify_meaning(meaning, matches)
     assert result is PARITY.MeaningClass.FREE_TEXT
 
 
-def test_meaning_of_another_match_is_a_difference(
+def test_meaning_of_any_returned_match_is_a_match(
     indexes: LookupIndexes,
 ) -> None:
-    # The meaning is the other 人 entry's sense: it parses, but not
-    # for a match with the card's reading.
+    # "person" is the sense of the ひと entry. The meaning check does
+    # not look at the card's reading, so it matches whichever 人
+    # entry the card was made from.
     matches = matches_for("人", indexes)
-    result = PARITY.classify_meaning("person", "じん", matches)
-    assert result is PARITY.MeaningClass.DIFFERENCE
+    result = PARITY.classify_meaning("person", matches)
+    assert result is PARITY.MeaningClass.MATCH
 
 
-def test_meaning_with_reading_mismatch_is_a_difference(
+def test_meaning_mixing_senses_of_two_matches_is_free_text(
     indexes: LookupIndexes,
 ) -> None:
-    matches = matches_for("ゴミ箱", indexes)
-    result = PARITY.classify_meaning("trash can", "ゴミばこ", matches)
-    assert result is PARITY.MeaningClass.DIFFERENCE
-
-
-def test_meaning_without_matches_is_free_text() -> None:
-    result = PARITY.classify_meaning("to eat", "たべる", ())
+    # Each match is parsed on its own, so senses taken from two
+    # entries resolve for neither.
+    matches = matches_for("人", indexes)
+    result = PARITY.classify_meaning("person / -ian; -ite", matches)
     assert result is PARITY.MeaningClass.FREE_TEXT
+
+
+def test_meaning_without_matches_is_not_checked() -> None:
+    # No entry (or an expression that needs cleanup) gives no
+    # matches: the meaning was never compared, so it is not a
+    # difference and not free text.
+    result = PARITY.classify_meaning("to eat", ())
+    assert result is PARITY.MeaningClass.NOT_CHECKED
+
+
+def test_empty_meaning_without_matches_is_not_checked() -> None:
+    result = PARITY.classify_meaning("", ())
+    assert result is PARITY.MeaningClass.NOT_CHECKED
 
 
 def test_meaning_as_stored_unescapes_and_trims() -> None:
@@ -766,7 +824,7 @@ def test_vocab_note_needing_cleanup_is_not_reading_checked(
     )
     assert result.lookup is PARITY.LookupStatus.NEEDS_CLEANUP
     assert result.reading is PARITY.ReadingClass.NOT_CHECKED
-    assert result.meaning_class is PARITY.MeaningClass.FREE_TEXT
+    assert result.meaning_class is PARITY.MeaningClass.NOT_CHECKED
 
 
 def test_expression_with_no_entry(indexes: LookupIndexes) -> None:
@@ -786,6 +844,63 @@ def test_vocab_note_without_reading(indexes: LookupIndexes) -> None:
         indexes,
     )
     assert result.reading is PARITY.ReadingClass.EMPTY
+
+
+def test_jido_made_note_with_no_entry_is_not_meaning_checked(
+    indexes: LookupIndexes,
+) -> None:
+    result = checked(
+        vocab_row(
+            "Jido Model", "存在しない", "nothing", "そんざい", JIDO_AUDIO
+        ),
+        indexes,
+    )
+    assert result.lookup is PARITY.LookupStatus.NO_ENTRY
+    assert result.jido_made is True
+    assert result.meaning_class is PARITY.MeaningClass.NOT_CHECKED
+
+
+def test_meaning_match_with_katakana_only_reading(
+    indexes: LookupIndexes,
+) -> None:
+    # The reading problem stays in the reading check; the meaning is
+    # the entry's sense, so it matches.
+    result = checked(
+        vocab_row(
+            "Jido Model", "ゴミ箱", "trash can", "ゴミ 箱[ばこ]", JIDO_AUDIO
+        ),
+        indexes,
+    )
+    assert result.reading is PARITY.ReadingClass.KATAKANA_ONLY
+    assert result.meaning_class is PARITY.MeaningClass.MATCH
+
+
+def test_meaning_match_with_reading_that_keeps_the_suffix(
+    indexes: LookupIndexes,
+) -> None:
+    result = checked(
+        vocab_row(
+            "Japanese Vocab",
+            "勉強する",
+            "study",
+            "勉[べん]強[きょう]する",
+            JIDO_AUDIO,
+        ),
+        indexes,
+    )
+    assert result.reading is PARITY.ReadingClass.NO_MATCH
+    assert result.meaning_class is PARITY.MeaningClass.MATCH
+
+
+def test_meaning_match_with_hidden_raw_reading(
+    indexes: LookupIndexes,
+) -> None:
+    result = checked(
+        vocab_row("Jido Model", "開く", "to open", "あく", JIDO_AUDIO),
+        indexes,
+    )
+    assert result.reading is PARITY.ReadingClass.HIDDEN_RAW
+    assert result.meaning_class is PARITY.MeaningClass.MATCH
 
 
 # ---------------------------------------------------------------------
@@ -876,3 +991,43 @@ def test_main_with_export_lacking_notetype_column(
     monkeypatch.setenv("JIDO_DATA_DIR", str(tmp_path))
     assert PARITY.main([]) == 1
     assert "notetype column" in capsys.readouterr().err
+
+
+def test_main_counts_not_checked_meanings_apart(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+) -> None:
+    rows = [
+        # No entry: the meaning is not checked.
+        vocab_row(
+            "Jido Model", "存在しない", "nothing", "そんざい", JIDO_AUDIO
+        ),
+        # Needs cleanup: the meaning is not checked.
+        vocab_row("Jido Model", "食[た]べる", "to eat", "たべる", JIDO_AUDIO),
+        # A reading problem with a matching meaning.
+        vocab_row(
+            "Jido Model", "ゴミ箱", "trash can", "ゴミ 箱[ばこ]", JIDO_AUDIO
+        ),
+        # Free text.
+        vocab_row("Jido Model", "発見", "discovery", "はっけん", JIDO_AUDIO),
+    ]
+    export = tmp_path / "Selected Notes.txt"
+    export.write_text(TAB_HEADER + "".join(rows), encoding="utf-8")
+    monkeypatch.setenv("JIDO_DATA_DIR", str(tmp_path))
+
+    assert PARITY.main([str(export), str(dictionary_path)]) == 0
+
+    printed = capsys.readouterr().out
+    report = (tmp_path / "parity_report.txt").read_text(encoding="utf-8")
+    for text in (printed, report):
+        assert "     2  not checked (no entry or needs cleanup)" in text
+        assert "     1  meaning matches" in text
+        assert "     1  meaning difference: free text" in text
+        assert "card:  'discovery'" in text
+        assert "card:  'nothing'" not in text
+        assert "card:  'trash can'" not in text
+        assert "match only after katakana to hiragana" in text
+    # The summary counts the meaning list by note.
+    assert "Meaning differences (Jido-made): 1 notes" in printed

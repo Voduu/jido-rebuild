@@ -9,8 +9,9 @@ chain (find_word_matches) against the full JMdict file, and reports:
 - the reading check (vocab note types): whether the card's reading
   is one the chain offers;
 - the meaning check (Jido-made vocab notes): whether the card's
-  Meaning is made of JMdict senses of a match with the card's
-  reading, parsed by the duplicate check's own parser.
+  Meaning is made of JMdict senses of any match the chain returns,
+  parsed by the duplicate check's own parser. The card's reading
+  plays no part; reading problems have their own report lines.
 
 The card's Reading field is turned into plain kana by a small helper
 in this script (furigana_to_kana). Slice 2 replaces it with the real
@@ -45,7 +46,7 @@ from jido.kana import katakana_to_hiragana
 from jido.lookup.chain import find_word_matches
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import load_jmdict
-from jido.lookup.matching import Match, MatchType
+from jido.lookup.matching import Match, MatchType, readings_for
 from jido.lookup.readings import offered_readings
 from jido.resolution.decisions import GLOSS_SEPARATOR
 from jido.resolution.duplicates import (
@@ -425,8 +426,8 @@ class MeaningClass(Enum):
     """How the card's Meaning relates to the matches' senses."""
 
     MATCH = "meaning matches"
-    DIFFERENCE = "meaning difference"
     FREE_TEXT = "meaning difference: free text"
+    NOT_CHECKED = "not checked (no entry or needs cleanup)"
 
 
 def lookup_step(plain: str, matches: Sequence[Match]) -> LookupStep:
@@ -461,8 +462,10 @@ def classify_reading(
     A note counts as matching when any match has the reading. The
     classes are tried in order: exact with an offered reading, then
     equal after katakana_to_hiragana on both sides, then exact with
-    one of the entry's raw readings that offered_readings hides or
-    drops.
+    a raw reading of the typed form (readings_for) that
+    offered_readings hides or drops. A reading of the entry that
+    does not apply to the typed form (restr limits it to another
+    spelling, or kana input typed another reading) is no match.
     """
     if not card_reading:
         return ReadingClass.EMPTY
@@ -474,7 +477,7 @@ def classify_reading(
     card_hiragana = katakana_to_hiragana(card_reading)
     if any(katakana_to_hiragana(text) == card_hiragana for text in offered):
         return ReadingClass.KATAKANA_ONLY
-    raw = [form.text for match in matches for form in match.entry.kana]
+    raw = [form.text for match in matches for form in readings_for(match)]
     if card_reading in raw:
         return ReadingClass.HIDDEN_RAW
     return ReadingClass.NO_MATCH
@@ -498,29 +501,24 @@ def meaning_as_stored(
     return plain_meaning(note).strip()
 
 
-def classify_meaning(
-    meaning: str, card_reading: str, matches: Sequence[Match]
-) -> MeaningClass:
+def classify_meaning(meaning: str, matches: Sequence[Match]) -> MeaningClass:
     """Return the meaning class of one Jido-made note.
 
     `meaning` is the stored meaning (meaning_as_stored). It matches
-    when the duplicate check's parser resolves it to senses of a
-    match that offers the card's reading. The parser is given all
-    senses of the entry, as the resolver gives the duplicate check.
-    A meaning the parser resolves for no match at all is free text.
-    Any other result is a meaning difference.
+    when the duplicate check's parser resolves it to senses of any
+    of the matches; the card's reading is not used. The parser is
+    given all senses of the entry, as the resolver gives the
+    duplicate check. A meaning the parser resolves for no match is
+    free text. With no matches (no entry, or an expression that
+    needs cleanup) there is nothing to compare, so it is not
+    checked.
     """
+    if not matches:
+        return MeaningClass.NOT_CHECKED
     for match in matches:
-        if card_reading not in offered_texts(match):
-            continue
         if senses_in_meaning(meaning, match.entry.senses) is not None:
             return MeaningClass.MATCH
-    if all(
-        senses_in_meaning(meaning, match.entry.senses) is None
-        for match in matches
-    ):
-        return MeaningClass.FREE_TEXT
-    return MeaningClass.DIFFERENCE
+    return MeaningClass.FREE_TEXT
 
 
 def first_sense_texts(match: Match) -> list[str]:
@@ -613,9 +611,7 @@ def check_vocab_fields(
     result.meaning = meaning_as_stored(
         note.column(columns[MEANING]), result.expression, result.card_reading
     )
-    result.meaning_class = classify_meaning(
-        result.meaning, result.card_reading, result.matches
-    )
+    result.meaning_class = classify_meaning(result.meaning, result.matches)
 
 
 # ---------------------------------------------------------------------
@@ -684,7 +680,7 @@ def meaning_difference_lines(results: Sequence[NoteResult]) -> list[str]:
     """Return a block per Jido-made note whose meaning differs."""
     lines = []
     for result in results:
-        if result.meaning_class in (None, MeaningClass.MATCH):
+        if result.meaning_class is not MeaningClass.FREE_TEXT:
             continue
         lines.append(
             f"{note_label(result)} reading {result.card_reading!r} "
@@ -744,8 +740,8 @@ def summary_counts(results: Sequence[NoteResult]) -> list[str]:
         "Meaning check (Jido-made)", count_by(jido_made, "meaning_class")
     )
     lines.append(
-        "  (free text is part of the meaning differences: "
-        "differences in total = difference + free text)"
+        "  (not checked is not a meaning difference: the lookup "
+        "returned no match to compare with)"
     )
     return lines
 
