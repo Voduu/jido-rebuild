@@ -17,26 +17,34 @@ import pytest
 from support.import_scan import (
     ImportFinding,
     boundary_problems,
+    classification_problems,
+    module_exists,
     scan_core,
     scan_file,
+    top_level_names,
 )
 
-SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src"
+# This file is tests/unit/test_import_boundary.py: parents[0] is
+# tests/unit, parents[1] is tests, parents[2] is the repository.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SOURCE_ROOT = REPO_ROOT / "src"
+ROOT_PACKAGE = "jido"
+
+# Every top-level name under src/jido/ belongs to exactly one of the
+# four groups below; test_every_top_level_name_is_classified fails
+# for a name in none of them.
 
 # The Japanese-specific modules; each name covers its submodules.
-# Later slices append jido.cards and the Japanese parts of
-# jido.sentences.
+# jido.cards (slice 2) is planned and listed already. A later slice
+# appends the Japanese parts of jido.sentences.
 JAPANESE_SPECIFIC = (
     "jido.kana",
     "jido.lookup",
+    "jido.cards",
 )
 
-# The packages that must stay language-neutral. A package in this
-# list that does not exist yet is skipped.
-#
-# Not checked: jido.pipeline, jido.server, jido.cli and
-# jido.settings. They wire the pieces together, so they may import
-# both the shared and the language-specific side.
+# The packages that must stay language-neutral. Each is scanned,
+# whether it is a folder or a single module file.
 CORE_PACKAGES = (
     "jido.resolution",
     "jido.db",
@@ -45,8 +53,59 @@ CORE_PACKAGES = (
     "jido.runlog",
 )
 
+# Not scanned: these wire the pieces together, so they may import
+# both the shared and the language-specific side.
+WIRING_MODULES = (
+    "jido.pipeline",
+    "jido.server",
+    "jido.cli",
+    "jido.settings",
+)
+
+# Not scanned: folders of data files, not Python code.
+OTHER_MODULES = (
+    "jido.prompts",
+    "jido.templates",
+)
+
+# The names from the layout in design doc 11.10 that do not exist
+# yet. A name listed here may be missing; once it exists it is
+# checked like any other name, so remove it when its slice lands.
+# jido.sentences has no group yet (its Japanese parts are split off
+# in slice 3 or 7), so when it lands it fails as unclassified until
+# that is decided.
+NOT_YET_BUILT = (
+    "jido.settings",  # slice 1
+    "jido.cards",  # slice 2
+    "jido.sentences",  # slices 3 and 7
+    "jido.prompts",  # slice 3
+    "jido.audio",  # slice 4
+    "jido.export",  # slice 5
+    "jido.templates",  # slice 5
+    "jido.db",  # slice 6
+    "jido.runlog",  # slice 6
+    "jido.pipeline",  # slice 6
+    "jido.server",  # slice 6
+    "jido.cli",  # slice 8
+)
+
+CLASSIFIED = (
+    *CORE_PACKAGES,
+    *JAPANESE_SPECIFIC,
+    *WIRING_MODULES,
+    *OTHER_MODULES,
+)
+
 # Today's imports of Japanese-specific modules from the core:
 # (core file, imported module) -> why the import is there.
+#
+# An entry is keyed by the module the import statement names. An
+# entry for a package also covers its submodules imported by name:
+# `from ..lookup import chain` is recorded as jido.lookup, so an
+# entry (file, "jido.lookup") would allow it, and any other
+# submodule taken that way. `from ..lookup.chain import x` is
+# recorded as jido.lookup.chain and needs that entry. See the
+# docstring of tests/support/import_scan.py.
 ALLOWLIST = {
     ("jido/resolution/driver.py", "jido.lookup.index"): (
         "LookupIndexes: the driver passes the indexes to the resolver"
@@ -82,6 +141,15 @@ def test_a_core_package_exists() -> None:
     # Guards against a wrong SOURCE_ROOT, which would skip every
     # package and pass with nothing scanned.
     assert (SOURCE_ROOT / "jido" / "resolution").is_dir()
+
+
+def test_every_top_level_name_is_classified() -> None:
+    # Catches a new package that no group lists, and a listed name
+    # that is a typo or was renamed (it would be skipped otherwise).
+    problems = classification_problems(
+        SOURCE_ROOT, ROOT_PACKAGE, CLASSIFIED, NOT_YET_BUILT
+    )
+    assert not problems, "\n".join(problems)
 
 
 def test_core_imports_only_allowlisted_japanese_modules() -> None:
@@ -249,6 +317,31 @@ def test_scan_core_reads_every_file_of_a_package(tmp_path: Path) -> None:
     ]
 
 
+def test_scan_core_reads_a_core_module_written_as_one_file(
+    tmp_path: Path,
+) -> None:
+    # jido/db.py instead of jido/db/: the file is the whole package.
+    write_module(tmp_path, "jido/db.py", "from .kana import x\n")
+    findings = scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE)
+    assert [(item.file, item.line, item.module) for item in findings] == [
+        ("jido/db.py", 1, "jido.kana")
+    ]
+
+
+def test_scan_core_reads_both_a_module_file_and_a_folder(
+    tmp_path: Path,
+) -> None:
+    # Python would import only the folder, but a stray file next to
+    # it is still code in the core, so both are scanned.
+    write_module(tmp_path, "jido/db.py", "import jido.kana\n")
+    write_module(tmp_path, "jido/db/store.py", "import jido.lookup\n")
+    findings = scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE)
+    assert [(item.file, item.module) for item in findings] == [
+        ("jido/db.py", "jido.kana"),
+        ("jido/db/store.py", "jido.lookup"),
+    ]
+
+
 def test_scan_core_skips_a_missing_core_package(tmp_path: Path) -> None:
     # jido.db does not exist in this tree; that is no error.
     write_module(tmp_path, "jido/resolution/a.py", "import os\n")
@@ -261,6 +354,197 @@ def test_scan_core_leaves_packages_outside_the_core(tmp_path: Path) -> None:
     write_module(tmp_path, "jido/pipeline/run.py", "import jido.kana\n")
     write_module(tmp_path, "jido/lookup/chain.py", "from .. import kana\n")
     assert scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE) == []
+
+
+# ---------------------------------------------------------------------
+# Classifying the top-level names on made-up source trees
+# ---------------------------------------------------------------------
+
+MADE_UP_ROOT = "jido"
+MADE_UP_CLASSIFIED = (
+    "jido.resolution",
+    "jido.db",
+    "jido.kana",
+    "jido.lookup",
+    "jido.pipeline",
+    "jido.prompts",
+)
+MADE_UP_NOT_YET_BUILT = ("jido.db", "jido.pipeline", "jido.prompts")
+
+
+def write_classified_tree(root: Path) -> None:
+    # Every classified name that is not in MADE_UP_NOT_YET_BUILT.
+    write_module(root, "jido/__init__.py", "")
+    write_module(root, "jido/resolution/a.py", "import os\n")
+    write_module(root, "jido/kana.py", "import unicodedata\n")
+    write_module(root, "jido/lookup/chain.py", "from .. import kana\n")
+
+
+def classify(
+    root: Path,
+    classified: tuple[str, ...] = MADE_UP_CLASSIFIED,
+    not_yet_built: tuple[str, ...] = MADE_UP_NOT_YET_BUILT,
+) -> list[str]:
+    return classification_problems(
+        root, MADE_UP_ROOT, classified, not_yet_built
+    )
+
+
+def unclassified_message(name: str) -> str:
+    return (
+        f"{name} is not classified: add it to CORE_PACKAGES, "
+        "JAPANESE_SPECIFIC, WIRING_MODULES or OTHER_MODULES"
+    )
+
+
+def test_top_level_names_lists_folders_and_module_files(
+    tmp_path: Path,
+) -> None:
+    write_classified_tree(tmp_path)
+    assert top_level_names(tmp_path, MADE_UP_ROOT) == [
+        "jido.kana",
+        "jido.lookup",
+        "jido.resolution",
+    ]
+
+
+def test_top_level_names_ignores_init_bytecode_and_other_files(
+    tmp_path: Path,
+) -> None:
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / "__pycache__").mkdir()
+    (tmp_path / "jido" / "__pycache__" / "kana.cpython-312.pyc").touch()
+    (tmp_path / "jido" / "py.typed").touch()
+    (tmp_path / "jido" / "notes.txt").touch()
+    assert top_level_names(tmp_path, MADE_UP_ROOT) == [
+        "jido.kana",
+        "jido.lookup",
+        "jido.resolution",
+    ]
+
+
+def test_top_level_names_counts_a_folder_without_init(
+    tmp_path: Path,
+) -> None:
+    # A data folder such as prompts/ holds no Python, but it is still
+    # a name under jido/ that needs a group.
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / "prompts").mkdir()
+    (tmp_path / "jido" / "prompts" / "system_prompt.txt").touch()
+    assert "jido.prompts" in top_level_names(tmp_path, MADE_UP_ROOT)
+
+
+def test_classified_tree_passes(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    assert classify(tmp_path) == []
+
+
+def test_new_unclassified_package_fails(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/cards/furigana.py", "import jido.kana\n")
+    assert classify(tmp_path) == [unclassified_message("jido.cards")]
+
+
+def test_new_unclassified_module_file_fails(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/runlog.py", "from .kana import x\n")
+    assert classify(tmp_path) == [unclassified_message("jido.runlog")]
+
+
+def test_new_unclassified_data_folder_fails(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / "templates").mkdir()
+    assert classify(tmp_path) == [unclassified_message("jido.templates")]
+
+
+def test_typo_in_a_core_name_fails(tmp_path: Path) -> None:
+    # The folder is resolution/, but the list says resolutions.
+    write_classified_tree(tmp_path)
+    classified = tuple(
+        "jido.resolutions" if name == "jido.resolution" else name
+        for name in MADE_UP_CLASSIFIED
+    )
+    problems = classify(tmp_path, classified=classified)
+    assert problems == [
+        unclassified_message("jido.resolution"),
+        "jido.resolutions is listed but does not exist: fix the typo "
+        "or the rename, or add it to NOT_YET_BUILT if it is not built "
+        "yet",
+    ]
+
+
+def test_rename_of_a_built_package_fails(tmp_path: Path) -> None:
+    # jido.db was planned, then built as jido/database/: the old name
+    # is still in NOT_YET_BUILT, so it passes, but the new folder has
+    # no group.
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/database/store.py", "import os\n")
+    assert classify(tmp_path) == [unclassified_message("jido.database")]
+
+
+def test_missing_name_in_any_group_fails(tmp_path: Path) -> None:
+    # The check is not only for core names: a wiring name with a
+    # typo fails the same way.
+    write_classified_tree(tmp_path)
+    classified = (*MADE_UP_CLASSIFIED, "jido.pipelines")
+    problems = classify(tmp_path, classified=classified)
+    assert len(problems) == 1
+    assert problems[0].startswith("jido.pipelines is listed but does not")
+
+
+def test_missing_not_yet_built_name_is_skipped(tmp_path: Path) -> None:
+    # jido.db is in MADE_UP_CORE and MADE_UP_NOT_YET_BUILT, and its
+    # folder does not exist: no problem, and nothing to scan.
+    write_classified_tree(tmp_path)
+    assert classify(tmp_path) == []
+    assert scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE) == []
+
+
+def test_existing_not_yet_built_name_is_scanned(tmp_path: Path) -> None:
+    # jido.db has been built but is still in NOT_YET_BUILT: it passes
+    # the classification check and is scanned like any core package.
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/db/store.py", "from ..kana import x\n")
+    assert classify(tmp_path) == []
+    findings = scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE)
+    assert boundary_problems(findings, {}) == [
+        "jido/db/store.py:1 imports jido.kana (not on the allowlist)"
+    ]
+
+
+def test_existing_not_yet_built_module_file_is_scanned(
+    tmp_path: Path,
+) -> None:
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/db.py", "import jido.lookup.chain\n")
+    assert classify(tmp_path) == []
+    findings = scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE)
+    assert [(item.file, item.module) for item in findings] == [
+        ("jido/db.py", "jido.lookup.chain")
+    ]
+
+
+def test_classified_name_may_be_a_single_module_file(
+    tmp_path: Path,
+) -> None:
+    # jido.kana is a file, jido.lookup a folder; both exist.
+    write_classified_tree(tmp_path)
+    assert classify(tmp_path) == []
+    assert module_exists(tmp_path, "jido.kana")
+    assert module_exists(tmp_path, "jido.lookup")
+    assert not module_exists(tmp_path, "jido.db")
+
+
+def test_unclassified_and_missing_are_both_reported(
+    tmp_path: Path,
+) -> None:
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/extra.py", "import os\n")
+    classified = (*MADE_UP_CLASSIFIED, "jido.missing")
+    problems = classify(tmp_path, classified=classified)
+    assert problems[0] == unclassified_message("jido.extra")
+    assert problems[1].startswith("jido.missing is listed but does not")
+    assert len(problems) == 2
 
 
 # ---------------------------------------------------------------------

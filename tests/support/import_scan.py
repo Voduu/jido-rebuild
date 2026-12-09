@@ -8,9 +8,32 @@ with the allowlist.
 
 Every kind of import statement counts, wherever it stands: at the
 top of a file, inside a function, or under `if TYPE_CHECKING`.
-Relative imports are resolved to absolute module names first. A
-dynamic import (importlib.import_module or __import__ with a string)
-is not an import statement, so the scan does not see it.
+Relative imports are resolved to absolute module names first.
+
+What the scan does not see:
+
+- A dynamic import (importlib.import_module or __import__ with a
+  string) is not an import statement.
+- A use through attribute access. After `import jido`, which is
+  allowed because jido is the shared root, a call such as
+  `jido.lookup.chain.find_word_matches(...)` works whenever another
+  module has already imported jido.lookup.chain. Only import
+  statements are read, so that call is not reported.
+
+How an import is recorded: `from jido.lookup import chain` (or
+`from ..lookup import chain`) is recorded as jido.lookup, the module
+it names, and not as jido.lookup.chain. The names after `import` are
+only checked one by one when the module itself is not
+Japanese-specific (as in `from jido import kana`). So an allowlist
+entry for a package, such as jido.lookup, also covers every
+submodule imported by name from it, while `from jido.lookup.chain
+import x` and `import jido.lookup.chain` need their own entry for
+jido.lookup.chain.
+
+A core package may be a folder (jido/db/) or a single module file
+(jido/db.py); scan_core reads both. classification_problems checks
+that every top-level name under jido/ is assigned to a group, and
+that every name a group lists exists, unless it is not built yet.
 """
 
 import ast
@@ -19,7 +42,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PACKAGE_FILE_NAME = "__init__.py"
+BYTECODE_FOLDER_NAME = "__pycache__"
+MODULE_SUFFIX = ".py"
 MODULE_SEPARATOR = "."
+
+# ast.ImportFrom.level: 0 for an absolute import, 1 for `from .`
+# (the containing package), 2 for `from ..`, and so on.
+ABSOLUTE_IMPORT_LEVEL = 0
+CONTAINING_PACKAGE_LEVEL = 1
 
 # The key of an allowlist entry: (core file, imported module).
 AllowlistKey = tuple[str, str]
@@ -78,7 +108,8 @@ def containing_package(path: Path, source_root: Path) -> str:
     name = module_name(path, source_root)
     if path.name == PACKAGE_FILE_NAME:
         return name
-    return name.rpartition(MODULE_SEPARATOR)[0]
+    parent, _separator, _last_part = name.rpartition(MODULE_SEPARATOR)
+    return parent
 
 
 def absolute_module(node: ast.ImportFrom, package: str, file: str) -> str:
@@ -88,10 +119,10 @@ def absolute_module(node: ast.ImportFrom, package: str, file: str) -> str:
     one package up. Raises ValueError for a relative import that
     goes above the top-level package, as Python itself would fail.
     """
-    if node.level == 0:
+    if node.level == ABSOLUTE_IMPORT_LEVEL:
         return node.module or ""
     package_parts = package.split(MODULE_SEPARATOR) if package else []
-    levels_up = node.level - 1
+    levels_up = node.level - CONTAINING_PACKAGE_LEVEL
     if levels_up >= len(package_parts):
         message = (
             f"{file}:{node.lineno}: relative import goes above the "
@@ -115,6 +146,10 @@ def from_import_findings(
     `from jido.lookup.matching import Match` imports from the module
     itself. `from jido import kana` imports a submodule by name, so
     each name is checked as `module.name` as well.
+
+    When the module itself is Japanese-specific, the names are not
+    checked one by one: `from jido.lookup import chain` is recorded
+    as jido.lookup only (see the module docstring).
     """
     names = tuple(alias.name for alias in node.names)
     if is_within(module, japanese_specific):
@@ -159,6 +194,36 @@ def package_folder(source_root: Path, package: str) -> Path:
     return source_root.joinpath(*package.split(MODULE_SEPARATOR))
 
 
+def module_file(source_root: Path, package: str) -> Path:
+    """Return the single-file form of a dotted name (jido/db.py)."""
+    folder = package_folder(source_root, package)
+    return folder.with_name(folder.name + MODULE_SUFFIX)
+
+
+def package_files(source_root: Path, package: str) -> list[Path]:
+    """Return every .py file of a package, in a stable order.
+
+    The module file comes first, then the folder's files. A package
+    that does not exist has no files.
+    """
+    files = []
+    single_file = module_file(source_root, package)
+    if single_file.is_file():
+        files.append(single_file)
+    folder = package_folder(source_root, package)
+    if folder.is_dir():
+        files += sorted(folder.rglob("*" + MODULE_SUFFIX))
+    return files
+
+
+def module_exists(source_root: Path, name: str) -> bool:
+    """Return True when the name exists as a folder or a .py file."""
+    return (
+        package_folder(source_root, name).is_dir()
+        or module_file(source_root, name).is_file()
+    )
+
+
 def scan_core(
     source_root: Path,
     core_packages: Sequence[str],
@@ -166,16 +231,65 @@ def scan_core(
 ) -> list[ImportFinding]:
     """Return the Japanese-specific imports of every core package.
 
-    A core package that does not exist yet is skipped.
+    A core package is read whether it is a folder, a single module
+    file, or both. A core package that does not exist is skipped;
+    classification_problems decides whether that is allowed.
     """
     findings = []
     for package in core_packages:
-        folder = package_folder(source_root, package)
-        if not folder.is_dir():
-            continue
-        for path in sorted(folder.rglob("*.py")):
+        for path in package_files(source_root, package):
             findings += scan_file(path, source_root, japanese_specific)
     return findings
+
+
+def top_level_names(source_root: Path, root_package: str) -> list[str]:
+    """Return the dotted name of everything directly under the root.
+
+    A folder counts whether or not it holds an `__init__.py`, since a
+    data folder such as prompts/ needs a group too. A file counts
+    only when it is a .py module. `__init__.py` and `__pycache__`
+    belong to the root package itself and are left out.
+    """
+    names = []
+    for entry in package_folder(source_root, root_package).iterdir():
+        if entry.name in (PACKAGE_FILE_NAME, BYTECODE_FOLDER_NAME):
+            continue
+        if entry.is_dir():
+            names.append(f"{root_package}{MODULE_SEPARATOR}{entry.name}")
+        elif entry.suffix == MODULE_SUFFIX:
+            names.append(f"{root_package}{MODULE_SEPARATOR}{entry.stem}")
+    return sorted(names)
+
+
+def classification_problems(
+    source_root: Path,
+    root_package: str,
+    classified: Iterable[str],
+    not_yet_built: Iterable[str],
+) -> list[str]:
+    """Return a message for each classification problem.
+
+    Two problems are reported: a top-level name under the root that
+    no group lists, and a name a group lists that does not exist and
+    is not marked as not yet built (a typo, or a package that was
+    renamed). Unclassified names come first, each list sorted.
+    """
+    classified = set(classified)
+    not_yet_built = set(not_yet_built)
+    problems = [
+        f"{name} is not classified: add it to CORE_PACKAGES, "
+        "JAPANESE_SPECIFIC, WIRING_MODULES or OTHER_MODULES"
+        for name in top_level_names(source_root, root_package)
+        if name not in classified
+    ]
+    for name in sorted(classified - not_yet_built):
+        if not module_exists(source_root, name):
+            problems.append(
+                f"{name} is listed but does not exist: fix the typo or "
+                "the rename, or add it to NOT_YET_BUILT if it is not "
+                "built yet"
+            )
+    return problems
 
 
 def boundary_problems(
