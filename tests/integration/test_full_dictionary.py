@@ -8,9 +8,10 @@ Run this after every JMdict refresh (design doc 4.5):
 The module is marked `full_dictionary`, so a plain `pytest` leaves it
 out (the marker is excluded in pyproject.toml's addopts).
 
-The file is found like scripts/parity_check.py finds it:
-$JIDO_DATA_DIR/jmdict-eng-3.6.2.json, with ./data as the default. It
-is never committed, so in CI the module skips itself.
+The file is $JIDO_DATA_DIR/jmdict-eng-3.6.2.json, with the data
+folder at the repository root as the default, whatever folder pytest
+runs from. It is never committed; when it is missing, the fixture
+that loads it skips both tests.
 """
 
 import os
@@ -28,28 +29,33 @@ from jido.lookup.jmdict import Dictionary, load_jmdict
 pytestmark = pytest.mark.full_dictionary
 
 DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
-DEFAULT_DATA_DIR = Path("data")
+# This file is tests/integration/, two folders below the root.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
 DICTIONARY_FILE_NAME = "jmdict-eng-3.6.2.json"
 
 # How many offenders a failure message shows.
 OFFENDERS_SHOWN = 20
 
-DICTIONARY_PATH = (
-    Path(os.environ.get(DATA_DIR_VARIABLE, DEFAULT_DATA_DIR))
-    / DICTIONARY_FILE_NAME
-)
 
-if not DICTIONARY_PATH.is_file():
-    pytest.skip(
-        f"the full JMdict file is not at {DICTIONARY_PATH} "
-        f"(set {DATA_DIR_VARIABLE} to the folder that holds it)",
-        allow_module_level=True,
-    )
+def dictionary_path() -> Path:
+    # $JIDO_DATA_DIR keeps its meaning as given (a relative value is
+    # still relative to the current folder, as for the script).
+    data_dir = Path(os.environ.get(DATA_DIR_VARIABLE, DEFAULT_DATA_DIR))
+    return data_dir / DICTIONARY_FILE_NAME
 
 
 @pytest.fixture(scope="module")
 def full_dictionary() -> Dictionary:
-    return load_jmdict(DICTIONARY_PATH)
+    # The skip lives here, not at import: a plain pytest deselects
+    # the module by its marker and never reaches this fixture.
+    path = dictionary_path()
+    if not path.is_file():
+        pytest.skip(
+            f"the full JMdict file is not at {path} "
+            f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
+        )
+    return load_jmdict(path)
 
 
 def failure_message(check: str, offenders: Sequence[object]) -> str:
