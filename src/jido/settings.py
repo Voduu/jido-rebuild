@@ -6,8 +6,9 @@ doc 11.10). jido.toml lives inside it and is read once, when the
 program starts (11.7).
 
 Each setting is added in the slice that first needs it. The file
-lists every setting of 11.7, so a key the loader does not know yet
-is ignored rather than rejected.
+lists every setting of 11.7, so every key of 11.7 is accepted, even
+one the loader does not use yet. A key outside 11.7 is rejected, so
+a misspelled key does not silently fall back to its default.
 """
 
 import os
@@ -19,12 +20,35 @@ from pathlib import Path
 DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
 DEFAULT_DATA_DIR = Path("data")
 SETTINGS_FILE_NAME = "jido.toml"
+# Read as UTF-8 with an optional byte-order mark, which some Windows
+# editors write at the start of the file.
+SETTINGS_FILE_ENCODING = "utf-8-sig"
 
 KANJI_MEANINGS_KEY = "kanji_meanings"
 # Design doc 9: at most 3 meanings per kanji.
 DEFAULT_KANJI_MEANINGS = 3
 # A kanji line with no meaning would say nothing.
 MINIMUM_KANJI_MEANINGS = 1
+
+# Every top-level key of design doc 11.7. Only kanji_meanings is
+# used so far; the others are accepted until their slice reads them.
+KNOWN_KEYS = frozenset(
+    {
+        "window_days",
+        "sentence_retries",
+        "worker_count",
+        "continue_every",
+        "deck_name",
+        "input_delimiter",
+        KANJI_MEANINGS_KEY,
+        "audio_retries",
+        "audio_first_wait_seconds",
+        "model",
+        "max_tokens",
+        "voice",
+        "timezone",
+    }
+)
 
 
 class SettingsError(ValueError):
@@ -61,32 +85,71 @@ def load_settings(data_dir: Path) -> Settings:
     """Return the settings in data_dir/jido.toml.
 
     A missing file gives the defaults, and so does a missing key.
-    Raises SettingsError when the file is not valid TOML or a value
-    is invalid.
+    Raises SettingsError when the data folder does not exist or is
+    not a folder, when the file cannot be read or is not valid TOML,
+    when it has a key outside design doc 11.7, or when a value is
+    invalid.
     """
+    check_data_dir(data_dir)
     path = data_dir / SETTINGS_FILE_NAME
     table = read_toml(path)
     if table is None:
         return Settings()
+    check_known_keys(path, table)
     kanji_meanings = table.get(KANJI_MEANINGS_KEY, DEFAULT_KANJI_MEANINGS)
     check_kanji_meanings(path, kanji_meanings)
     return Settings(kanji_meanings=kanji_meanings)
+
+
+def check_data_dir(data_dir: Path) -> None:
+    """Raise SettingsError unless data_dir is an existing folder.
+
+    A wrong JIDO_DATA_DIR would otherwise look like a folder without
+    jido.toml and quietly give the defaults.
+    """
+    hint = f"(check {DATA_DIR_VARIABLE})"
+    if not data_dir.exists():
+        message = f"the data folder {data_dir} does not exist {hint}"
+        raise SettingsError(message)
+    if not data_dir.is_dir():
+        message = f"the data folder {data_dir} is not a folder {hint}"
+        raise SettingsError(message)
 
 
 def read_toml(path: Path) -> dict[str, object] | None:
     """Return the parsed file, or None when it does not exist.
 
     TOML files are UTF-8 by definition, so a file that is not valid
-    UTF-8 is invalid TOML too.
+    UTF-8 is invalid TOML too. A leading byte-order mark is skipped.
     """
     try:
-        with path.open("rb") as file:
-            return tomllib.load(file)
+        data = path.read_bytes()
     except FileNotFoundError:
         return None
+    except OSError as error:
+        message = f"cannot read {path}: {error.strerror}"
+        raise SettingsError(message) from error
+    try:
+        return tomllib.loads(data.decode(SETTINGS_FILE_ENCODING))
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         message = f"{path} is not valid TOML: {error}"
         raise SettingsError(message) from error
+
+
+def check_known_keys(path: Path, table: Mapping[str, object]) -> None:
+    """Raise SettingsError if a top-level key is not in KNOWN_KEYS.
+
+    A table such as [extra] is a top-level key too, so it is
+    rejected the same way.
+    """
+    unknown = sorted(set(table) - KNOWN_KEYS)
+    if not unknown:
+        return
+    message = (
+        f"{path}: unknown keys: {', '.join(unknown)}. "
+        f"The known keys are: {', '.join(sorted(KNOWN_KEYS))}"
+    )
+    raise SettingsError(message)
 
 
 def check_kanji_meanings(path: Path, value: object) -> None:

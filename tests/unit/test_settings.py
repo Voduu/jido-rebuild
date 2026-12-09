@@ -6,6 +6,7 @@ import pytest
 
 from jido.settings import (
     DEFAULT_KANJI_MEANINGS,
+    KNOWN_KEYS,
     Settings,
     SettingsError,
     load_settings,
@@ -13,7 +14,7 @@ from jido.settings import (
 )
 
 # A jido.toml with every setting of design doc 11.7, as Devonte's
-# file will have it. Only kanji_meanings is known to the loader yet.
+# file will have it. Only kanji_meanings is used by the loader yet.
 FULL_FILE = """\
 # jido.toml
 
@@ -62,11 +63,6 @@ def test_missing_file_gives_defaults(tmp_path: Path) -> None:
     assert load_settings(tmp_path) == Settings()
 
 
-def test_missing_data_folder_gives_defaults(tmp_path: Path) -> None:
-    # The folder itself does not exist: still no file, so defaults.
-    assert load_settings(tmp_path / "absent") == Settings()
-
-
 def test_empty_file_gives_defaults(tmp_path: Path) -> None:
     write_settings(tmp_path, "")
     assert load_settings(tmp_path) == Settings()
@@ -108,14 +104,10 @@ def test_value_with_a_trailing_comment_is_read(tmp_path: Path) -> None:
     assert load_settings(tmp_path).kanji_meanings == 2
 
 
-def test_unknown_keys_are_ignored(tmp_path: Path) -> None:
+def test_full_file_with_all_13_keys_loads(tmp_path: Path) -> None:
+    # The 12 keys the loader does not use yet are accepted.
     write_settings(tmp_path, FULL_FILE)
     assert load_settings(tmp_path) == Settings(kanji_meanings=5)
-
-
-def test_unknown_table_is_ignored(tmp_path: Path) -> None:
-    write_settings(tmp_path, "kanji_meanings = 4\n\n[later]\nx = 1\n")
-    assert load_settings(tmp_path).kanji_meanings == 4
 
 
 def test_value_is_an_int(tmp_path: Path) -> None:
@@ -215,8 +207,204 @@ def test_file_that_is_not_utf8_is_rejected(tmp_path: Path) -> None:
         load_settings(tmp_path)
 
 
+def test_file_that_is_a_folder_is_rejected(tmp_path: Path) -> None:
+    # A folder named jido.toml: the read fails with an OSError
+    # (IsADirectoryError on Linux) that is not a missing file.
+    path = tmp_path / "jido.toml"
+    path.mkdir()
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert str(raised.value).startswith(f"cannot read {path}: ")
+    assert isinstance(raised.value.__cause__, OSError)
+
+
+def test_permission_error_is_wrapped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # chmod would not block a test run as root, so the read itself
+    # is replaced with one that fails.
+    path = write_settings(tmp_path, "kanji_meanings = 4\n")
+    error = PermissionError(13, "Permission denied", str(path))
+
+    def refuse(self: Path) -> bytes:
+        raise error
+
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert str(raised.value) == f"cannot read {path}: Permission denied"
+    assert raised.value.__cause__ is error
+
+
 # ---------------------------------------------------------------------
-# The data folder
+# Byte-order mark
+# ---------------------------------------------------------------------
+
+
+def test_file_with_a_bom_loads(tmp_path: Path) -> None:
+    # Some Windows editors start a UTF-8 file with a byte-order mark.
+    (tmp_path / "jido.toml").write_bytes(b"\xef\xbb\xbfkanji_meanings = 4\n")
+    assert load_settings(tmp_path).kanji_meanings == 4
+
+
+def test_full_file_with_a_bom_loads(tmp_path: Path) -> None:
+    # The BOM must not change how the Japanese deck name is read.
+    (tmp_path / "jido.toml").write_bytes(FULL_FILE.encode("utf-8-sig"))
+    assert load_settings(tmp_path) == Settings(kanji_meanings=5)
+
+
+def test_bom_only_file_gives_defaults(tmp_path: Path) -> None:
+    (tmp_path / "jido.toml").write_bytes(b"\xef\xbb\xbf")
+    assert load_settings(tmp_path) == Settings()
+
+
+def test_bom_in_the_middle_is_still_rejected(tmp_path: Path) -> None:
+    # Only a leading BOM is skipped; elsewhere it is a stray
+    # character, and the file is invalid TOML.
+    (tmp_path / "jido.toml").write_bytes(
+        b"kanji_meanings = 4\n\xef\xbb\xbfwindow_days = 14\n"
+    )
+    with pytest.raises(SettingsError, match="is not valid TOML"):
+        load_settings(tmp_path)
+
+
+# ---------------------------------------------------------------------
+# Unknown keys
+# ---------------------------------------------------------------------
+
+
+def test_known_keys_are_the_13_keys_of_section_11_7() -> None:
+    assert KNOWN_KEYS == frozenset(
+        {
+            "window_days",
+            "sentence_retries",
+            "worker_count",
+            "continue_every",
+            "deck_name",
+            "input_delimiter",
+            "kanji_meanings",
+            "audio_retries",
+            "audio_first_wait_seconds",
+            "model",
+            "max_tokens",
+            "voice",
+            "timezone",
+        }
+    )
+
+
+def test_misspelled_key_is_rejected(tmp_path: Path) -> None:
+    path = write_settings(tmp_path, "kanji_meaning = 5\n")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    message = str(raised.value)
+    assert message.startswith(f"{path}: unknown keys: kanji_meaning. ")
+    # The known keys are listed, so the right spelling is visible.
+    assert "kanji_meanings" in message
+    assert "window_days" in message
+
+
+def test_two_unknown_keys_are_both_named_sorted(tmp_path: Path) -> None:
+    write_settings(tmp_path, "zeta = 1\nalpha = 2\nkanji_meanings = 4\n")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert "unknown keys: alpha, zeta. " in str(raised.value)
+
+
+def test_unknown_table_is_rejected(tmp_path: Path) -> None:
+    write_settings(tmp_path, "kanji_meanings = 4\n\n[later]\nx = 1\n")
+    with pytest.raises(SettingsError, match="unknown keys: later. "):
+        load_settings(tmp_path)
+
+
+def test_key_inside_an_unknown_table_is_not_listed(tmp_path: Path) -> None:
+    # Only top-level keys are checked: the table is the unknown key.
+    write_settings(tmp_path, "[extra]\nkanji_meanings = 4\n")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert "unknown keys: extra. " in str(raised.value)
+
+
+def test_known_key_as_a_table_is_not_an_unknown_key(tmp_path: Path) -> None:
+    # [kanji_meanings] is a known key with an invalid value, so the
+    # value check reports it.
+    write_settings(tmp_path, "[kanji_meanings]\nx = 1\n")
+    with pytest.raises(SettingsError, match="must be an integer"):
+        load_settings(tmp_path)
+
+
+def test_unknown_key_message_lists_known_keys_sorted(tmp_path: Path) -> None:
+    write_settings(tmp_path, "extra = 1\n")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    known = ", ".join(sorted(KNOWN_KEYS))
+    assert str(raised.value).endswith(f"The known keys are: {known}")
+
+
+def test_key_case_matters(tmp_path: Path) -> None:
+    write_settings(tmp_path, "Kanji_Meanings = 4\n")
+    with pytest.raises(SettingsError, match="unknown keys: Kanji_Meanings"):
+        load_settings(tmp_path)
+
+
+def test_unknown_key_is_reported_before_an_invalid_value(
+    tmp_path: Path,
+) -> None:
+    write_settings(tmp_path, "kanji_meanings = 0\nextra = 1\n")
+    with pytest.raises(SettingsError, match="unknown keys: extra"):
+        load_settings(tmp_path)
+
+
+# ---------------------------------------------------------------------
+# The data folder check
+# ---------------------------------------------------------------------
+
+
+def test_missing_data_folder_is_rejected(tmp_path: Path) -> None:
+    data_dir = tmp_path / "absent"
+    with pytest.raises(SettingsError) as raised:
+        load_settings(data_dir)
+    message = str(raised.value)
+    assert message.startswith(f"the data folder {data_dir} does not exist")
+    assert "JIDO_DATA_DIR" in message
+
+
+def test_data_folder_that_is_a_file_is_rejected(tmp_path: Path) -> None:
+    data_dir = tmp_path / "file"
+    data_dir.write_text("", encoding="utf-8")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(data_dir)
+    message = str(raised.value)
+    assert f"{data_dir} is not a folder" in message
+    assert "JIDO_DATA_DIR" in message
+
+
+def test_data_folder_without_jido_toml_gives_defaults(
+    tmp_path: Path,
+) -> None:
+    # Other files in the folder do not matter.
+    (tmp_path / "known_grammar.txt").write_text("", encoding="utf-8")
+    assert load_settings(tmp_path) == Settings()
+
+
+def test_data_folder_messages_are_exact(tmp_path: Path) -> None:
+    absent = tmp_path / "absent"
+    with pytest.raises(SettingsError) as raised:
+        load_settings(absent)
+    assert str(raised.value) == (
+        f"the data folder {absent} does not exist (check JIDO_DATA_DIR)"
+    )
+    a_file = tmp_path / "file"
+    a_file.write_text("", encoding="utf-8")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(a_file)
+    assert str(raised.value) == (
+        f"the data folder {a_file} is not a folder (check JIDO_DATA_DIR)"
+    )
+
+
+# ---------------------------------------------------------------------
+# Finding the data folder
 # ---------------------------------------------------------------------
 
 
