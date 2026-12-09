@@ -110,6 +110,14 @@ VOCAB_FIELD_COLUMNS: dict[str, dict[str, int]] = {
     "Japanese Vocab": {EXPRESSION: 3, MEANING: 4, READING: 5, AUDIO: 10},
 }
 
+# The export layout those column numbers assume, checked before any
+# note is read (check_layout). Anki pads every row to the same width,
+# and the tags are the last column.
+EXPECTED_NOTETYPE_COLUMN = 1
+EXPECTED_DECK_COLUMN = 2
+EXPECTED_COLUMN_COUNT = 14
+EXPECTED_TAGS_COLUMN = EXPECTED_COLUMN_COUNT
+
 # Notes made by Jido have expression audio with this name prefix.
 JIDO_AUDIO_PREFIX = "[sound:jido-"
 
@@ -145,6 +153,10 @@ PLACEHOLDER_NOTE_ID = 0
 
 class ExportFormatError(ValueError):
     """The export does not have the shape this script needs."""
+
+
+class SetupError(Exception):
+    """A file or folder the run needs is missing or unusable."""
 
 
 # ---------------------------------------------------------------------
@@ -335,6 +347,87 @@ def starts_like_export(path: Path) -> bool:
     with path.open("rb") as source:
         first_bytes = source.read(len(EXPORT_FIRST_LINE_PREFIX))
     return first_bytes == EXPORT_FIRST_LINE_PREFIX.encode("ascii")
+
+
+# The header columns check_layout compares, in message order.
+LAYOUT_COLUMN_NAMES = ("notetype", "deck", "guid", "tags")
+EXPECTED_HEADER_LAYOUT = (
+    EXPECTED_NOTETYPE_COLUMN,
+    EXPECTED_DECK_COLUMN,
+    None,
+    EXPECTED_TAGS_COLUMN,
+)
+
+
+def check_layout(notes: Sequence[ExportNote]) -> None:
+    """Check that the export has the layout this script reads.
+
+    VOCAB_FIELD_COLUMNS holds fixed column numbers, so an export
+    with another layout (for example with "Include unique
+    identifier" ticked) would be read from the wrong columns. Raises
+    ExportFormatError when the header columns or the width of any
+    row differ from the expected layout. An export with no rows has
+    nothing to misread.
+    """
+    if not notes:
+        return
+    header = notes[0].header
+    found = (
+        header.notetype_column,
+        header.deck_column,
+        header.guid_column,
+        header.tags_column,
+    )
+    if found != EXPECTED_HEADER_LAYOUT:
+        message = (
+            f"{expected_layout_text()}; the file has "
+            f"{header_layout_text(found)}"
+        )
+        raise ExportFormatError(message)
+    check_row_widths(notes)
+
+
+def check_row_widths(notes: Sequence[ExportNote]) -> None:
+    """Raise ExportFormatError when a row has another width."""
+    wrong = [
+        (row_number, len(note.columns))
+        for row_number, note in enumerate(notes, start=FIRST_COLUMN)
+        if len(note.columns) != EXPECTED_COLUMN_COUNT
+    ]
+    if not wrong:
+        return
+    first_row, first_width = wrong[0]
+    if len(wrong) == 1:
+        counted = "1 row has another number of columns"
+    else:
+        counted = f"{len(wrong)} rows have another number of columns"
+    message = (
+        f"{expected_layout_text()}; {counted} "
+        f"(row {first_row} has {first_width} columns)"
+    )
+    raise ExportFormatError(message)
+
+
+def expected_layout_text() -> str:
+    """Return the start of a layout error: the layout expected."""
+    return (
+        "the export layout differs from the one this script reads: "
+        f"expected {header_layout_text(EXPECTED_HEADER_LAYOUT)}, "
+        f"{EXPECTED_COLUMN_COUNT} columns per row (export again as "
+        "Notes in Plain Text with HTML, notetype and deck included "
+        "and the unique identifier left out)"
+    )
+
+
+def header_layout_text(columns: Sequence[int | None]) -> str:
+    """Describe header columns, such as "notetype column 1"."""
+    parts = []
+    for name, number in zip(LAYOUT_COLUMN_NAMES, columns, strict=True):
+        if number is None:
+            parts.append(f"no {name} column")
+        else:
+            parts.append(f"{name} column {number}")
+    return ", ".join(parts)
 
 
 # ---------------------------------------------------------------------
@@ -677,20 +770,29 @@ def reading_mismatch_lines(results: Sequence[NoteResult]) -> list[str]:
 
 
 def meaning_difference_lines(results: Sequence[NoteResult]) -> list[str]:
-    """Return a block per Jido-made note whose meaning differs."""
-    lines = []
-    for result in results:
-        if result.meaning_class is not MeaningClass.FREE_TEXT:
-            continue
-        lines.append(
-            f"{note_label(result)} reading {result.card_reading!r} "
-            f"({result.meaning_class.value})"
-        )
-        lines.append(f"    card:  {result.meaning!r}")
-        for match in result.matches:
-            senses = " | ".join(first_sense_texts(match))
-            lines.append(f"    {match.entry.id}: {senses}")
-    return lines
+    """Return one item per Jido-made note whose meaning differs.
+
+    Each item is a block of several lines, so a list header that
+    counts items counts notes.
+    """
+    return [
+        meaning_difference_block(result)
+        for result in results
+        if result.meaning_class is MeaningClass.FREE_TEXT
+    ]
+
+
+def meaning_difference_block(result: NoteResult) -> str:
+    """Return the lines of one meaning difference, joined."""
+    lines = [
+        f"{note_label(result)} reading {result.card_reading!r} "
+        f"({result.meaning_class.value})",
+        f"    card:  {result.meaning!r}",
+    ]
+    for match in result.matches:
+        senses = " | ".join(first_sense_texts(match))
+        lines.append(f"    {match.entry.id}: {senses}")
+    return "\n".join(lines)
 
 
 def markup_samples(results: Sequence[NoteResult]) -> list[str]:
@@ -766,26 +868,18 @@ def list_sections(
 def section_lines(
     title: str, items: Sequence[str], limit: int | None
 ) -> list[str]:
-    """Return a titled list, cut to `limit` items when one is given."""
+    """Return a titled list, cut to `limit` items when one is given.
+
+    One item is one note. An item of several lines (a meaning
+    difference) has every line indented.
+    """
     shown = items if limit is None else items[:limit]
     lines = [f"{title}: {len(items)}"]
-    lines.extend(f"  {item}" for item in shown)
+    for item in shown:
+        lines.extend(f"  {line}" for line in item.split("\n"))
     if len(shown) < len(items):
         lines.append(f"  ... {len(items) - len(shown)} more in the report")
     return lines
-
-
-def meaning_sample_limit(lines: Sequence[str], notes: int) -> list[str]:
-    """Return the meaning lines of the first `notes` notes."""
-    kept = []
-    started = 0
-    for line in lines:
-        if not line.startswith(" "):
-            started += 1
-            if started > notes:
-                break
-        kept.append(line)
-    return kept
 
 
 def summary_text(results: Sequence[NoteResult], load_line: str) -> str:
@@ -799,13 +893,7 @@ def summary_text(results: Sequence[NoteResult], load_line: str) -> str:
     )
     for title, items in list_sections(results):
         lines.append("")
-        if title.startswith("Meaning"):
-            notes = sum(1 for item in items if not item.startswith(" "))
-            sample = meaning_sample_limit(items, SUMMARY_SAMPLE_LIMIT)
-            lines.append(f"{title}: {notes} notes")
-            lines.extend(f"  {item}" for item in sample)
-        else:
-            lines += section_lines(title, items, SUMMARY_SAMPLE_LIMIT)
+        lines += section_lines(title, items, SUMMARY_SAMPLE_LIMIT)
     return "\n".join(lines)
 
 
@@ -860,23 +948,75 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def prepare_run(
+    arguments: argparse.Namespace, folder: Path
+) -> tuple[list[ExportNote], Path, Path]:
+    """Check every input before the slow dictionary load.
+
+    Returns the notes, the dictionary path and the report path.
+    Raises SetupError or ExportFormatError on a setup mistake.
+    """
+    check_data_folder(folder)
+    export_path = arguments.export or find_export_file(folder)
+    notes = parse_export(read_export(export_path))
+    check_layout(notes)
+    dictionary_path = arguments.dictionary or folder / DICTIONARY_FILE_NAME
+    if not dictionary_path.is_file():
+        message = f"the dictionary file {dictionary_path} does not exist"
+        raise SetupError(message)
+    return notes, dictionary_path, folder / REPORT_FILE_NAME
+
+
+def check_data_folder(folder: Path) -> None:
+    """Check that the data folder exists and takes the report."""
+    if not folder.is_dir():
+        message = (
+            f"the data folder {folder} does not exist or is not a "
+            f"folder (set {DATA_DIR_VARIABLE} or create it)"
+        )
+        raise SetupError(message)
+    if not os.access(folder, os.W_OK | os.X_OK):
+        message = f"cannot write the report to the data folder {folder}"
+        raise SetupError(message)
+
+
+def read_export(path: Path) -> str:
+    """Return the export's text, read as UTF-8."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        message = f"the export {path} is not UTF-8 text ({error.reason})"
+        raise SetupError(message) from error
+    except OSError as error:
+        message = f"cannot read the export {path}: {error.strerror}"
+        raise SetupError(message) from error
+
+
+def write_report(path: Path, text: str) -> None:
+    """Write the full report."""
+    try:
+        path.write_text(text, encoding="utf-8")
+    except OSError as error:
+        message = f"cannot write the report {path}: {error.strerror}"
+        raise SetupError(message) from error
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the parity check and write the report."""
     arguments = parse_arguments(argv)
-    folder = data_dir()
     try:
-        export_path = arguments.export or find_export_file(folder)
-        notes = parse_export(export_path.read_text(encoding="utf-8"))
-    except ExportFormatError as error:
+        notes, dictionary_path, report_path = prepare_run(
+            arguments, data_dir()
+        )
+        indexes, load_line = load_indexes(dictionary_path)
+        results = [check_note(note, indexes) for note in notes]
+        # Peak memory after the checks too, since the checks add
+        # little.
+        load_line += f" (after checks {peak_memory_mebibytes():.0f} MiB)"
+        write_report(report_path, report_text(results, load_line))
+    except (SetupError, ExportFormatError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    dictionary_path = arguments.dictionary or folder / DICTIONARY_FILE_NAME
-    indexes, load_line = load_indexes(dictionary_path)
-    results = [check_note(note, indexes) for note in notes]
-    # Peak memory after the checks too, since the checks add little.
-    load_line += f" (after checks {peak_memory_mebibytes():.0f} MiB)"
-    report_path = folder / REPORT_FILE_NAME
-    report_path.write_text(report_text(results, load_line), encoding="utf-8")
     print(summary_text(results, load_line))
     print(f"\nFull lists written to {report_path}")
     return 0

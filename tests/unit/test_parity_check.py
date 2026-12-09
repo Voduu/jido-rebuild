@@ -6,6 +6,7 @@ deck and the full dictionary never appear in tests.
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 from types import ModuleType
 
@@ -1029,5 +1030,408 @@ def test_main_counts_not_checked_meanings_apart(
         assert "card:  'nothing'" not in text
         assert "card:  'trash can'" not in text
         assert "match only after katakana to hiragana" in text
-    # The summary counts the meaning list by note.
-    assert "Meaning differences (Jido-made): 1 notes" in printed
+    # Both outputs count the meaning list by note.
+    assert "Meaning differences (Jido-made): 1\n" in printed
+    assert "Meaning differences (Jido-made): 1\n" in report
+
+
+# ---------------------------------------------------------------------
+# The export layout check
+# ---------------------------------------------------------------------
+
+GUID_HEADER = (
+    "#separator:tab\n"
+    "#html:true\n"
+    "#guid column:1\n"
+    "#notetype column:2\n"
+    "#deck column:3\n"
+    "#tags column:15\n"
+)
+
+
+def layout_error(text: str) -> str:
+    notes = PARITY.parse_export(text)
+    with pytest.raises(PARITY.ExportFormatError) as raised:
+        PARITY.check_layout(notes)
+    return str(raised.value)
+
+
+def test_layout_check_accepts_the_expected_layout() -> None:
+    rows = vocab_row("Jido Model", "食べる", "to eat", "たべる", JIDO_AUDIO)
+    rows += old_row("猫", "cat")
+    PARITY.check_layout(PARITY.parse_export(TAB_HEADER + rows))
+
+
+def test_layout_check_accepts_an_export_with_no_rows() -> None:
+    PARITY.check_layout(PARITY.parse_export(TAB_HEADER))
+
+
+def test_layout_check_rejects_a_guid_column() -> None:
+    # "Include unique identifier" ticked: every column moves right.
+    row = export_row(
+        "abc123",
+        *vocab_row("Jido Model", "食べる", "to eat", "たべる", JIDO_AUDIO)
+        .rstrip("\n")
+        .split("\t"),
+    )
+    message = layout_error(GUID_HEADER + row)
+    assert "expected notetype column 1, deck column 2, no guid column" in (
+        message
+    )
+    assert "tags column 14, 14 columns per row" in message
+    assert "notetype column 2, deck column 3, guid column 1" in message
+    assert "tags column 15" in message
+
+
+def test_layout_check_rejects_a_missing_deck_column() -> None:
+    header = "#separator:tab\n#notetype column:1\n#tags column:14\n"
+    message = layout_error(header + old_row("猫", "cat"))
+    assert "no deck column" in message
+
+
+def test_layout_check_rejects_a_missing_tags_column() -> None:
+    header = "#separator:tab\n#notetype column:1\n#deck column:2\n"
+    message = layout_error(header + old_row("猫", "cat"))
+    assert "no tags column" in message
+
+
+def test_layout_check_rejects_swapped_columns() -> None:
+    header = (
+        "#separator:tab\n#notetype column:2\n#deck column:1\n#tags column:14\n"
+    )
+    message = layout_error(header + old_row("猫", "cat"))
+    assert "the file has notetype column 2, deck column 1" in message
+
+
+def test_layout_check_rejects_tags_before_the_last_column() -> None:
+    header = (
+        "#separator:tab\n#notetype column:1\n#deck column:2\n#tags column:13\n"
+    )
+    message = layout_error(header + old_row("猫", "cat"))
+    assert "tags column 13" in message
+
+
+@pytest.mark.parametrize("width", [13, 15])
+def test_layout_check_rejects_a_row_of_another_width(width: int) -> None:
+    good = old_row("猫", "cat")
+    bad = export_row(*["x"] * width)
+    message = layout_error(TAB_HEADER + good + bad)
+    assert "14 columns per row" in message
+    assert f"row 2 has {width} columns" in message
+    assert "1 row has another number of columns" in message
+
+
+def test_layout_check_counts_every_row_of_another_width() -> None:
+    rows = old_row("猫", "cat") + export_row("a", "b") + export_row("c")
+    message = layout_error(TAB_HEADER + rows)
+    assert "2 rows have another number of columns" in message
+    assert "row 2 has 2 columns" in message
+
+
+# ---------------------------------------------------------------------
+# Setup mistakes end in a clean error, before the dictionary load
+# ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def no_dictionary_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A setup mistake must stop the run before the slow load starts.
+    def fail(path: Path) -> object:
+        raise AssertionError(f"the dictionary load started: {path}")
+
+    monkeypatch.setattr(PARITY, "load_indexes", fail)
+
+
+def run_main_expecting_error(
+    argv: list[str],
+    data_folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> str:
+    monkeypatch.setenv("JIDO_DATA_DIR", str(data_folder))
+    assert PARITY.main(argv) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("error: ")
+    return captured.err
+
+
+def test_main_with_missing_data_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    no_dictionary_load: None,
+) -> None:
+    missing = tmp_path / "missing"
+    error = run_main_expecting_error([], missing, monkeypatch, capsys)
+    assert "data folder" in error
+    assert str(missing) in error
+
+
+def test_main_with_files_given_but_missing_data_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+    no_dictionary_load: None,
+) -> None:
+    # The report goes to the data folder, so it must exist even when
+    # both input files are given.
+    write_export(tmp_path)
+    export = tmp_path / "Selected Notes.txt"
+    missing = tmp_path / "missing"
+    argv = [str(export), str(dictionary_path)]
+    error = run_main_expecting_error(argv, missing, monkeypatch, capsys)
+    assert str(missing) in error
+
+
+def test_main_with_data_folder_that_is_a_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    no_dictionary_load: None,
+) -> None:
+    not_a_folder = tmp_path / "data"
+    not_a_folder.write_text("", encoding="utf-8")
+    error = run_main_expecting_error([], not_a_folder, monkeypatch, capsys)
+    assert "data folder" in error
+
+
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0,
+    reason="root can write to a read-only folder",
+)
+def test_main_with_read_only_data_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    no_dictionary_load: None,
+) -> None:
+    write_export(tmp_path)
+    tmp_path.chmod(0o500)
+    try:
+        error = run_main_expecting_error([], tmp_path, monkeypatch, capsys)
+    finally:
+        tmp_path.chmod(0o700)
+    assert "cannot write the report" in error
+
+
+def test_main_with_missing_export_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+    no_dictionary_load: None,
+) -> None:
+    missing = tmp_path / "no export.txt"
+    argv = [str(missing), str(dictionary_path)]
+    error = run_main_expecting_error(argv, tmp_path, monkeypatch, capsys)
+    assert str(missing) in error
+
+
+def test_main_with_missing_dictionary_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    no_dictionary_load: None,
+) -> None:
+    # No arguments: the dictionary is looked for in the data folder.
+    write_export(tmp_path)
+    error = run_main_expecting_error([], tmp_path, monkeypatch, capsys)
+    assert "jmdict-eng-3.6.2.json" in error
+    assert not (tmp_path / "parity_report.txt").exists()
+
+
+def test_main_with_dictionary_path_that_is_a_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    no_dictionary_load: None,
+) -> None:
+    write_export(tmp_path)
+    export = tmp_path / "Selected Notes.txt"
+    argv = [str(export), str(tmp_path)]
+    error = run_main_expecting_error(argv, tmp_path, monkeypatch, capsys)
+    assert "dictionary" in error
+
+
+def test_main_with_export_that_is_not_utf8(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+    no_dictionary_load: None,
+) -> None:
+    export = tmp_path / "Selected Notes.txt"
+    text = TAB_HEADER + old_row("猫", "cat")
+    export.write_bytes(text.encode("shift_jis"))
+    argv = [str(export), str(dictionary_path)]
+    error = run_main_expecting_error(argv, tmp_path, monkeypatch, capsys)
+    assert "UTF-8" in error
+    assert str(export) in error
+
+
+def test_main_with_export_of_another_layout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+    no_dictionary_load: None,
+) -> None:
+    export = tmp_path / "Selected Notes.txt"
+    row = export_row("abc123", *["x"] * 14)
+    export.write_text(GUID_HEADER + row, encoding="utf-8")
+    argv = [str(export), str(dictionary_path)]
+    error = run_main_expecting_error(argv, tmp_path, monkeypatch, capsys)
+    assert "guid column 1" in error
+
+
+def test_main_with_format_error_while_checking(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+) -> None:
+    # check_note raises ExportFormatError for a row it cannot read.
+    # The layout check makes that unreachable today, so the error is
+    # forced here; the run must still end in a clean error.
+    def broken_check(note: object, indexes: LookupIndexes) -> object:
+        raise PARITY.ExportFormatError("a row has no field columns")
+
+    monkeypatch.setattr(PARITY, "check_note", broken_check)
+    write_export(tmp_path)
+    export = tmp_path / "Selected Notes.txt"
+    argv = [str(export), str(dictionary_path)]
+    error = run_main_expecting_error(argv, tmp_path, monkeypatch, capsys)
+    assert "no field columns" in error
+    assert not (tmp_path / "parity_report.txt").exists()
+
+
+def test_main_with_report_path_that_cannot_be_written(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+) -> None:
+    # A folder in the report's place passes the folder check, so the
+    # write itself fails; it must still be a clean error.
+    write_export(tmp_path)
+    (tmp_path / "parity_report.txt").mkdir()
+    export = tmp_path / "Selected Notes.txt"
+    argv = [str(export), str(dictionary_path)]
+    error = run_main_expecting_error(argv, tmp_path, monkeypatch, capsys)
+    assert "parity_report.txt" in error
+
+
+# ---------------------------------------------------------------------
+# List headers count notes, and the summary says what it cut
+# ---------------------------------------------------------------------
+
+
+def free_text_rows(count: int) -> str:
+    return "".join(
+        vocab_row(
+            "Jido Model", "発見", f"note {number}", "はっけん", JIDO_AUDIO
+        )
+        for number in range(count)
+    )
+
+
+def run_main_on_rows(
+    rows: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+) -> tuple[str, str]:
+    export = tmp_path / "Selected Notes.txt"
+    export.write_text(TAB_HEADER + rows, encoding="utf-8")
+    monkeypatch.setenv("JIDO_DATA_DIR", str(tmp_path))
+    assert PARITY.main([str(export), str(dictionary_path)]) == 0
+    printed = capsys.readouterr().out
+    report = (tmp_path / "parity_report.txt").read_text(encoding="utf-8")
+    return printed, report
+
+
+def test_summary_meaning_section_says_how_many_were_cut(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+) -> None:
+    printed, report = run_main_on_rows(
+        free_text_rows(12), tmp_path, monkeypatch, capsys, dictionary_path
+    )
+    meaning_part = printed.split("Meaning differences (Jido-made)")[1]
+    assert "card:  'note 9'" in meaning_part
+    assert "card:  'note 10'" not in meaning_part
+    assert "  ... 2 more in the report" in meaning_part
+    # The report lists every note and cuts nothing.
+    assert "card:  'note 11'" in report
+    assert "more in the report" not in report.split("Meaning")[-1]
+
+
+def test_summary_meaning_section_at_the_limit_cuts_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+) -> None:
+    printed, _ = run_main_on_rows(
+        free_text_rows(10), tmp_path, monkeypatch, capsys, dictionary_path
+    )
+    meaning_part = printed.split("Meaning differences (Jido-made)")[1]
+    assert "card:  'note 9'" in meaning_part
+    assert "more in the report" not in meaning_part.split("\n\n")[0]
+
+
+def section_headers(text: str) -> dict[str, int]:
+    # Every list section starts with an unindented "Title: count".
+    titles = [title for title, _ in PARITY.list_sections([])]
+    headers = {}
+    for line in text.splitlines():
+        for title in titles:
+            if line.startswith(f"{title}: "):
+                headers[title] = int(line.removeprefix(f"{title}: "))
+    assert set(headers) == set(titles)
+    return headers
+
+
+def test_report_meaning_header_counts_notes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+) -> None:
+    # Each free-text note is a block of three lines (the note, the
+    # card's meaning, one match), but the header counts notes.
+    _, report = run_main_on_rows(
+        free_text_rows(2), tmp_path, monkeypatch, capsys, dictionary_path
+    )
+    assert section_headers(report)["Meaning differences (Jido-made)"] == 2
+
+
+def test_report_headers_equal_the_summary_headers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+) -> None:
+    rows = free_text_rows(12)
+    rows += vocab_row(
+        "Japanese Vocab", "ゴミ箱", "bin", "ゴミ 箱[ばこ]", OTHER_AUDIO
+    )
+    rows += old_row("猫[ねこ]", "cat") + old_row("<b>存在しない</b>", "x")
+    printed, report = run_main_on_rows(
+        rows, tmp_path, monkeypatch, capsys, dictionary_path
+    )
+    expected = {
+        "No entry": 1,
+        "Needs cleanup (bracket left after cleanup)": 1,
+        "Reading mismatches": 1,
+        "Meaning differences (Jido-made)": 12,
+        "Expression fields with tags or entities": 1,
+        "Expression fields with furigana brackets": 1,
+    }
+    assert section_headers(printed) == expected
+    assert section_headers(report) == expected

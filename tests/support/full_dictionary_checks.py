@@ -95,7 +95,16 @@ def find_hidden_sense_offenders(
 
 
 def all_reachable_matches(indexes: LookupIndexes) -> list[Match]:
-    """Return one match per entry, typed text and match type."""
+    """Return one match per entry, typed text and match type.
+
+    Every kanji and kana text of the dictionary is given to the
+    first lookup (find_matches) and to the kana fallback. This is
+    not the chain itself: the chain's keep_matches_to_show filter
+    is not applied, and both steps run for every text, where the
+    chain stops at the first step that finds a match. So the list
+    can hold matches the chain never returns. The suffix steps are
+    not run; a stem only matches when it is one of these texts.
+    """
     seen = set()
     matches = []
     for text in indexes.written_form:
