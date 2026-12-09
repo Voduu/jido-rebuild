@@ -1344,6 +1344,58 @@ def test_main_with_data_folder_that_is_a_file(
     assert "data folder" in error
 
 
+def test_main_with_empty_data_dir_variable_uses_data(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    no_dictionary_load: None,
+) -> None:
+    # The script takes its folder from jido.settings.resolve_data_dir,
+    # so an empty JIDO_DATA_DIR means ./data, not the current folder.
+    # tmp_path is the current folder and has no data/, so the run
+    # stops at the data-folder check instead of looking for an export
+    # in tmp_path.
+    # The variable is set directly: run_main_expecting_error would
+    # pass str(Path("")), which is "." and not empty.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("JIDO_DATA_DIR", "")
+    assert PARITY.main([]) == 1
+    error = capsys.readouterr().err
+    assert error == (
+        "error: the data folder data does not exist "
+        "(set JIDO_DATA_DIR or create it)\n"
+    )
+
+
+def test_main_with_data_folder_stat_permission_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    no_dictionary_load: None,
+) -> None:
+    # Path.is_dir lets a PermissionError escape, which gave a
+    # traceback. chmod would not block a test run as root, so stat is
+    # replaced with one that fails for the data folder only; every
+    # other path goes to the real stat.
+    data_folder = tmp_path / "data"
+    data_folder.mkdir()
+    original_stat = Path.stat
+
+    def refuse_data_folder(
+        self: Path, *, follow_symlinks: bool = True
+    ) -> os.stat_result:
+        if self == data_folder:
+            raise PermissionError(13, "Permission denied", str(self))
+        return original_stat(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "stat", refuse_data_folder)
+    # run_main_expecting_error checks the exit code 1, the empty
+    # standard output and the "error: " start.
+    error = run_main_expecting_error([], data_folder, monkeypatch, capsys)
+    assert error == f"error: cannot read {data_folder}: Permission denied\n"
+    assert "Traceback" not in error
+
+
 @pytest.mark.skipif(
     hasattr(os, "geteuid") and os.geteuid() == 0,
     reason="root can write to a read-only folder",

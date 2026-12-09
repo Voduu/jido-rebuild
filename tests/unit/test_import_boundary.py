@@ -80,7 +80,6 @@ OTHER_MODULES = (
 # in slice 3 or 7), so when it lands it fails as unclassified until
 # that is decided.
 NOT_YET_BUILT = (
-    "jido.settings",  # slice 1
     "jido.cards",  # slice 2
     "jido.sentences",  # slices 3 and 7
     "jido.prompts",  # slice 3
