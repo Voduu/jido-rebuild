@@ -393,7 +393,8 @@ def test_data_folder_messages_are_exact(tmp_path: Path) -> None:
     with pytest.raises(SettingsError) as raised:
         load_settings(absent)
     assert str(raised.value) == (
-        f"the data folder {absent} does not exist (check JIDO_DATA_DIR)"
+        f"the data folder {absent} does not exist "
+        "(set JIDO_DATA_DIR or create it)"
     )
     a_file = tmp_path / "file"
     a_file.write_text("", encoding="utf-8")
@@ -412,7 +413,8 @@ def test_data_folder_below_a_file_does_not_exist(tmp_path: Path) -> None:
     with pytest.raises(SettingsError) as raised:
         load_settings(data_dir)
     assert str(raised.value) == (
-        f"the data folder {data_dir} does not exist (check JIDO_DATA_DIR)"
+        f"the data folder {data_dir} does not exist "
+        "(set JIDO_DATA_DIR or create it)"
     )
     assert isinstance(raised.value.__cause__, NotADirectoryError)
 
@@ -483,3 +485,74 @@ def test_data_dir_reads_the_real_environment_by_default(
     # the length of this test.
     monkeypatch.setenv("JIDO_DATA_DIR", str(tmp_path))
     assert resolve_data_dir() == tmp_path
+
+
+# ---------------------------------------------------------------------
+# An OSError without a reason
+# ---------------------------------------------------------------------
+
+
+def test_data_folder_error_without_strerror_does_not_end_in_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A bare OSError() has no errno and no strerror. The message used
+    # to end in "None" then.
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    error = OSError()
+    assert error.strerror is None
+    original_stat = Path.stat
+
+    def fail_for_data_dir(
+        self: Path, *, follow_symlinks: bool = True
+    ) -> os.stat_result:
+        if self == data_dir:
+            raise error
+        return original_stat(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "stat", fail_for_data_dir)
+    with pytest.raises(SettingsError) as raised:
+        load_settings(data_dir)
+    message = str(raised.value)
+    assert message.startswith(f"cannot read {data_dir}: ")
+    assert not message.endswith("None")
+    assert raised.value.__cause__ is error
+
+
+def test_settings_file_error_without_strerror_does_not_end_in_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_settings(tmp_path, "kanji_meanings = 4\n")
+    error = OSError()
+    assert error.strerror is None
+
+    def fail(self: Path) -> bytes:
+        raise error
+
+    monkeypatch.setattr(Path, "read_bytes", fail)
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    message = str(raised.value)
+    assert message.startswith(f"cannot read {path}: ")
+    assert not message.endswith("None")
+    assert raised.value.__cause__ is error
+
+
+def test_error_without_strerror_uses_the_error_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An OSError made from a message string only, as some mounts
+    # raise it: the string becomes the reason.
+    path = write_settings(tmp_path, "kanji_meanings = 4\n")
+    error = OSError("transport endpoint gone")
+    assert error.strerror is None
+
+    def fail(self: Path) -> bytes:
+        raise error
+
+    monkeypatch.setattr(Path, "read_bytes", fail)
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert str(raised.value) == (
+        f"cannot read {path}: transport endpoint gone"
+    )

@@ -110,19 +110,35 @@ def check_data_dir(data_dir: Path) -> None:
     directly, because Path.exists and Path.is_dir let errors such as
     a PermissionError escape instead of returning False.
     """
-    hint = f"(check {DATA_DIR_VARIABLE})"
     try:
         status = data_dir.stat()
     except (FileNotFoundError, NotADirectoryError) as error:
         # NotADirectoryError: a part of the path above it is a file.
-        message = f"the data folder {data_dir} does not exist {hint}"
+        # The hint names both fixes, because the default ./data is
+        # used when the variable is not set.
+        message = (
+            f"the data folder {data_dir} does not exist "
+            f"(set {DATA_DIR_VARIABLE} or create it)"
+        )
         raise SettingsError(message) from error
     except OSError as error:
-        message = f"cannot read {data_dir}: {error.strerror}"
+        message = f"cannot read {data_dir}: {os_error_reason(error)}"
         raise SettingsError(message) from error
     if not stat.S_ISDIR(status.st_mode):
-        message = f"the data folder {data_dir} is not a folder {hint}"
+        message = (
+            f"the data folder {data_dir} is not a folder "
+            f"(check {DATA_DIR_VARIABLE})"
+        )
         raise SettingsError(message)
+
+
+def os_error_reason(error: OSError) -> str:
+    """Return the reason text of an OSError for a message.
+
+    strerror is None for an OSError raised without an errno, and the
+    message would then end in "None".
+    """
+    return error.strerror or str(error)
 
 
 def read_toml(path: Path) -> dict[str, object] | None:
@@ -136,7 +152,7 @@ def read_toml(path: Path) -> dict[str, object] | None:
     except FileNotFoundError:
         return None
     except OSError as error:
-        message = f"cannot read {path}: {error.strerror}"
+        message = f"cannot read {path}: {os_error_reason(error)}"
         raise SettingsError(message) from error
     try:
         return tomllib.loads(data.decode(SETTINGS_FILE_ENCODING))

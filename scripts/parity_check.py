@@ -54,7 +54,11 @@ from jido.resolution.duplicates import (
     senses_in_meaning,
     stored_meaning,
 )
-from jido.settings import DATA_DIR_VARIABLE, resolve_data_dir
+from jido.settings import (
+    SettingsError,
+    check_data_dir,
+    resolve_data_dir,
+)
 
 # ---------------------------------------------------------------------
 # Files
@@ -996,12 +1000,10 @@ def prepare_run(
 
 def check_data_folder(folder: Path) -> None:
     """Check that the data folder exists and takes the report."""
-    if not folder.is_dir():
-        message = (
-            f"the data folder {folder} does not exist or is not a "
-            f"folder (set {DATA_DIR_VARIABLE} or create it)"
-        )
-        raise SetupError(message)
+    try:
+        check_data_dir(folder)
+    except SettingsError as error:
+        raise SetupError(str(error)) from error
     if not os.access(folder, os.W_OK | os.X_OK):
         message = f"cannot write the report to the data folder {folder}"
         raise SetupError(message)
