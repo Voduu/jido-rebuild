@@ -344,6 +344,59 @@ def test_find_export_file_with_two_is_an_error(tmp_path: Path) -> None:
         PARITY.find_export_file(tmp_path)
 
 
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0,
+    reason="root can read a file with mode 000",
+)
+def test_find_export_file_skips_an_unreadable_file(tmp_path: Path) -> None:
+    # A root-owned backup with mode 600 is unreadable for the script;
+    # mode 000 makes the same case without root.
+    export = tmp_path / "Selected Notes.txt"
+    export.write_text(TAB_HEADER, encoding="utf-8")
+    unreadable = tmp_path / "backup.sqlite"
+    unreadable.write_bytes(b"secret")
+    unreadable.chmod(0o000)
+    try:
+        assert PARITY.find_export_file(tmp_path) == export
+    finally:
+        unreadable.chmod(0o600)
+
+
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0,
+    reason="root can read a file with mode 000",
+)
+def test_find_export_file_unreadable_file_is_not_an_export(
+    tmp_path: Path,
+) -> None:
+    # With only an unreadable file, the result is "found 0".
+    unreadable = tmp_path / "backup.sqlite"
+    unreadable.write_text(TAB_HEADER, encoding="utf-8")
+    unreadable.chmod(0o000)
+    try:
+        with pytest.raises(PARITY.ExportFormatError, match="found 0"):
+            PARITY.find_export_file(tmp_path)
+    finally:
+        unreadable.chmod(0o600)
+
+
+def test_find_export_file_skips_a_binary_file(tmp_path: Path) -> None:
+    # Audio bytes that are not UTF-8, such as an MP3 frame header.
+    export = tmp_path / "Selected Notes.txt"
+    export.write_text(TAB_HEADER, encoding="utf-8")
+    (tmp_path / "jido-0123abcd.mp3").write_bytes(b"\xff\xfb\x90\x64\x00\xfe")
+    assert PARITY.find_export_file(tmp_path) == export
+
+
+def test_find_export_file_skips_a_short_file(tmp_path: Path) -> None:
+    # A file shorter than the prefix is read without an error.
+    export = tmp_path / "Selected Notes.txt"
+    export.write_text(TAB_HEADER, encoding="utf-8")
+    (tmp_path / "empty.txt").write_bytes(b"")
+    (tmp_path / "short.txt").write_bytes(b"#sep")
+    assert PARITY.find_export_file(tmp_path) == export
+
+
 # ---------------------------------------------------------------------
 # Plain text
 # ---------------------------------------------------------------------
@@ -697,6 +750,31 @@ def test_empty_meaning_without_matches_is_not_checked() -> None:
 def test_meaning_as_stored_unescapes_and_trims() -> None:
     stored = PARITY.meaning_as_stored(" R&amp;D ", "研究開発", "けんきゅう")
     assert stored == "R&D"
+
+
+def test_meaning_as_stored_calls_the_duplicate_checks_function(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The script must measure what the duplicate check really does,
+    # so it calls stored_meaning instead of copying its body.
+    received = []
+
+    def recording_stored_meaning(note: object) -> str:
+        received.append(note)
+        return "from stored_meaning"
+
+    monkeypatch.setattr(PARITY, "stored_meaning", recording_stored_meaning)
+    stored = PARITY.meaning_as_stored(" R&amp;D ", "研究開発", "けんきゅう")
+    assert stored == "from stored_meaning"
+    assert len(received) == 1
+    note = received[0]
+    assert isinstance(note, PARITY.ExistingNote)
+    assert note.meaning == " R&amp;D "
+    assert note.expression == "研究開発"
+    assert note.reading == "けんきゅう"
+    # A deck note: it has a note id and is not from this run.
+    assert note.this_run is False
+    assert note.note_id is not None
 
 
 # ---------------------------------------------------------------------
@@ -1117,7 +1195,8 @@ def test_layout_check_rejects_a_row_of_another_width(width: int) -> None:
     bad = export_row(*["x"] * width)
     message = layout_error(TAB_HEADER + good + bad)
     assert "14 columns per row" in message
-    assert f"row 2 has {width} columns" in message
+    # TAB_HEADER is lines 1 to 5, the good row line 6.
+    assert f"the row on line 7 of the file has {width} columns" in message
     assert "1 row has another number of columns" in message
 
 
@@ -1125,7 +1204,75 @@ def test_layout_check_counts_every_row_of_another_width() -> None:
     rows = old_row("猫", "cat") + export_row("a", "b") + export_row("c")
     message = layout_error(TAB_HEADER + rows)
     assert "2 rows have another number of columns" in message
-    assert "row 2 has 2 columns" in message
+    assert "the row on line 7 of the file has 2 columns" in message
+
+
+def test_layout_check_names_the_file_line_after_a_multi_line_field() -> None:
+    # The quoted Meaning spans lines 6 and 7, so the bad row is on
+    # line 8 of the file although it is the second note.
+    good = vocab_row(
+        "Jido Model", "食べる", "to eat\nto consume", "たべる", JIDO_AUDIO
+    )
+    bad = export_row(*["x"] * 13)
+    message = layout_error(TAB_HEADER + good + bad)
+    assert "the row on line 8 of the file has 13 columns" in message
+
+
+def test_layout_check_counts_blank_lines_in_the_file_line() -> None:
+    # Blank rows are skipped as notes but are still file lines.
+    good = old_row("猫", "cat")
+    bad = export_row(*["x"] * 13)
+    message = layout_error(TAB_HEADER + "\n" + good + "\n" + bad)
+    assert "the row on line 9 of the file has 13 columns" in message
+
+
+def test_layout_check_names_the_first_line_of_a_multi_line_bad_row() -> None:
+    # A bad row that spans several lines is named by its first line.
+    good = old_row("猫", "cat")
+    bad = export_row("Basic", "Deck", "two\nlines")
+    message = layout_error(TAB_HEADER + good + bad)
+    assert "the row on line 7 of the file has 3 columns" in message
+
+
+def test_layout_check_file_line_with_windows_line_endings() -> None:
+    good = old_row("猫", "cat").replace("\n", "\r\n")
+    bad = export_row(*["x"] * 13).replace("\n", "\r\n")
+    header = TAB_HEADER.replace("\n", "\r\n")
+    message = layout_error(header + good + bad)
+    assert "the row on line 7 of the file has 13 columns" in message
+
+
+def test_notes_know_their_first_file_line() -> None:
+    rows = vocab_row(
+        "Jido Model", "食べる", "to eat\nto consume", "たべる", JIDO_AUDIO
+    )
+    rows += "\n" + old_row("猫", "cat")
+    notes = PARITY.parse_export(TAB_HEADER + rows)
+    assert [note.line_number for note in notes] == [6, 9]
+
+
+# The header of the expected layout without its "#html:true" line.
+TAB_HEADER_WITHOUT_HTML = TAB_HEADER.replace("#html:true\n", "")
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        TAB_HEADER.replace("#html:true", "#html:false"),
+        TAB_HEADER_WITHOUT_HTML,
+    ],
+    ids=["html false", "no html line"],
+)
+def test_layout_check_rejects_an_export_without_html(header: str) -> None:
+    message = layout_error(header + old_row("猫", "cat"))
+    assert "#html:true" in message
+
+
+def test_layout_check_html_error_is_not_a_width_error() -> None:
+    # Right columns and widths: the html setting alone is reported.
+    header = TAB_HEADER.replace("#html:true", "#html:false")
+    message = layout_error(header + old_row("猫", "cat"))
+    assert "columns per row" not in message
 
 
 # ---------------------------------------------------------------------
@@ -1284,6 +1431,53 @@ def test_main_with_export_of_another_layout(
     argv = [str(export), str(dictionary_path)]
     error = run_main_expecting_error(argv, tmp_path, monkeypatch, capsys)
     assert "guid column 1" in error
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        TAB_HEADER.replace("#html:true", "#html:false"),
+        TAB_HEADER_WITHOUT_HTML,
+    ],
+    ids=["html false", "no html line"],
+)
+def test_main_with_export_without_html(
+    header: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dictionary_path: Path,
+    no_dictionary_load: None,
+) -> None:
+    export = tmp_path / "Selected Notes.txt"
+    export.write_text(header + old_row("猫", "cat"), encoding="utf-8")
+    argv = [str(export), str(dictionary_path)]
+    error = run_main_expecting_error(argv, tmp_path, monkeypatch, capsys)
+    assert "#html:true" in error
+    assert not (tmp_path / "parity_report.txt").exists()
+
+
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0,
+    reason="root can read a file with mode 000",
+)
+def test_main_finds_the_export_beside_an_unreadable_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    no_dictionary_load: None,
+) -> None:
+    # The run gets past the export search to the dictionary check,
+    # which fails cleanly because the folder holds no dictionary.
+    write_export(tmp_path)
+    unreadable = tmp_path / "backup.sqlite"
+    unreadable.write_bytes(b"secret")
+    unreadable.chmod(0o000)
+    try:
+        error = run_main_expecting_error([], tmp_path, monkeypatch, capsys)
+    finally:
+        unreadable.chmod(0o600)
+    assert "jmdict-eng-3.6.2.json" in error
 
 
 def test_main_with_format_error_while_checking(

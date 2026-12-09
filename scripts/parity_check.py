@@ -51,8 +51,8 @@ from jido.lookup.readings import offered_readings
 from jido.resolution.decisions import GLOSS_SEPARATOR
 from jido.resolution.duplicates import (
     ExistingNote,
-    plain_meaning,
     senses_in_meaning,
+    stored_meaning,
 )
 
 # ---------------------------------------------------------------------
@@ -93,6 +93,8 @@ HTML_TRUE = "true"
 
 # Anki counts columns from 1.
 FIRST_COLUMN = 1
+# File lines count from 1, as an editor shows them.
+FIRST_LINE = 1
 
 # The two vocab note types (design doc 5.1 and 6.5) and the export
 # columns this script reads, confirmed against the export on
@@ -196,11 +198,13 @@ class ExportNote:
     """One row of the export.
 
     `columns` holds every column of the row, so `columns[0]` is
-    column 1.
+    column 1. `line_number` is the line of the file the row starts
+    on, counted from 1 with the header lines included.
     """
 
     columns: tuple[str, ...]
     header: ExportHeader
+    line_number: int
 
     def column(self, number: int) -> str:
         """Return a column by number, or "" when the row is shorter."""
@@ -314,12 +318,22 @@ def parse_export(text: str) -> list[ExportNote]:
     """Parse the text of an export into its notes.
 
     Fields can hold quoted newlines, so the body is read with the
-    csv module, never line by line. Empty rows are skipped.
+    csv module, never line by line. Empty rows are skipped, but
+    they still count as file lines.
     """
     header_lines, body = split_header(text)
     header = parse_header(header_lines)
     reader = csv.reader(io.StringIO(body), delimiter=header.separator)
-    return [ExportNote(tuple(row), header) for row in reader if any(row)]
+    notes = []
+    # reader.line_num is the number of body lines read so far, so a
+    # row starts on the line after the previous row ended.
+    lines_before_row = len(header_lines)
+    for row in reader:
+        first_line = lines_before_row + FIRST_LINE
+        lines_before_row = len(header_lines) + reader.line_num
+        if any(row):
+            notes.append(ExportNote(tuple(row), header, first_line))
+    return notes
 
 
 def find_export_file(data_dir: Path) -> Path:
@@ -343,9 +357,18 @@ def find_export_file(data_dir: Path) -> Path:
 
 
 def starts_like_export(path: Path) -> bool:
-    """Return True when the file's first line starts like an export."""
-    with path.open("rb") as source:
-        first_bytes = source.read(len(EXPORT_FIRST_LINE_PREFIX))
+    """Return True when the file's first line starts like an export.
+
+    The first bytes are compared in binary, so an audio file or
+    another file that is not UTF-8 is no problem. A file that cannot
+    be read (for example a backup owned by root) is not the export,
+    so it is skipped instead of ending the run.
+    """
+    try:
+        with path.open("rb") as source:
+            first_bytes = source.read(len(EXPORT_FIRST_LINE_PREFIX))
+    except OSError:
+        return False
     return first_bytes == EXPORT_FIRST_LINE_PREFIX.encode("ascii")
 
 
@@ -364,10 +387,12 @@ def check_layout(notes: Sequence[ExportNote]) -> None:
 
     VOCAB_FIELD_COLUMNS holds fixed column numbers, so an export
     with another layout (for example with "Include unique
-    identifier" ticked) would be read from the wrong columns. Raises
-    ExportFormatError when the header columns or the width of any
-    row differ from the expected layout. An export with no rows has
-    nothing to misread.
+    identifier" ticked) would be read from the wrong columns. The
+    field cleanup expects HTML-escaped fields, so the export must
+    also say `#html:true`. Raises ExportFormatError when the header
+    columns, the html setting or the width of any row differ from
+    the expected layout. An export with no rows has nothing to
+    misread.
     """
     if not notes:
         return
@@ -384,26 +409,34 @@ def check_layout(notes: Sequence[ExportNote]) -> None:
             f"{header_layout_text(found)}"
         )
         raise ExportFormatError(message)
+    if not header.html:
+        message = (
+            "the export header does not say '#html:true'; this script "
+            "needs HTML-escaped fields (export again with 'Include "
+            "HTML and media references' ticked)"
+        )
+        raise ExportFormatError(message)
     check_row_widths(notes)
 
 
 def check_row_widths(notes: Sequence[ExportNote]) -> None:
     """Raise ExportFormatError when a row has another width."""
     wrong = [
-        (row_number, len(note.columns))
-        for row_number, note in enumerate(notes, start=FIRST_COLUMN)
+        (note.line_number, len(note.columns))
+        for note in notes
         if len(note.columns) != EXPECTED_COLUMN_COUNT
     ]
     if not wrong:
         return
-    first_row, first_width = wrong[0]
+    first_line, first_width = wrong[0]
     if len(wrong) == 1:
         counted = "1 row has another number of columns"
     else:
         counted = f"{len(wrong)} rows have another number of columns"
     message = (
         f"{expected_layout_text()}; {counted} "
-        f"(row {first_row} has {first_width} columns)"
+        f"(the row on line {first_line} of the file has {first_width} "
+        "columns)"
     )
     raise ExportFormatError(message)
 
@@ -581,8 +614,8 @@ def meaning_as_stored(
 ) -> str:
     """Return the Meaning as the duplicate check reads a deck note.
 
-    plain_meaning unescapes entities; the outer spaces are trimmed,
-    as the duplicate check does before parsing.
+    The duplicate check's own stored_meaning does the work, so the
+    script measures what that check really compares.
     """
     note = ExistingNote(
         note_id=PLACEHOLDER_NOTE_ID,
@@ -591,7 +624,7 @@ def meaning_as_stored(
         meaning=meaning_field,
         this_run=False,
     )
-    return plain_meaning(note).strip()
+    return stored_meaning(note)
 
 
 def classify_meaning(meaning: str, matches: Sequence[Match]) -> MeaningClass:
