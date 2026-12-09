@@ -1,8 +1,12 @@
-"""Run the full-dictionary checks on the real JMdict file.
+r"""Run the full-dictionary checks on the real JMdict file.
 
 Run this after every JMdict refresh (design doc 4.5):
 
-    pytest tests/integration/test_full_dictionary.py -v
+    pytest -m full_dictionary \
+        tests/integration/test_full_dictionary.py -v
+
+The module is marked `full_dictionary`, so a plain `pytest` leaves it
+out (the marker is excluded in pyproject.toml's addopts).
 
 The file is found like scripts/parity_check.py finds it:
 $JIDO_DATA_DIR/jmdict-eng-3.6.2.json, with ./data as the default. It
@@ -20,6 +24,8 @@ from support.full_dictionary_checks import (
 )
 
 from jido.lookup.jmdict import Dictionary, load_jmdict
+
+pytestmark = pytest.mark.full_dictionary
 
 DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
 DEFAULT_DATA_DIR = Path("data")

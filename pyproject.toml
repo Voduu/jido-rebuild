@@ -39,9 +39,12 @@ testpaths = ["tests"]
 # importlib mode does not add test folders to sys.path, so tests
 # import shared helpers as "support.<module>" through this entry.
 pythonpath = ["tests"]
-addopts = "-ra --strict-markers --import-mode=importlib -m 'not live'"
+# Marked tests are left out of a plain run. "-m <marker>" on the
+# command line replaces this -m, so it runs the marked tests.
+addopts = "-ra --strict-markers --import-mode=importlib -m 'not live and not full_dictionary'"
 markers = [
     "live: calls Anthropic or Azure; run by hand",
+    "full_dictionary: checks the full JMdict file in the data folder; run by hand after a JMdict refresh",
 ]
 xfail_strict = true
 filterwarnings = ["error"]
