@@ -23,6 +23,9 @@ Run all three, and fix every failure:
     ruff format
     pytest
 
+Run them from the activated `.venv`. The project does not use uv, so
+do not use `uv run` (it creates a `uv.lock` file).
+
 A Stop hook runs the same checks at the end of every turn. Fix every
 failure it reports.
 
@@ -55,6 +58,14 @@ result can be reviewed.
   short functions, comments where the reason is not visible.
 - Core code never calls `input()`. Decisions go through the
   decision-request interface (design doc 4.4).
+- The shared code (`jido.resolution`, later `db`, `audio`, `export`
+  and `runlog`) gets no new imports of the Japanese-specific code
+  (`jido.kana` and `jido.lookup`, later also `jido.cards` and the
+  Japanese parts of `jido.sentences`).
+  `tests/unit/test_import_boundary.py` enforces this and lists the
+  seven imports that exist today in its allowlist. A new top-level
+  package or module under `src/jido` goes into the matching group in
+  that test's constants.
 - Make only the changes that were requested. Report anything else that
   looks worth changing and wait for a decision.
 - Answer a question directly before proposing a solution.
