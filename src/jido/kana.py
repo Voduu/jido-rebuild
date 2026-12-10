@@ -177,6 +177,23 @@ def contains_katakana(text: str) -> bool:
 # the non-breaking space, so it is removed with the other spaces.
 HTML_TAG = re.compile(r"<[^>]*>")
 
+# A block-level tag separates the text on its two sides, so it becomes
+# a space and ends a furigana base: 一<br>人[にん] keeps 一 as
+# 一 人[にん] does. Inline tags such as <b> and <span> can sit inside a
+# word and are deleted outright. The `\b` keeps <pre> from matching p.
+BLOCK_LEVEL_TAG = re.compile(
+    r"<\s*/?\s*(?:br|hr|div|p|li|ul|ol|table|tr|td|th|h[1-6])\b[^>]*>",
+    re.IGNORECASE,
+)
+BLOCK_TAG_REPLACEMENT = " "
+INLINE_TAG_REPLACEMENT = ""
+
+# Characters that show nothing and are not matched by \s: zero-width
+# space, zero-width non-joiner, zero-width joiner, word joiner and the
+# byte order mark. Pasted text often brings them into Anki fields. They
+# are removed, not turned into spaces, so they never end a base.
+INVISIBLE_CHARACTERS = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
+
 # A furigana base followed by its bracket: a run of characters that
 # are not whitespace, a bracket or kana, then `[reading]`. Kana is
 # never part of the base, so 焼[や]き鳥[とり] reads き as kana and
@@ -190,12 +207,26 @@ WHITESPACE = re.compile(r"\s+")
 def reading_to_kana(reading: str) -> str:
     """Return a Reading field written with furigana as plain kana.
 
-    Tags are removed and entities unescaped first. Each base followed
-    by a bracket becomes the bracket's contents, kana outside the
-    brackets stays, and every space is removed: 食[た]べる gives
-    たべる, and お 風呂[ふろ] gives おふろ. A reading without
-    brackets comes back unchanged, so ルート stays katakana.
+    Invisible characters are removed, block-level tags become a
+    space, other tags are removed, and entities are unescaped. Each
+    base followed by a bracket then becomes the bracket's contents,
+    kana outside the brackets stays, and every space is removed:
+    食[た]べる gives たべる, and お 風呂[ふろ] gives おふろ. A reading
+    without brackets has nothing converted, but it is still cleaned
+    of tags, entities, invisible characters and spaces, so ルート
+    stays katakana and たべ る gives たべる.
     """
-    text = html.unescape(HTML_TAG.sub("", reading))
+    visible = remove_invisible_characters(reading)
+    without_block_tags = BLOCK_LEVEL_TAG.sub(BLOCK_TAG_REPLACEMENT, visible)
+    without_tags = HTML_TAG.sub(INLINE_TAG_REPLACEMENT, without_block_tags)
+    # Tags are removed before entities are unescaped, so escaped tag
+    # text stays text. An entity such as &#8203; can produce an
+    # invisible character, so they are removed once more.
+    text = remove_invisible_characters(html.unescape(without_tags))
     kana = FURIGANA_BASE_AND_BRACKET.sub(BRACKET_CONTENTS, text)
     return WHITESPACE.sub("", kana)
+
+
+def remove_invisible_characters(text: str) -> str:
+    """Return the text without zero-width and byte order marks."""
+    return INVISIBLE_CHARACTERS.sub("", text)

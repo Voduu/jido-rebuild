@@ -112,11 +112,13 @@ def test_base_rule(reading: str, expected: str) -> None:
 
 
 def test_a_space_marks_where_a_base_starts() -> None:
-    # The half-width katakana are outside U+3040 to U+30FF; the space
-    # keeps them out of the base.
+    # The half-width katakana and the wave dash 〜 are outside U+3040
+    # to U+30FF; the space keeps them out of the base.
     assert reading_to_kana("ｶﾀ 字[じ]") == "ｶﾀじ"
-    assert reading_to_kana("・ 字[じ]") == "・じ"
     assert reading_to_kana("〜 年[ねん]") == "〜ねん"
+    # The middle dot ・ is U+30FB, inside U+3040 to U+30FF, so it is
+    # never part of a base; the space is only removed.
+    assert reading_to_kana("・ 字[じ]") == "・じ"
 
 
 # Half-width katakana are outside U+3040 to U+30FF, so without a space
@@ -201,6 +203,169 @@ def test_html_is_removed_before_the_brackets_are_read(
 # text becomes `<b>` and is then swallowed into the base of 食.
 def test_escaped_tag_text_joins_the_base() -> None:
     assert reading_to_kana("&lt;b&gt;食[た]べる") == "たべる"
+
+
+# ---------------------------------------------------------------------
+# Block-level tags
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("reading", "expected"),
+    [
+        # A block tag ends the base like a space does, so the kanji
+        # without a bracket stays, as in 一 人[にん].
+        ("一<br>人[にん]", "一にん"),
+        ("<div>一</div><div>人[ひと]</div>", "一ひと"),
+        # Self-closing, upper-case and closing forms.
+        ("一<br/>人[にん]", "一にん"),
+        ("一<br />人[にん]", "一にん"),
+        ("一<BR />人[にん]", "一にん"),
+        ("一<Br>人[にん]", "一にん"),
+        ("一</div>人[にん]", "一にん"),
+        ("一<DIV>人[にん]", "一にん"),
+        ('一<div class="x">人[にん]', "一にん"),
+        # A paragraph and a list item between two words.
+        ("<p>食[た]べる</p><p>飲[の]む</p>", "たべるのむ"),
+        ("一<p>人[にん]", "一にん"),
+        ("<ul><li>一</li><li>人[にん]</li></ul>", "一にん"),
+        ("<ol><li>食[た]べる</li><li>飲[の]む</li></ol>", "たべるのむ"),
+        # Every other block tag of the list.
+        ("一<hr>人[にん]", "一にん"),
+        ("一<table><tr><td>人[にん]</td></tr></table>", "一にん"),
+        ("一</td><td>人[にん]", "一にん"),
+        ("一</th><th>人[にん]", "一にん"),
+        ("一<h1>人[にん]</h1>", "一にん"),
+        ("一<h2>人[にん]</h2>", "一にん"),
+        ("一<h3>人[にん]</h3>", "一にん"),
+        ("一<h4>人[にん]</h4>", "一にん"),
+        ("一<h5>人[にん]</h5>", "一にん"),
+        ("一<H6>人[にん]</H6>", "一にん"),
+        # A block tag at the end of a field leaves no trace.
+        ("食[た]べる<br>", "たべる"),
+        ("<div>食[た]べる</div>", "たべる"),
+    ],
+)
+def test_block_tag_becomes_a_space(reading: str, expected: str) -> None:
+    assert reading_to_kana(reading) == expected
+
+
+# An inline tag is deleted outright, so the kanji on both sides form
+# one base and 一 is lost. This is the contrast to the block tags.
+@pytest.mark.parametrize(
+    "reading",
+    [
+        "一<b>人[にん]",
+        "一</b>人[にん]",
+        "一<i>人[にん]",
+        "一<u>人[にん]",
+        "一<span>人[にん]",
+        '一<font color="red">人[にん]',
+        '一<a href="x">人[にん]',
+    ],
+)
+def test_inline_tag_is_deleted_outright(reading: str) -> None:
+    assert reading_to_kana(reading) == "にん"
+
+
+# Only the listed names are block tags: <pre> starts with p but is
+# not <p>, so it is deleted like an inline tag.
+def test_tag_name_starting_like_a_block_tag_is_inline() -> None:
+    assert reading_to_kana("一<pre>人[にん]") == "にん"
+    assert reading_to_kana("一<brx>人[にん]") == "にん"
+
+
+# Escaped tag text is unescaped after the tags are handled, so an
+# escaped <br> stays text and is not turned into a space.
+def test_escaped_block_tag_stays_text() -> None:
+    assert reading_to_kana("た&lt;br&gt;べる") == "た<br>べる"
+
+
+# ---------------------------------------------------------------------
+# Invisible characters
+# ---------------------------------------------------------------------
+
+INVISIBLE_CHARACTERS = [
+    "\u200b",  # zero-width space
+    "\u200c",  # zero-width non-joiner
+    "\u200d",  # zero-width joiner
+    "\u2060",  # word joiner
+    "\ufeff",  # byte order mark
+]
+
+
+@pytest.mark.parametrize("invisible", INVISIBLE_CHARACTERS)
+def test_invisible_character_at_the_start_is_removed(
+    invisible: str,
+) -> None:
+    assert reading_to_kana(invisible + "食[た]べる") == "たべる"
+
+
+@pytest.mark.parametrize("invisible", INVISIBLE_CHARACTERS)
+def test_invisible_character_in_the_middle_is_removed(
+    invisible: str,
+) -> None:
+    assert reading_to_kana("食[た]" + invisible + "べる") == "たべる"
+
+
+@pytest.mark.parametrize("invisible", INVISIBLE_CHARACTERS)
+def test_invisible_character_at_the_end_is_removed(
+    invisible: str,
+) -> None:
+    assert reading_to_kana("食[た]べる" + invisible) == "たべる"
+
+
+# The character is removed, not turned into a space, so it neither
+# splits a base from its bracket nor ends a base.
+@pytest.mark.parametrize("invisible", INVISIBLE_CHARACTERS)
+def test_invisible_character_does_not_end_a_base(invisible: str) -> None:
+    assert reading_to_kana("食" + invisible + "[た]べる") == "たべる"
+    assert reading_to_kana("一" + invisible + "人[にん]") == "にん"
+
+
+@pytest.mark.parametrize(
+    "reading",
+    [
+        "食[た]&#8203;べる",  # zero-width space, decimal
+        "食[た]&#x200B;べる",  # zero-width space, hexadecimal
+        "食[た]&zwnj;べる",
+        "食[た]&zwj;べる",
+        "食[た]&#8288;べる",  # word joiner
+        "&#xFEFF;食[た]べる",  # byte order mark
+    ],
+)
+def test_invisible_character_from_an_entity_is_removed(reading: str) -> None:
+    assert reading_to_kana(reading) == "たべる"
+
+
+# ---------------------------------------------------------------------
+# Punctuation next to a base (current behavior, recorded)
+# ---------------------------------------------------------------------
+
+
+# records the current base rule; the rule is settled in slice 2 task 17
+def test_full_width_brackets_around_a_reading() -> None:
+    assert reading_to_kana("（食[た]べる）") == "たべる）"
+
+
+# records the current base rule; the rule is settled in slice 2 task 17
+def test_ideographic_comma_before_a_kanji() -> None:
+    assert reading_to_kana("お、風呂[ふろ]") == "おふろ"
+
+
+# records the current base rule; the rule is settled in slice 2 task 17
+def test_wave_dash_joined_to_a_kanji() -> None:
+    assert reading_to_kana("〜年[ねん]") == "ねん"
+
+
+# records the current base rule; the rule is settled in slice 2 task 17
+def test_small_ke_inside_a_single_bracket_word() -> None:
+    assert reading_to_kana("一ヶ月[いっかげつ]") == "一ヶいっかげつ"
+
+
+# records the current base rule; the rule is settled in slice 2 task 17
+def test_small_ke_between_two_brackets() -> None:
+    assert reading_to_kana("一[いっ]ヶ月[かげつ]") == "いっヶかげつ"
 
 
 # ---------------------------------------------------------------------
