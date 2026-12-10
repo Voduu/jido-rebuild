@@ -1,7 +1,7 @@
-"""Checks that run over a whole loaded JMdict dictionary.
+"""Checks that run over a whole loaded dictionary file.
 
-They guard two assumptions that a JMdict refresh (design doc 4.5)
-could break:
+The first three guard assumptions that a JMdict refresh (design doc
+4.5) could break:
 
 - No gloss contains SENSE_SEPARATOR. The duplicate check splits a
   stored Meaning on it, so a gloss holding it would read as two
@@ -13,6 +13,14 @@ could break:
   Notes label (PART_OF_SPEECH_LABELS) or is listed as having none on
   purpose (NO_LABEL_CODES). A new code needs a decision.
 
+The fourth runs over JmdictFurigana:
+
+- Every row round-trips. The bracket string that bracket_format
+  builds from a row's segments, read back by reading_to_kana, gives
+  the row's reading (both in hiragana, since some rows spell kana
+  segments in the other script: ゴミ箱 has the ruby ゴミ and the
+  reading ごみばこ).
+
 Each check returns its offenders, so an empty list means it passed.
 The unit tests run them on made-up data; the integration test runs
 them on the full file.
@@ -21,7 +29,9 @@ them on the full file.
 from collections import Counter
 from dataclasses import dataclass
 
+from jido.cards.furigana import FuriganaIndex, bracket_format
 from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
+from jido.kana import katakana_to_hiragana, reading_to_kana
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary
 from jido.lookup.kana_fallback import find_kana_fallback_matches
@@ -68,6 +78,20 @@ class UnclassifiedCode:
 
     code: str
     sense_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class RoundTripOffender:
+    """A furigana row whose bracket string does not give its reading.
+
+    `bracket_string` is what bracket_format built from the row's
+    segments, and `converted` what reading_to_kana made of it.
+    """
+
+    text: str
+    reading: str
+    bracket_string: str
+    converted: str
 
 
 # ---------------------------------------------------------------------
@@ -207,3 +231,35 @@ def most_senses_first(item: tuple[str, int]) -> tuple[int, str]:
     """Sort key: the larger sense count first, then the code."""
     code, count = item
     return (-count, code)
+
+
+# ---------------------------------------------------------------------
+# D. The furigana round-trip check
+# ---------------------------------------------------------------------
+
+
+def find_round_trip_offenders(
+    index: FuriganaIndex,
+) -> list[RoundTripOffender]:
+    """Return the rows whose bracket string does not round-trip.
+
+    Each row of the index is written with bracket_format and read
+    back with reading_to_kana. The result and the row's reading are
+    both turned into hiragana before they are compared. Rows come in
+    the index's order: file order of the texts, then of readings.
+    """
+    offenders = []
+    for text, readings in index.rows_by_text.items():
+        for reading, segments in readings.items():
+            bracket_string = bracket_format(segments)
+            converted = reading_to_kana(bracket_string)
+            if not same_in_hiragana(converted, reading):
+                offenders.append(
+                    RoundTripOffender(text, reading, bracket_string, converted)
+                )
+    return offenders
+
+
+def same_in_hiragana(first: str, second: str) -> bool:
+    """Return whether the two texts match once both are hiragana."""
+    return katakana_to_hiragana(first) == katakana_to_hiragana(second)

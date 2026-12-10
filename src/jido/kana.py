@@ -247,12 +247,14 @@ INVISIBLE_CHARACTERS = re.compile(
     "[\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff]"
 )
 
-# A furigana base followed by its bracket: a run of characters that
-# are not whitespace, a bracket or kana, then `[reading]`. Kana is
-# never part of the base, so 焼[や]き鳥[とり] reads き as kana and
-# gives やきとり even without a space before 鳥. The kana block is
-# U+3040 to U+30FF, which includes ー and the katakana middle dot.
-FURIGANA_BASE_AND_BRACKET = re.compile(r"[^\s\[\]\u3040-\u30ff]+\[([^\]]*)\]")
+# A furigana base followed by its bracket: the run of characters
+# right before `[reading]` that are not whitespace or a bracket. A
+# base therefore begins after the last space, the last `]`, or the
+# start of the text, and may hold kana: 振り返[ふりかえ]る and
+# 何[なん]ヶ[か]月[げつ] read as written. Kana before a kanji needs a
+# space to stay out of the base (お 風呂[ふろ]), as in Anki's own
+# furigana filter; the field builder writes that space.
+FURIGANA_BASE_AND_BRACKET = re.compile(r"[^\s\[\]]+\[([^\]]*)\]")
 BRACKET_CONTENTS = r"\1"
 WHITESPACE = re.compile(r"\s+")
 

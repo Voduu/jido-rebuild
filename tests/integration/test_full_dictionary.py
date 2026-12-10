@@ -1,6 +1,7 @@
-r"""Run the full-dictionary checks on the real JMdict file.
+r"""Run the full-dictionary checks on the real dictionary files.
 
-Run this after every JMdict refresh (design doc 4.5):
+Run this after every JMdict or JmdictFurigana refresh (design doc
+4.5):
 
     pytest -m full_dictionary \
         tests/integration/test_full_dictionary.py -v
@@ -8,10 +9,11 @@ Run this after every JMdict refresh (design doc 4.5):
 The module is marked `full_dictionary`, so a plain `pytest` leaves it
 out (the marker is excluded in pyproject.toml's addopts).
 
-The file is $JIDO_DATA_DIR/jmdict-eng-3.6.2.json, with the data
-folder at the repository root as the default, whatever folder pytest
-runs from. It is never committed; when it is missing, the fixture
-that loads it skips every test.
+The files are $JIDO_DATA_DIR/jmdict-eng-3.6.2.json and
+$JIDO_DATA_DIR/JmdictFurigana.json, with the data folder at the
+repository root as the default, whatever folder pytest runs from.
+They are never committed; when one is missing, the fixture that
+loads it skips the tests that use it.
 """
 
 import os
@@ -21,10 +23,12 @@ from pathlib import Path
 import pytest
 from support.full_dictionary_checks import (
     find_hidden_sense_offenders,
+    find_round_trip_offenders,
     find_separator_offenders,
     find_unclassified_codes,
 )
 
+from jido.cards.furigana import FuriganaIndex, load_furigana
 from jido.lookup.jmdict import Dictionary, load_jmdict
 
 pytestmark = pytest.mark.full_dictionary
@@ -34,16 +38,24 @@ DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
 DICTIONARY_FILE_NAME = "jmdict-eng-3.6.2.json"
+FURIGANA_FILE_NAME = "JmdictFurigana.json"
 
 # How many offenders a failure message shows.
 OFFENDERS_SHOWN = 20
 
 
-def dictionary_path() -> Path:
+def data_dir() -> Path:
     # $JIDO_DATA_DIR keeps its meaning as given (a relative value is
     # still relative to the current folder, as for the script).
-    data_dir = Path(os.environ.get(DATA_DIR_VARIABLE, DEFAULT_DATA_DIR))
-    return data_dir / DICTIONARY_FILE_NAME
+    return Path(os.environ.get(DATA_DIR_VARIABLE, DEFAULT_DATA_DIR))
+
+
+def dictionary_path() -> Path:
+    return data_dir() / DICTIONARY_FILE_NAME
+
+
+def furigana_path() -> Path:
+    return data_dir() / FURIGANA_FILE_NAME
 
 
 @pytest.fixture(scope="module")
@@ -57,6 +69,18 @@ def full_dictionary() -> Dictionary:
             f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
         )
     return load_jmdict(path)
+
+
+@pytest.fixture(scope="module")
+def full_furigana() -> FuriganaIndex:
+    # Skipped like full_dictionary when the file is missing.
+    path = furigana_path()
+    if not path.is_file():
+        pytest.skip(
+            f"the JmdictFurigana file is not at {path} "
+            f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
+        )
+    return load_furigana(path)
 
 
 def failure_message(check: str, offenders: Sequence[object]) -> str:
@@ -86,3 +110,10 @@ def test_every_part_of_speech_code_is_classified(
     # a label in jido.cards.notes or add it to NO_LABEL_CODES.
     offenders = find_unclassified_codes(full_dictionary)
     assert not offenders, failure_message("part-of-speech check", offenders)
+
+
+def test_every_furigana_row_round_trips(full_furigana: FuriganaIndex) -> None:
+    # bracket_format writes a row, reading_to_kana reads it back, and
+    # the result must be the row's reading (both in hiragana).
+    offenders = find_round_trip_offenders(full_furigana)
+    assert not offenders, failure_message("round-trip check", offenders)
