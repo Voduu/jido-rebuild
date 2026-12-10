@@ -6,11 +6,15 @@ from pathlib import Path
 from support.full_dictionary_checks import (
     HiddenSenseOffender,
     SeparatorOffender,
+    UnclassifiedCode,
     find_hidden_sense_offenders,
     find_separator_offenders,
+    find_unclassified_codes,
+    is_classified,
 )
 from support.made_up_jmdict import entry, reading, sense
 
+from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
 from jido.lookup.jmdict import Dictionary, load_jmdict
 from jido.resolution.decisions import SENSE_SEPARATOR
 
@@ -216,3 +220,122 @@ def test_twin_rule_check_lists_each_hidden_sense(tmp_path: Path) -> None:
     )
     offenders = find_hidden_sense_offenders(load(tmp_path, [planted]))
     assert [o.sense_number for o in offenders] == [2, 3]
+
+
+# ---------------------------------------------------------------------
+# C. The part-of-speech classification check
+# ---------------------------------------------------------------------
+
+# Made-up codes that JMdict does not use, so they stay unclassified
+# whatever the label table and NO_LABEL_CODES hold.
+NEW_CODE = "zz-new"
+OTHER_NEW_CODE = "zz-other"
+
+
+def test_classification_check_passes_clean_data(tmp_path: Path) -> None:
+    # The clean entries use v5k, v5r, v1, adj-i and n.
+    assert find_unclassified_codes(load(tmp_path, clean_entries())) == []
+
+
+def test_classification_check_passes_empty_dictionary(
+    tmp_path: Path,
+) -> None:
+    assert find_unclassified_codes(load(tmp_path, [])) == []
+
+
+def test_classification_check_accepts_labeled_and_no_label_codes(
+    tmp_path: Path,
+) -> None:
+    planted = entry(
+        "910",
+        ["甲"],
+        ["こう"],
+        [sense(["a"], ["vs", "vs-i", "suf"]), sense(["b"], ["n", "adj-no"])],
+    )
+    assert find_unclassified_codes(load(tmp_path, [planted])) == []
+
+
+def test_classification_check_finds_a_new_code(tmp_path: Path) -> None:
+    planted = entry(
+        "911", ["乙"], ["おつ"], [sense(["a"], ["v5r", NEW_CODE, "vi"])]
+    )
+    dictionary = load(tmp_path, [*clean_entries(), planted])
+    assert find_unclassified_codes(dictionary) == [
+        UnclassifiedCode(NEW_CODE, 1)
+    ]
+
+
+def test_classification_check_counts_senses(tmp_path: Path) -> None:
+    planted = [
+        entry(
+            "912",
+            ["丙"],
+            ["へい"],
+            [sense(["a"], [NEW_CODE]), sense(["b"], [NEW_CODE, "n"])],
+        ),
+        entry("913", [], ["てい"], [sense(["c"], [NEW_CODE])]),
+    ]
+    dictionary = load(tmp_path, planted)
+    assert find_unclassified_codes(dictionary) == [
+        UnclassifiedCode(NEW_CODE, 3)
+    ]
+
+
+def test_classification_check_counts_a_repeated_code_once(
+    tmp_path: Path,
+) -> None:
+    planted = entry(
+        "914", ["丁"], ["てい"], [sense(["a"], [NEW_CODE, NEW_CODE])]
+    )
+    assert find_unclassified_codes(load(tmp_path, [planted])) == [
+        UnclassifiedCode(NEW_CODE, 1)
+    ]
+
+
+def test_classification_check_sorts_by_sense_count(tmp_path: Path) -> None:
+    planted = entry(
+        "915",
+        ["戊"],
+        ["ぼ"],
+        [
+            sense(["a"], [NEW_CODE]),
+            sense(["b"], [OTHER_NEW_CODE]),
+            sense(["c"], [OTHER_NEW_CODE]),
+        ],
+    )
+    assert find_unclassified_codes(load(tmp_path, [planted])) == [
+        UnclassifiedCode(OTHER_NEW_CODE, 2),
+        UnclassifiedCode(NEW_CODE, 1),
+    ]
+
+
+def test_classification_check_sorts_equal_counts_by_code(
+    tmp_path: Path,
+) -> None:
+    planted = entry(
+        "916",
+        ["己"],
+        ["き"],
+        [sense(["a"], [OTHER_NEW_CODE]), sense(["b"], [NEW_CODE])],
+    )
+    assert find_unclassified_codes(load(tmp_path, [planted])) == [
+        UnclassifiedCode(NEW_CODE, 1),
+        UnclassifiedCode(OTHER_NEW_CODE, 1),
+    ]
+
+
+def test_classification_check_ignores_codes_only_in_the_tags_table(
+    tmp_path: Path,
+) -> None:
+    # Only codes on senses count; the tags table is not read. The
+    # made-up file's table is empty, and v5uru is on no sense.
+    assert find_unclassified_codes(load(tmp_path, clean_entries())) == []
+
+
+def test_is_classified_for_each_kind_of_code() -> None:
+    assert is_classified("vt")
+    assert "vt" in PART_OF_SPEECH_LABELS
+    assert is_classified("n")
+    assert "n" in NO_LABEL_CODES
+    assert not is_classified(NEW_CODE)
+    assert not is_classified("")
