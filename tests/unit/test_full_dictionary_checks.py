@@ -1,19 +1,23 @@
-"""Tests for the full-dictionary checks, on made-up entries only."""
+"""Tests for the full-dictionary checks, on made-up data only."""
 
 import json
 from pathlib import Path
 
 from support.full_dictionary_checks import (
     HiddenSenseOffender,
+    RoundTripOffender,
     SeparatorOffender,
     UnclassifiedCode,
     find_hidden_sense_offenders,
+    find_round_trip_offenders,
     find_separator_offenders,
     find_unclassified_codes,
     is_classified,
+    same_in_hiragana,
 )
 from support.made_up_jmdict import entry, reading, sense
 
+from jido.cards.furigana import FuriganaIndex, load_furigana
 from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
 from jido.lookup.jmdict import Dictionary, load_jmdict
 from jido.resolution.decisions import SENSE_SEPARATOR
@@ -339,3 +343,119 @@ def test_is_classified_for_each_kind_of_code() -> None:
     assert "n" in NO_LABEL_CODES
     assert not is_classified(NEW_CODE)
     assert not is_classified("")
+
+
+# ---------------------------------------------------------------------
+# D. The furigana round-trip check
+# ---------------------------------------------------------------------
+
+
+def furigana_row(text: str, reading: str, *parts: tuple[str, ...]) -> dict:
+    """Return a made-up row; a part is (ruby,) or (ruby, rt)."""
+    furigana = []
+    for part in parts:
+        if len(part) == 1:
+            furigana.append({"ruby": part[0]})
+        else:
+            furigana.append({"ruby": part[0], "rt": part[1]})
+    return {"text": text, "reading": reading, "furigana": furigana}
+
+
+def load_rows(tmp_path: Path, rows: list[dict]) -> FuriganaIndex:
+    path = tmp_path / "furigana.json"
+    path.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+    return load_furigana(path)
+
+
+def clean_furigana_rows() -> list[dict]:
+    return [
+        # Okurigana after a bracket.
+        furigana_row("食べる", "たべる", ("食", "た"), ("べ",), ("る",)),
+        # Two kanji, each with its own bracket.
+        furigana_row("漢字", "かんじ", ("漢", "かん"), ("字", "じ")),
+        # Kana before a kanji: bracket_format writes a space.
+        furigana_row("お風呂", "おふろ", ("お",), ("風呂", "ふろ")),
+        # Kana between two bracketed kanji.
+        furigana_row(
+            "食べ物", "たべもの", ("食", "た"), ("べ",), ("物", "もの")
+        ),
+        # A kana ruby with an rt (the counter ヶ).
+        furigana_row(
+            "何ヶ月",
+            "なんかげつ",
+            ("何", "なん"),
+            ("ヶ", "か"),
+            ("月", "げつ"),
+        ),
+        # A ruby that holds kana.
+        furigana_row("真っ赤", "まっか", ("真っ赤", "まっか")),
+        # The iteration mark under its own bracket.
+        furigana_row("人々", "ひとびと", ("人", "ひと"), ("々", "びと")),
+    ]
+
+
+def test_round_trip_check_passes_clean_rows(tmp_path: Path) -> None:
+    index = load_rows(tmp_path, clean_furigana_rows())
+    assert find_round_trip_offenders(index) == []
+
+
+def test_round_trip_check_passes_empty_file(tmp_path: Path) -> None:
+    assert find_round_trip_offenders(load_rows(tmp_path, [])) == []
+
+
+def test_round_trip_check_accepts_the_other_kana_script(
+    tmp_path: Path,
+) -> None:
+    # The ruby ゴミ is katakana and the reading is hiragana.
+    rows = [
+        furigana_row("ゴミ箱", "ごみばこ", ("ゴミ",), ("箱", "ばこ")),
+        # And the other way round.
+        furigana_row(
+            "くすくす笑う",
+            "クスクスわらう",
+            ("くすくす",),
+            ("笑", "わら"),
+            ("う",),
+        ),
+    ]
+    assert find_round_trip_offenders(load_rows(tmp_path, rows)) == []
+
+
+def test_round_trip_check_finds_a_planted_row(tmp_path: Path) -> None:
+    # The segments spell たべる but the reading says たべれ.
+    planted = furigana_row("食べる", "たべれ", ("食", "た"), ("べ",), ("る",))
+    rows = [*clean_furigana_rows(), planted]
+    assert find_round_trip_offenders(load_rows(tmp_path, rows)) == [
+        RoundTripOffender("食べる", "たべれ", "食[た]べる", "たべる")
+    ]
+
+
+def test_round_trip_check_finds_a_base_rule_failure(tmp_path: Path) -> None:
+    # A ruby with a space splits the base, so 漢 is kept as text.
+    planted = furigana_row("漢字", "かんじ", ("漢 字", "かんじ"))
+    assert find_round_trip_offenders(load_rows(tmp_path, [planted])) == [
+        RoundTripOffender("漢字", "かんじ", "漢 字[かんじ]", "漢かんじ")
+    ]
+
+
+def test_round_trip_check_lists_each_offender_in_order(
+    tmp_path: Path,
+) -> None:
+    rows = [
+        furigana_row("開く", "ひらく", ("開", "あ"), ("く",)),
+        furigana_row("漢字", "かんじ", ("漢", "かん"), ("字", "じ")),
+        furigana_row("開く", "あく", ("開", "ひら"), ("く",)),
+    ]
+    assert find_round_trip_offenders(load_rows(tmp_path, rows)) == [
+        RoundTripOffender("開く", "ひらく", "開[あ]く", "あく"),
+        RoundTripOffender("開く", "あく", "開[ひら]く", "ひらく"),
+    ]
+
+
+def test_same_in_hiragana() -> None:
+    assert same_in_hiragana("ゴミばこ", "ごみばこ")
+    assert same_in_hiragana("ルート", "るーと")
+    assert same_in_hiragana("", "")
+    assert not same_in_hiragana("たべる", "たべれ")
+    # Kanji is not converted, so it never matches its reading.
+    assert not same_in_hiragana("漢", "かん")

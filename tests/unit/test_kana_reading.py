@@ -3,11 +3,12 @@
 The Reading field holds furigana in bracket format. Each base
 followed by a bracket becomes the bracket's contents, kana outside
 the brackets stays, and every space is removed. The base is the run
-of characters before the bracket that are not whitespace, a bracket
-or kana (U+3040 to U+30FF), the rule of the parity script's former
-helper (furigana_to_kana). Malformed input keeps the helper's
-behavior; where that result looks wrong, a comment above the test
-says so.
+of characters right before the bracket that are not whitespace or a
+bracket, so it begins after the last space, the last `]` or the
+start of the text (Rule B, task 17c; Anki's furigana filter reads it
+the same way). Malformed input keeps the former helper's behavior
+except where Rule B changes it; where a result looks wrong, a
+comment above the test says so.
 """
 
 import pytest
@@ -83,13 +84,16 @@ def test_html_and_spaces_are_removed() -> None:
 @pytest.mark.parametrize(
     ("reading", "expected"),
     [
-        # Kana is never part of the base, so a missing space before a
-        # kanji does not swallow the kana before it. The last three
-        # are real Reading fields from the export.
-        ("お風呂[ふろ]", "おふろ"),
-        ("焼[や]き鳥[とり]", "やきとり"),
-        ("付[つ]き合[あ]う", "つきあう"),
-        ("風[か]邪[ぜ] を引[ひ]く", "かぜをひく"),
+        # Rule B: with no space, the kana お joins the base of 風呂.
+        ("お風呂[ふろ]", "ふろ"),
+        # The generated format puts a space before a kanji that
+        # follows kana, so the kana stays out of the base.
+        ("お 風呂[ふろ]", "おふろ"),
+        ("食[た]べ 物[もの]", "たべもの"),
+        # A base begins after the previous `]`, so a kana ruby reads.
+        ("何[なん]ヶ[か]月[げつ]", "なんかげつ"),
+        # One segment whose base holds kana (ヶ).
+        ("一ヶ月[いっかげつ]", "いっかげつ"),
         # Okurigana after the bracket.
         ("大[おお]きい", "おおきい"),
         ("一[ひと]つ", "ひとつ"),
@@ -107,24 +111,56 @@ def test_base_rule(reading: str, expected: str) -> None:
     assert reading_to_kana(reading) == expected
 
 
+# Real Reading fields from the export with no space between the kana
+# and the next kanji. The stored fields are malformed (Anki shows
+# them wrongly too) and are fixed by hand in Anki; under Rule B the
+# kana joins the next base and is lost.
+@pytest.mark.parametrize(
+    ("reading", "expected"),
+    [
+        ("焼[や]き鳥[とり]", "やとり"),
+        ("付[つ]き合[あ]う", "つあう"),
+        ("風[か]邪[ぜ] を引[ひ]く", "かぜひく"),
+    ],
+)
+def test_malformed_real_fields_without_a_space(
+    reading: str, expected: str
+) -> None:
+    assert reading_to_kana(reading) == expected
+
+
+# The same three fields with the space inserted before the kanji that
+# follows the kana, as the fix in Anki writes them.
+@pytest.mark.parametrize(
+    ("reading", "expected"),
+    [
+        ("焼[や]き 鳥[とり]", "やきとり"),
+        ("付[つ]き 合[あ]う", "つきあう"),
+        ("風[か]邪[ぜ]を 引[ひ]く", "かぜをひく"),
+    ],
+)
+def test_real_fields_with_the_space_inserted(
+    reading: str, expected: str
+) -> None:
+    assert reading_to_kana(reading) == expected
+
+
 def test_a_space_marks_where_a_base_starts() -> None:
-    # The half-width katakana and the wave dash 〜 are outside U+3040
-    # to U+30FF; the space keeps them out of the base.
+    # The space keeps the half-width katakana, the wave dash 〜 and
+    # the middle dot ・ out of the base.
     assert reading_to_kana("ｶﾀ 字[じ]") == "ｶﾀじ"
     assert reading_to_kana("〜 年[ねん]") == "〜ねん"
-    # The middle dot ・ is U+30FB, inside U+3040 to U+30FF, so it is
-    # never part of a base; the space is only removed.
     assert reading_to_kana("・ 字[じ]") == "・じ"
 
 
-# Half-width katakana are outside U+3040 to U+30FF, so without a space
-# they become part of the base and are lost.
+# Without a space, half-width katakana become part of the base and
+# are lost.
 def test_half_width_katakana_before_a_kanji_without_a_space() -> None:
     assert reading_to_kana("ｶﾀ字[じ]") == "じ"
 
 
-# The wave dash 〜 is outside U+3040 to U+30FF, so without a space it
-# becomes part of the base and is lost.
+# Without a space, the wave dash 〜 becomes part of the base and is
+# lost.
 def test_wave_dash_before_a_kanji_without_a_space() -> None:
     assert reading_to_kana("〜年[ねん]") == "ねん"
 
@@ -182,8 +218,11 @@ def test_every_space_is_removed(reading: str, expected: str) -> None:
         # inside the bracket.
         ("目[もく<b>]</b>次[じ]", "もくじ"),
         ("食[た]べる<br>", "たべる"),
-        ("食<i>[た]</i>べる", "たべる"),
-        ('<span style="color: red">漢</span>[かん]', "かん"),
+        # 17d: the tag before the bracket ends the base, so 食 has no
+        # bracket and the bracket has no base.
+        ("食<i>[た]</i>べる", "食[た]べる"),
+        # 17d: the closing tag ends the base, so 漢 keeps no bracket.
+        ('<span style="color: red">漢</span>[かん]', "漢[かん]"),
         ("食[た]&nbsp;べる", "たべる"),
         ("食[&#12383;]べる", "たべる"),  # numeric entity for た
         ("食[た]べる&amp;", "たべる&"),
@@ -282,8 +321,9 @@ def test_added_block_tag_becomes_a_space(tag: str) -> None:
     assert reading_to_kana(f"一<{tag.upper()}>人[にん]") == expected
 
 
-# An inline tag is deleted outright, so the kanji on both sides form
-# one base and 一 is lost. This is the contrast to the block tags.
+# 17d: an inline tag now ends the base like a block tag does, so 一
+# stays, as in 一 人[にん]. It was deleted outright before, which
+# lost 一.
 @pytest.mark.parametrize(
     "reading",
     [
@@ -296,15 +336,45 @@ def test_added_block_tag_becomes_a_space(tag: str) -> None:
         '一<a href="x">人[にん]',
     ],
 )
-def test_inline_tag_is_deleted_outright(reading: str) -> None:
-    assert reading_to_kana(reading) == "にん"
+def test_inline_tag_ends_a_base(reading: str) -> None:
+    assert reading_to_kana(reading) == "一にん"
 
 
-# Only the listed names are block tags: <prex> starts with pre but is
-# not <pre>, so it is deleted like an inline tag.
-def test_tag_name_starting_like_a_block_tag_is_inline() -> None:
-    assert reading_to_kana("一<prex>人[にん]") == "にん"
-    assert reading_to_kana("一<brx>人[にん]") == "にん"
+# 17d: there is no list of block tags any more, so a tag with any name
+# ends the base. <prex> and <brx> were deleted like inline tags before.
+def test_tag_with_any_name_ends_a_base() -> None:
+    assert reading_to_kana("一<prex>人[にん]") == "一にん"
+    assert reading_to_kana("一<brx>人[にん]") == "一にん"
+
+
+# Kana wrapped in an inline tag stays out of the next base, as it
+# does in Anki's furigana filter, which stops a base at `>`.
+@pytest.mark.parametrize(
+    "reading",
+    [
+        "<b>お</b>風呂[ふろ]",
+        '<span style="color:red">お</span>風呂[ふろ]',
+    ],
+)
+def test_tagged_kana_before_a_kanji_stays(reading: str) -> None:
+    assert reading_to_kana(reading) == "おふろ"
+
+
+# malformed: the tag splits the base, so the bracket covers べ物
+# only and 食 keeps no reading. Anki also draws the ruby over べ物
+# only.
+def test_tag_inside_a_base_splits_it() -> None:
+    assert reading_to_kana("<b>食</b>べ物[たべもの]") == "食たべもの"
+
+
+def test_tag_inside_a_bracket_is_removed() -> None:
+    assert reading_to_kana("食[<b>た</b>]べる") == "たべる"
+
+
+# The Anki editor stores a typed space as &nbsp; in some cases, and
+# Anki's furigana filter reads it as a space, so it ends the base.
+def test_nbsp_between_kana_and_a_kanji_ends_the_base() -> None:
+    assert reading_to_kana("焼[や]き&nbsp;鳥[とり]") == "やきとり"
 
 
 # Escaped tag text is unescaped after the tags are handled, so an
@@ -383,28 +453,28 @@ def test_invisible_character_from_an_entity_is_removed(reading: str) -> None:
 
 
 # ---------------------------------------------------------------------
-# Punctuation next to a base (current behavior, recorded)
+# Punctuation next to a base (Rule B, task 17c)
 # ---------------------------------------------------------------------
 
 
-# records the current base rule; the rule is settled in slice 2 task 17
+# Unchanged by Rule B: （ is not a space, so it joins the base of 食.
 def test_full_width_brackets_around_a_reading() -> None:
     assert reading_to_kana("（食[た]べる）") == "たべる）"
 
 
-# records the current base rule; the rule is settled in slice 2 task 17
+# Rule B: 、 is not a space, so お、 joins the base of 風呂 and is lost.
 def test_ideographic_comma_before_a_kanji() -> None:
-    assert reading_to_kana("お、風呂[ふろ]") == "おふろ"
+    assert reading_to_kana("お、風呂[ふろ]") == "ふろ"
 
 
-# records the current base rule; the rule is settled in slice 2 task 17
+# Rule B: the base 一ヶ月 includes ヶ, so the whole word is read.
 def test_small_ke_inside_a_single_bracket_word() -> None:
-    assert reading_to_kana("一ヶ月[いっかげつ]") == "一ヶいっかげつ"
+    assert reading_to_kana("一ヶ月[いっかげつ]") == "いっかげつ"
 
 
-# records the current base rule; the rule is settled in slice 2 task 17
+# Rule B: the second base, ヶ月, begins after the first `]`.
 def test_small_ke_between_two_brackets() -> None:
-    assert reading_to_kana("一[いっ]ヶ月[かげつ]") == "いっヶかげつ"
+    assert reading_to_kana("一[いっ]ヶ月[かげつ]") == "いっかげつ"
 
 
 # ---------------------------------------------------------------------
@@ -431,15 +501,14 @@ def test_bracket_without_a_base_stays() -> None:
     assert reading_to_kana("[た]べる") == "[た]べる"
 
 
-# A bracket right after kana has no base (kana is never a base), so
-# the whole field stays with its bracket.
-def test_bracket_right_after_kana_stays() -> None:
-    assert reading_to_kana("振り返る[ふりかえる]") == "振り返る[ふりかえる]"
+# Rule B: kana can be part of a base, so 振り返る is the base.
+def test_bracket_right_after_kana_reads_the_whole_base() -> None:
+    assert reading_to_kana("振り返る[ふりかえる]") == "ふりかえる"
 
 
-# records the current base rule; the rule is settled in slice 2 task 17
+# Rule B: the base 振り返 includes り, so the reading is right.
 def test_bracket_over_a_base_with_kana_inside() -> None:
-    assert reading_to_kana("振り返[ふりかえ]る") == "振りふりかえる"
+    assert reading_to_kana("振り返[ふりかえ]る") == "ふりかえる"
 
 
 # malformed: a bracket with no base, recorded as is

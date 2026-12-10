@@ -9,6 +9,9 @@ are punctuation and sound marks that never stand alone: ・, ゠,
 the voiced sound marks, and the wave dash, tilde, comma, full stop
 and equals sign found in dictionary readings.
 
+is_kanji and contains_kanji tell whether an Expression needs
+furigana (design 7).
+
 reading_to_kana turns a card's Reading field, written with furigana
 brackets, into plain kana (design 6.5).
 """
@@ -115,6 +118,47 @@ def is_kana_only(text: str) -> bool:
     return any(is_kana_letter(character) for character in text)
 
 
+# ---------------------------------------------------------------------
+# Kanji
+# ---------------------------------------------------------------------
+
+# The marks that stand for a kanji or are written like one: the
+# iteration mark 々 (人々), the closing mark 〆 (〆切) and the
+# ideographic zero 〇 (U+3005 to U+3007). The ditto mark 〃 (U+3003)
+# is not a kanji and stays out.
+KANJI_MARKS_RANGE: CharacterRange = ("\u3005", "\u3007")
+CJK_EXTENSION_A_RANGE: CharacterRange = ("\u3400", "\u4dbf")
+CJK_UNIFIED_IDEOGRAPHS_RANGE: CharacterRange = ("\u4e00", "\u9fff")
+CJK_COMPATIBILITY_IDEOGRAPHS_RANGE: CharacterRange = ("\uf900", "\ufaff")
+# Extensions B to F and the Compatibility Ideographs Supplement.
+CJK_PLANE_2_RANGE: CharacterRange = ("\U00020000", "\U0002fa1f")
+# Extensions G and H.
+CJK_PLANE_3_RANGE: CharacterRange = ("\U00030000", "\U000323af")
+
+KANJI_RANGES: tuple[CharacterRange, ...] = (
+    KANJI_MARKS_RANGE,
+    CJK_EXTENSION_A_RANGE,
+    CJK_UNIFIED_IDEOGRAPHS_RANGE,
+    CJK_COMPATIBILITY_IDEOGRAPHS_RANGE,
+    CJK_PLANE_2_RANGE,
+    CJK_PLANE_3_RANGE,
+)
+
+
+def is_kanji(character: str) -> bool:
+    """Return True when one character counts as a kanji.
+
+    That is a CJK ideograph or one of 々, 〆 and 〇. A string that is
+    not exactly one character returns False.
+    """
+    return is_in_ranges(character, KANJI_RANGES)
+
+
+def contains_kanji(text: str) -> bool:
+    """Return True when a character of the text counts as a kanji."""
+    return any(is_kanji(character) for character in text)
+
+
 # Katakana that have a hiragana twin exactly 0x60 code points lower:
 # small ァ to small ヶ, and the iteration marks ヽ ヾ (ゝ ゞ). ヷ to
 # ヺ, the digraph ヿ, the extensions block and the half-width forms
@@ -174,25 +218,15 @@ def contains_katakana(text: str) -> bool:
 # Anki fields hold HTML (design 5.1), and the add-on sends the Reading
 # field as it is, so tags and entities are removed before the brackets
 # are read. An unescaped &nbsp; needs no step of its own: \s matches
-# the non-breaking space, so it is removed with the other spaces.
+# the non-breaking space, so it ends a base and is removed with the
+# other spaces.
 HTML_TAG = re.compile(r"<[^>]*>")
 
-# A block-level tag separates the text on its two sides, so it becomes
-# a space and ends a furigana base: 一<br>人[にん] keeps 一 as
-# 一 人[にん] does. Inline tags such as <b> and <span> can sit inside a
-# word and are deleted outright. The `\b` keeps a longer name such as
-# <param> from matching p.
-BLOCK_LEVEL_TAG = re.compile(
-    r"<\s*/?\s*(?:"
-    r"br|hr|div|p|li|ul|ol|table|tr|td|th|h[1-6]"
-    r"|blockquote|section|article|header|footer|nav|aside|main"
-    r"|figure|figcaption|dl|dt|dd|pre|form|fieldset|address"
-    r"|caption|thead|tbody|tfoot"
-    r")\b[^>]*>",
-    re.IGNORECASE,
-)
-BLOCK_TAG_REPLACEMENT = " "
-INLINE_TAG_REPLACEMENT = ""
+# Every tag, inline or block-level, becomes one space and so ends a
+# furigana base. Anki's furigana filter stops a base at `>` (its
+# pattern is ` ?([^ >]+?)\[(.+?)\]`), so a tag ends a base there
+# too: <b>お</b>風呂[ふろ] keeps お, and 一<br>人[にん] keeps 一.
+TAG_REPLACEMENT = " "
 
 # Characters that show nothing and are not matched by \s: soft hyphen,
 # zero-width space, zero-width non-joiner, zero-width joiner, the
@@ -203,12 +237,14 @@ INVISIBLE_CHARACTERS = re.compile(
     "[\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff]"
 )
 
-# A furigana base followed by its bracket: a run of characters that
-# are not whitespace, a bracket or kana, then `[reading]`. Kana is
-# never part of the base, so 焼[や]き鳥[とり] reads き as kana and
-# gives やきとり even without a space before 鳥. The kana block is
-# U+3040 to U+30FF, which includes ー and the katakana middle dot.
-FURIGANA_BASE_AND_BRACKET = re.compile(r"[^\s\[\]\u3040-\u30ff]+\[([^\]]*)\]")
+# A furigana base followed by its bracket: the run of characters
+# right before `[reading]` that are not whitespace or a bracket. A
+# base therefore begins after the last space, the last `]`, or the
+# start of the text, and may hold kana: 振り返[ふりかえ]る and
+# 何[なん]ヶ[か]月[げつ] read as written. Kana before a kanji needs a
+# space to stay out of the base (お 風呂[ふろ]), as in Anki's own
+# furigana filter; the field builder writes that space.
+FURIGANA_BASE_AND_BRACKET = re.compile(r"[^\s\[\]]+\[([^\]]*)\]")
 BRACKET_CONTENTS = r"\1"
 WHITESPACE = re.compile(r"\s+")
 
@@ -216,19 +252,18 @@ WHITESPACE = re.compile(r"\s+")
 def reading_to_kana(reading: str) -> str:
     """Return a Reading field written with furigana as plain kana.
 
-    Invisible characters are removed, block-level tags become a
-    space, other tags are removed, and entities are unescaped. Each
-    base followed by a bracket then becomes the bracket's contents,
-    kana outside the brackets stays, and every space is removed:
+    Invisible characters are removed, every tag becomes a space,
+    and entities are unescaped. Each base followed by a bracket then
+    becomes the bracket's contents, kana outside the brackets stays,
+    and every space is removed:
     食[た]べる gives たべる, and お 風呂[ふろ] gives おふろ. A reading
     without brackets has nothing converted, but it is still cleaned
     of tags, entities, invisible characters and spaces, so ルート
     stays katakana and たべ る gives たべる.
     """
     visible = remove_invisible_characters(reading)
-    without_block_tags = BLOCK_LEVEL_TAG.sub(BLOCK_TAG_REPLACEMENT, visible)
-    without_tags = HTML_TAG.sub(INLINE_TAG_REPLACEMENT, without_block_tags)
-    # Tags are removed before entities are unescaped, so escaped tag
+    without_tags = HTML_TAG.sub(TAG_REPLACEMENT, visible)
+    # Tags are replaced before entities are unescaped, so escaped tag
     # text stays text. An entity such as &#8203; can produce an
     # invisible character, so they are removed once more.
     text = remove_invisible_characters(html.unescape(without_tags))
