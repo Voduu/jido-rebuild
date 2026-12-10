@@ -180,19 +180,28 @@ HTML_TAG = re.compile(r"<[^>]*>")
 # A block-level tag separates the text on its two sides, so it becomes
 # a space and ends a furigana base: 一<br>人[にん] keeps 一 as
 # 一 人[にん] does. Inline tags such as <b> and <span> can sit inside a
-# word and are deleted outright. The `\b` keeps <pre> from matching p.
+# word and are deleted outright. The `\b` keeps a longer name such as
+# <param> from matching p.
 BLOCK_LEVEL_TAG = re.compile(
-    r"<\s*/?\s*(?:br|hr|div|p|li|ul|ol|table|tr|td|th|h[1-6])\b[^>]*>",
+    r"<\s*/?\s*(?:"
+    r"br|hr|div|p|li|ul|ol|table|tr|td|th|h[1-6]"
+    r"|blockquote|section|article|header|footer|nav|aside|main"
+    r"|figure|figcaption|dl|dt|dd|pre|form|fieldset|address"
+    r"|caption|thead|tbody|tfoot"
+    r")\b[^>]*>",
     re.IGNORECASE,
 )
 BLOCK_TAG_REPLACEMENT = " "
 INLINE_TAG_REPLACEMENT = ""
 
-# Characters that show nothing and are not matched by \s: zero-width
-# space, zero-width non-joiner, zero-width joiner, word joiner and the
-# byte order mark. Pasted text often brings them into Anki fields. They
-# are removed, not turned into spaces, so they never end a base.
-INVISIBLE_CHARACTERS = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
+# Characters that show nothing and are not matched by \s: soft hyphen,
+# zero-width space, zero-width non-joiner, zero-width joiner, the
+# left-to-right and right-to-left marks, word joiner and the byte
+# order mark. Pasted text often brings them into Anki fields. They are
+# removed, not turned into spaces, so they never end a base.
+INVISIBLE_CHARACTERS = re.compile(
+    "[\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff]"
+)
 
 # A furigana base followed by its bracket: a run of characters that
 # are not whitespace, a bracket or kana, then `[reading]`. Kana is
@@ -228,5 +237,5 @@ def reading_to_kana(reading: str) -> str:
 
 
 def remove_invisible_characters(text: str) -> str:
-    """Return the text without zero-width and byte order marks."""
+    """Return the text without any of the INVISIBLE_CHARACTERS."""
     return INVISIBLE_CHARACTERS.sub("", text)

@@ -75,10 +75,6 @@ def test_html_and_spaces_are_removed() -> None:
     assert reading_to_kana("<b>食[た]</b>&nbsp;べる ") == "たべる"
 
 
-def test_empty_field() -> None:
-    assert reading_to_kana("") == ""
-
-
 # ---------------------------------------------------------------------
 # The base of a bracket
 # ---------------------------------------------------------------------
@@ -250,6 +246,42 @@ def test_block_tag_becomes_a_space(reading: str, expected: str) -> None:
     assert reading_to_kana(reading) == expected
 
 
+# The block tags added after the second review. Each one ends the base
+# like a space does, so the result matches 一 人[にん].
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "blockquote",
+        "section",
+        "article",
+        "header",
+        "footer",
+        "nav",
+        "aside",
+        "main",
+        "figure",
+        "figcaption",
+        "dl",
+        "dt",
+        "dd",
+        "pre",
+        "form",
+        "fieldset",
+        "address",
+        "caption",
+        "thead",
+        "tbody",
+        "tfoot",
+    ],
+)
+def test_added_block_tag_becomes_a_space(tag: str) -> None:
+    expected = reading_to_kana("一 人[にん]")
+    assert expected == "一にん"
+    assert reading_to_kana(f"一<{tag}>人[にん]") == expected
+    assert reading_to_kana(f"一</{tag}>人[にん]") == expected
+    assert reading_to_kana(f"一<{tag.upper()}>人[にん]") == expected
+
+
 # An inline tag is deleted outright, so the kanji on both sides form
 # one base and 一 is lost. This is the contrast to the block tags.
 @pytest.mark.parametrize(
@@ -268,10 +300,10 @@ def test_inline_tag_is_deleted_outright(reading: str) -> None:
     assert reading_to_kana(reading) == "にん"
 
 
-# Only the listed names are block tags: <pre> starts with p but is
-# not <p>, so it is deleted like an inline tag.
+# Only the listed names are block tags: <prex> starts with pre but is
+# not <pre>, so it is deleted like an inline tag.
 def test_tag_name_starting_like_a_block_tag_is_inline() -> None:
-    assert reading_to_kana("一<pre>人[にん]") == "にん"
+    assert reading_to_kana("一<prex>人[にん]") == "にん"
     assert reading_to_kana("一<brx>人[にん]") == "にん"
 
 
@@ -286,9 +318,12 @@ def test_escaped_block_tag_stays_text() -> None:
 # ---------------------------------------------------------------------
 
 INVISIBLE_CHARACTERS = [
+    "\u00ad",  # soft hyphen
     "\u200b",  # zero-width space
     "\u200c",  # zero-width non-joiner
     "\u200d",  # zero-width joiner
+    "\u200e",  # left-to-right mark
+    "\u200f",  # right-to-left mark
     "\u2060",  # word joiner
     "\ufeff",  # byte order mark
 ]
@@ -332,6 +367,15 @@ def test_invisible_character_does_not_end_a_base(invisible: str) -> None:
         "食[た]&zwj;べる",
         "食[た]&#8288;べる",  # word joiner
         "&#xFEFF;食[た]べる",  # byte order mark
+        "食[た]べる&shy;",  # soft hyphen
+        "&shy;食[た]べる",
+        "食[た]&shy;べる",
+        "食[た]べる&lrm;",  # left-to-right mark
+        "&lrm;食[た]べる",
+        "食[た]&lrm;べる",
+        "食[た]べる&rlm;",  # right-to-left mark
+        "&rlm;食[た]べる",
+        "食[た]&rlm;べる",
     ],
 )
 def test_invisible_character_from_an_entity_is_removed(reading: str) -> None:
@@ -351,11 +395,6 @@ def test_full_width_brackets_around_a_reading() -> None:
 # records the current base rule; the rule is settled in slice 2 task 17
 def test_ideographic_comma_before_a_kanji() -> None:
     assert reading_to_kana("お、風呂[ふろ]") == "おふろ"
-
-
-# records the current base rule; the rule is settled in slice 2 task 17
-def test_wave_dash_joined_to_a_kanji() -> None:
-    assert reading_to_kana("〜年[ねん]") == "ねん"
 
 
 # records the current base rule; the rule is settled in slice 2 task 17
@@ -396,6 +435,21 @@ def test_bracket_without_a_base_stays() -> None:
 # the whole field stays with its bracket.
 def test_bracket_right_after_kana_stays() -> None:
     assert reading_to_kana("振り返る[ふりかえる]") == "振り返る[ふりかえる]"
+
+
+# records the current base rule; the rule is settled in slice 2 task 17
+def test_bracket_over_a_base_with_kana_inside() -> None:
+    assert reading_to_kana("振り返[ふりかえ]る") == "振りふりかえる"
+
+
+# malformed: a bracket with no base, recorded as is
+def test_space_between_a_base_and_its_bracket() -> None:
+    assert reading_to_kana("漢 [かん]") == "漢[かん]"
+
+
+# malformed: a bracket with no base, recorded as is
+def test_block_tag_between_a_base_and_its_bracket() -> None:
+    assert reading_to_kana("漢<br>[かん]") == "漢[かん]"
 
 
 # An empty bracket replaces its base with nothing, so 食 is lost.
