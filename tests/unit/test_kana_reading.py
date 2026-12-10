@@ -218,8 +218,11 @@ def test_every_space_is_removed(reading: str, expected: str) -> None:
         # inside the bracket.
         ("目[もく<b>]</b>次[じ]", "もくじ"),
         ("食[た]べる<br>", "たべる"),
-        ("食<i>[た]</i>べる", "たべる"),
-        ('<span style="color: red">漢</span>[かん]', "かん"),
+        # 17d: the tag before the bracket ends the base, so 食 has no
+        # bracket and the bracket has no base.
+        ("食<i>[た]</i>べる", "食[た]べる"),
+        # 17d: the closing tag ends the base, so 漢 keeps no bracket.
+        ('<span style="color: red">漢</span>[かん]', "漢[かん]"),
         ("食[た]&nbsp;べる", "たべる"),
         ("食[&#12383;]べる", "たべる"),  # numeric entity for た
         ("食[た]べる&amp;", "たべる&"),
@@ -318,8 +321,9 @@ def test_added_block_tag_becomes_a_space(tag: str) -> None:
     assert reading_to_kana(f"一<{tag.upper()}>人[にん]") == expected
 
 
-# An inline tag is deleted outright, so the kanji on both sides form
-# one base and 一 is lost. This is the contrast to the block tags.
+# 17d: an inline tag now ends the base like a block tag does, so 一
+# stays, as in 一 人[にん]. It was deleted outright before, which
+# lost 一.
 @pytest.mark.parametrize(
     "reading",
     [
@@ -332,15 +336,45 @@ def test_added_block_tag_becomes_a_space(tag: str) -> None:
         '一<a href="x">人[にん]',
     ],
 )
-def test_inline_tag_is_deleted_outright(reading: str) -> None:
-    assert reading_to_kana(reading) == "にん"
+def test_inline_tag_ends_a_base(reading: str) -> None:
+    assert reading_to_kana(reading) == "一にん"
 
 
-# Only the listed names are block tags: <prex> starts with pre but is
-# not <pre>, so it is deleted like an inline tag.
-def test_tag_name_starting_like_a_block_tag_is_inline() -> None:
-    assert reading_to_kana("一<prex>人[にん]") == "にん"
-    assert reading_to_kana("一<brx>人[にん]") == "にん"
+# 17d: there is no list of block tags any more, so a tag with any name
+# ends the base. <prex> and <brx> were deleted like inline tags before.
+def test_tag_with_any_name_ends_a_base() -> None:
+    assert reading_to_kana("一<prex>人[にん]") == "一にん"
+    assert reading_to_kana("一<brx>人[にん]") == "一にん"
+
+
+# Kana wrapped in an inline tag stays out of the next base, as it
+# does in Anki's furigana filter, which stops a base at `>`.
+@pytest.mark.parametrize(
+    "reading",
+    [
+        "<b>お</b>風呂[ふろ]",
+        '<span style="color:red">お</span>風呂[ふろ]',
+    ],
+)
+def test_tagged_kana_before_a_kanji_stays(reading: str) -> None:
+    assert reading_to_kana(reading) == "おふろ"
+
+
+# malformed: the tag splits the base, so the bracket covers べ物
+# only and 食 keeps no reading. Anki also draws the ruby over べ物
+# only.
+def test_tag_inside_a_base_splits_it() -> None:
+    assert reading_to_kana("<b>食</b>べ物[たべもの]") == "食たべもの"
+
+
+def test_tag_inside_a_bracket_is_removed() -> None:
+    assert reading_to_kana("食[<b>た</b>]べる") == "たべる"
+
+
+# The Anki editor stores a typed space as &nbsp; in some cases, and
+# Anki's furigana filter reads it as a space, so it ends the base.
+def test_nbsp_between_kana_and_a_kanji_ends_the_base() -> None:
+    assert reading_to_kana("焼[や]き&nbsp;鳥[とり]") == "やきとり"
 
 
 # Escaped tag text is unescaped after the tags are handled, so an
