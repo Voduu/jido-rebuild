@@ -9,6 +9,9 @@ are punctuation and sound marks that never stand alone: ・, ゠,
 the voiced sound marks, and the wave dash, tilde, comma, full stop
 and equals sign found in dictionary readings.
 
+is_kanji and contains_kanji tell whether an Expression needs
+furigana (design 7).
+
 reading_to_kana turns a card's Reading field, written with furigana
 brackets, into plain kana (design 6.5).
 """
@@ -113,6 +116,47 @@ def is_kana_only(text: str) -> bool:
     if not all(is_kana_character(character) for character in text):
         return False
     return any(is_kana_letter(character) for character in text)
+
+
+# ---------------------------------------------------------------------
+# Kanji
+# ---------------------------------------------------------------------
+
+# The marks that stand for a kanji or are written like one: the
+# iteration mark 々 (人々), the closing mark 〆 (〆切) and the
+# ideographic zero 〇 (U+3005 to U+3007). The ditto mark 〃 (U+3003)
+# is not a kanji and stays out.
+KANJI_MARKS_RANGE: CharacterRange = ("\u3005", "\u3007")
+CJK_EXTENSION_A_RANGE: CharacterRange = ("\u3400", "\u4dbf")
+CJK_UNIFIED_IDEOGRAPHS_RANGE: CharacterRange = ("\u4e00", "\u9fff")
+CJK_COMPATIBILITY_IDEOGRAPHS_RANGE: CharacterRange = ("\uf900", "\ufaff")
+# Extensions B to F and the Compatibility Ideographs Supplement.
+CJK_PLANE_2_RANGE: CharacterRange = ("\U00020000", "\U0002fa1f")
+# Extensions G and H.
+CJK_PLANE_3_RANGE: CharacterRange = ("\U00030000", "\U000323af")
+
+KANJI_RANGES: tuple[CharacterRange, ...] = (
+    KANJI_MARKS_RANGE,
+    CJK_EXTENSION_A_RANGE,
+    CJK_UNIFIED_IDEOGRAPHS_RANGE,
+    CJK_COMPATIBILITY_IDEOGRAPHS_RANGE,
+    CJK_PLANE_2_RANGE,
+    CJK_PLANE_3_RANGE,
+)
+
+
+def is_kanji(character: str) -> bool:
+    """Return True when one character counts as a kanji.
+
+    That is a CJK ideograph or one of 々, 〆 and 〇. A string that is
+    not exactly one character returns False.
+    """
+    return is_in_ranges(character, KANJI_RANGES)
+
+
+def contains_kanji(text: str) -> bool:
+    """Return True when a character of the text counts as a kanji."""
+    return any(is_kanji(character) for character in text)
 
 
 # Katakana that have a hiragana twin exactly 0x60 code points lower:

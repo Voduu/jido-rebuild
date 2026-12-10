@@ -21,7 +21,7 @@ from enum import Enum
 from pathlib import Path
 from types import MappingProxyType
 
-from ..kana import CharacterRange, is_in_ranges
+from ..kana import contains_kanji
 
 # ---------------------------------------------------------------------
 # Data types
@@ -248,44 +248,6 @@ def wrong_type_error(
     found = type(value).__name__
     message = f"{place}: field {key!r} must be {expected}, found {found}"
     return FuriganaFormatError(message)
-
-
-# ---------------------------------------------------------------------
-# Kanji test
-# ---------------------------------------------------------------------
-
-# The characters that count as kanji when deciding whether an
-# Expression needs furigana. kana.py has no kanji test, so this one
-# is new. It covers the CJK ideograph blocks and the iteration mark
-# 々, which repeats the kanji before it (人々). 〆, 〇 and 〃 are not
-# counted.
-KANJI_RANGES: tuple[CharacterRange, ...] = (
-    # The kanji iteration mark 々 (U+3005).
-    ("々", "々"),
-    # CJK Unified Ideographs Extension A.
-    ("㐀", "䶿"),
-    # CJK Unified Ideographs.
-    ("一", "鿿"),
-    # CJK Compatibility Ideographs.
-    ("豈", "﫿"),
-    # Extensions B to F and the Compatibility Ideographs Supplement
-    # (plane 2), then Extensions G and H (plane 3).
-    ("\U00020000", "\U0002fa1f"),
-    ("\U00030000", "\U000323af"),
-)
-
-
-def is_kanji(character: str) -> bool:
-    """Return True when one character counts as a kanji.
-
-    A string that is not exactly one character returns False.
-    """
-    return is_in_ranges(character, KANJI_RANGES)
-
-
-def contains_kanji(text: str) -> bool:
-    """Return True when a character of the text counts as a kanji."""
-    return any(is_kanji(character) for character in text)
 
 
 # ---------------------------------------------------------------------

@@ -1,13 +1,19 @@
-"""Tests for is_kana_only (design doc 4.2, kana input)."""
+"""Tests for is_kana_only (design doc 4.2, kana input) and is_kanji.
+
+The kanji test decides whether an Expression needs furigana
+(design doc 7).
+"""
 
 import pytest
 
 from jido.kana import (
+    contains_kanji,
     is_in_ranges,
     is_kana_character,
     is_kana_letter,
     is_kana_mark,
     is_kana_only,
+    is_kanji,
 )
 
 
@@ -317,3 +323,84 @@ def test_is_kana_only_still_reads_strings(text: str) -> None:
     # is_kana_only checks one character at a time, so the new rule
     # does not change its result for kana strings.
     assert is_kana_only(text) is True
+
+
+# ---------------------------------------------------------------------
+# Kanji (design doc 7)
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "character",
+    [
+        "漢",
+        "\u3005",  # 々, the iteration mark
+        "\u3006",  # 〆, the closing mark
+        "\u3007",  # 〇, the ideographic zero
+        "\u3400",  # first of Extension A
+        "\u4dbf",  # last of Extension A
+        "\u4e00",  # 一, first of the unified ideographs
+        "\u9fff",  # last of the unified ideographs
+        "\uf900",  # first of the compatibility ideographs
+        "\ufaff",  # last of the compatibility ideographs
+        "\U00020000",  # first of Extension B
+        "\U00020b9f",  # 𠮟, a common Extension B kanji
+        "\U0002fa1f",  # last of the compatibility supplement
+        "\U00030000",  # first of Extension G
+        "\U000323af",  # last of Extension H
+    ],
+)
+def test_is_kanji_true(character: str) -> None:
+    assert is_kanji(character) is True
+
+
+@pytest.mark.parametrize(
+    "character",
+    [
+        "\u3003",  # 〃, the ditto mark, stays out
+        "\u3004",  # 〄, just below the kanji marks
+        "\u3008",  # 〈, just above the kanji marks
+        "\u33ff",  # just below Extension A
+        "\u4dc0",  # hexagram symbol, between Extension A and 一
+        "\ua000",  # Yi syllable, just above the unified ideographs
+        "\uf8ff",  # private use, just below the compatibility block
+        "\ufb00",  # ligature ff, just above it
+        "\U0001ffff",  # just below plane 2
+        "\U0002fa20",  # just above the compatibility supplement
+        "\U000323b0",  # just above Extension H
+        "あ",
+        "ア",
+        "ー",
+        "\u30f6",  # the small katakana ke of 一ヶ月 is not a kanji
+        "ｶ",
+        "A",
+        "Ａ",
+        "1",
+        "・",
+        "〜",
+        " ",
+    ],
+)
+def test_is_kanji_false(character: str) -> None:
+    assert is_kanji(character) is False
+
+
+@pytest.mark.parametrize("text", ["", "漢字", "々々", "漢あ", "あ漢"])
+def test_is_kanji_rejects_not_one_character(text: str) -> None:
+    assert is_kanji(text) is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["食べる", "漢字", "々", "〆切", "〇", "Tシャツ姿", "一ヶ月", "お風呂"],
+)
+def test_contains_kanji_true(text: str) -> None:
+    assert contains_kanji(text) is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "ルート", "おいしい", "ツアー", "Tシャツ", "〃", "ヶ", "〜・ー"],
+)
+def test_contains_kanji_false(text: str) -> None:
+    assert contains_kanji(text) is False

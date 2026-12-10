@@ -18,8 +18,6 @@ from jido.cards.furigana import (
     FuriganaStatus,
     StepOutcome,
     bracket_format,
-    contains_kanji,
-    is_kanji,
     load_furigana,
     lookup_furigana,
     reading_field,
@@ -288,32 +286,8 @@ def test_empty_index_gives_no_data(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------
-# Kanji test
+# Kanji in the Expression (the kanji test is in test_kana.py)
 # ---------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "character",
-    ["漢", "々", "㐀", "一", "鿿", "豈", "\U00020b9f"],
-)
-def test_is_kanji_true(character: str) -> None:
-    assert is_kanji(character)
-
-
-@pytest.mark.parametrize(
-    "character",
-    ["あ", "ア", "ー", "ヶ", "〆", "〇", "〃", "A", "1", "・", "", "漢字"],
-)
-def test_is_kanji_false(character: str) -> None:
-    assert not is_kanji(character)
-
-
-def test_contains_kanji() -> None:
-    assert contains_kanji("食べる")
-    assert contains_kanji("々")
-    assert contains_kanji("Tシャツ姿")
-    assert not contains_kanji("ルート")
-    assert not contains_kanji("")
 
 
 def test_lone_iteration_mark_expression_is_looked_up(
