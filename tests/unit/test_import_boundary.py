@@ -622,6 +622,201 @@ def test_classified_name_may_be_a_single_module_file(
     assert not module_exists(tmp_path, "jido.db")
 
 
+def write_bytecode_only_folder(root: Path, name: str) -> None:
+    # What a checkout leaves behind of a package that exists only on
+    # another branch: git removes the .py files, but not the ignored
+    # bytecode.
+    bytecode = root / "jido" / name / "__pycache__"
+    bytecode.mkdir(parents=True)
+    (bytecode / "__init__.cpython-312.pyc").touch()
+    (bytecode / "store.cpython-312.pyc").touch()
+
+
+def test_bytecode_only_folder_is_not_a_top_level_name(
+    tmp_path: Path,
+) -> None:
+    write_classified_tree(tmp_path)
+    write_bytecode_only_folder(tmp_path, "db")
+    assert top_level_names(tmp_path, MADE_UP_ROOT) == [
+        "jido.kana",
+        "jido.lookup",
+        "jido.resolution",
+    ]
+
+
+def test_bytecode_only_folder_does_not_exist(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    write_bytecode_only_folder(tmp_path, "db")
+    assert not module_exists(tmp_path, "jido.db")
+
+
+def test_bytecode_only_not_yet_built_folder_passes(tmp_path: Path) -> None:
+    # jido.db is in MADE_UP_NOT_YET_BUILT: no "now exists" problem and
+    # no "not classified" problem.
+    assert "jido.db" in MADE_UP_NOT_YET_BUILT
+    write_classified_tree(tmp_path)
+    write_bytecode_only_folder(tmp_path, "db")
+    assert classify(tmp_path) == []
+
+
+def test_bytecode_only_unlisted_folder_passes(tmp_path: Path) -> None:
+    # A package renamed on another branch leaves its old name behind
+    # as bytecode; that name is in no group and is not reported.
+    write_classified_tree(tmp_path)
+    write_bytecode_only_folder(tmp_path, "old_name")
+    assert classify(tmp_path) == []
+
+
+def test_bytecode_only_listed_folder_is_missing(tmp_path: Path) -> None:
+    # A classified name that is not marked as not yet built, with
+    # only bytecode left, is reported as missing like an absent one.
+    write_bytecode_only_folder(tmp_path, "resolution")
+    write_module(tmp_path, "jido/__init__.py", "")
+    write_module(tmp_path, "jido/kana.py", "import unicodedata\n")
+    write_module(tmp_path, "jido/lookup/chain.py", "from .. import kana\n")
+    problems = classify(tmp_path)
+    assert len(problems) == 1
+    assert problems[0].startswith(
+        "jido.resolution is listed but does not exist"
+    )
+
+
+def test_bytecode_only_folder_is_not_scanned(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    write_bytecode_only_folder(tmp_path, "db")
+    assert scan_core(tmp_path, MADE_UP_CORE, MADE_UP_JAPANESE) == []
+
+
+def test_data_folder_without_init_still_counts(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / "prompts").mkdir()
+    (tmp_path / "jido" / "prompts" / "system_prompt.txt").touch()
+    assert "jido.prompts" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert module_exists(tmp_path, "jido.prompts")
+    assert classify(tmp_path) == [still_listed_message("jido.prompts")]
+
+
+def test_data_folder_with_bytecode_still_counts(tmp_path: Path) -> None:
+    # Bytecode next to a real file does not hide the folder.
+    write_classified_tree(tmp_path)
+    write_bytecode_only_folder(tmp_path, "prompts")
+    (tmp_path / "jido" / "prompts" / "system_prompt.txt").touch()
+    assert "jido.prompts" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert module_exists(tmp_path, "jido.prompts")
+
+
+def test_package_with_init_and_bytecode_counts(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    write_bytecode_only_folder(tmp_path, "db")
+    write_module(tmp_path, "jido/db/__init__.py", "")
+    assert "jido.db" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert module_exists(tmp_path, "jido.db")
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def write_bytecode(folder: Path) -> None:
+    # A __pycache__ with one bytecode file, inside the given folder.
+    bytecode = folder / "__pycache__"
+    bytecode.mkdir(parents=True)
+    (bytecode / "module.cpython-312.pyc").touch()
+
+
+def test_subfolder_with_only_bytecode_does_not_count(
+    tmp_path: Path,
+) -> None:
+    # db/sub/__pycache__ and nothing else.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db" / "sub")
+    assert not module_exists(tmp_path, "jido.db")
+    assert "jido.db" not in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == []
+
+
+def test_two_levels_of_bytecode_only_folders_do_not_count(
+    tmp_path: Path,
+) -> None:
+    # db/a/b/__pycache__ and nothing else.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db" / "a" / "b")
+    assert not module_exists(tmp_path, "jido.db")
+    assert "jido.db" not in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == []
+
+
+def test_bytecode_at_every_level_does_not_count(tmp_path: Path) -> None:
+    # db/__pycache__, db/a/__pycache__ and db/a/b/__pycache__.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db")
+    write_bytecode(tmp_path / "jido" / "db" / "a")
+    write_bytecode(tmp_path / "jido" / "db" / "a" / "b")
+    assert not module_exists(tmp_path, "jido.db")
+    assert classify(tmp_path) == []
+
+
+def test_subpackage_with_init_counts(tmp_path: Path) -> None:
+    # db/sub/__init__.py.
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/db/sub/__init__.py", "")
+    assert module_exists(tmp_path, "jido.db")
+    assert "jido.db" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def test_bytecode_subfolder_beside_a_file_counts(tmp_path: Path) -> None:
+    # db/sub/__pycache__ plus db/notes.txt.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db" / "sub")
+    (tmp_path / "jido" / "db" / "notes.txt").touch()
+    assert module_exists(tmp_path, "jido.db")
+    assert "jido.db" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def test_bytecode_subfolder_beside_a_data_subfolder_counts(
+    tmp_path: Path,
+) -> None:
+    # db/sub/__pycache__ plus db/other/data.json.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db" / "sub")
+    (tmp_path / "jido" / "db" / "other").mkdir()
+    (tmp_path / "jido" / "db" / "other" / "data.json").touch()
+    assert module_exists(tmp_path, "jido.db")
+    assert "jido.db" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def test_empty_subfolder_makes_the_folder_count(tmp_path: Path) -> None:
+    # Follows from the rule: an empty folder counts, so db/sub (empty)
+    # is an entry that counts, and db counts.
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / "db" / "sub").mkdir(parents=True)
+    assert module_exists(tmp_path, "jido.db")
+
+
+def test_hidden_file_beside_bytecode_counts(tmp_path: Path) -> None:
+    # Hidden files are not treated specially.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db")
+    (tmp_path / "jido" / "db" / ".DS_Store").touch()
+    assert module_exists(tmp_path, "jido.db")
+
+
+def test_empty_folder_counts(tmp_path: Path) -> None:
+    # Records the behavior from before the bytecode rule: an empty
+    # folder counts as an existing name.
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / "db").mkdir()
+    assert "jido.db" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert module_exists(tmp_path, "jido.db")
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def test_empty_unlisted_folder_is_not_classified(tmp_path: Path) -> None:
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / "extra").mkdir()
+    assert classify(tmp_path) == [unclassified_message("jido.extra")]
+
+
 def test_unclassified_and_missing_are_both_reported(
     tmp_path: Path,
 ) -> None:

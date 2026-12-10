@@ -227,10 +227,40 @@ def package_files(source_root: Path, package: str) -> list[Path]:
     return files
 
 
+def folder_counts(folder: Path) -> bool:
+    """Return True when the folder counts as a package or data folder.
+
+    A folder does not count when it has at least one entry and every
+    entry is either `__pycache__` or a subfolder that does not count
+    by this same rule. Git ignores bytecode, so a checkout to a branch
+    without the package removes its .py files and leaves those
+    folders behind, in subpackages too. An empty folder still counts,
+    as it did before this rule. Hidden files are not treated
+    specially: one beside `__pycache__` makes the folder count.
+    """
+    if not folder.is_dir():
+        return False
+    entries = list(folder.iterdir())
+    if not entries:
+        return True
+    # The folder counts as soon as one entry is something other than
+    # bytecode or a subfolder that itself does not count.
+    for entry in entries:
+        if entry.name == BYTECODE_FOLDER_NAME:
+            continue
+        if entry.is_dir() and not folder_counts(entry):
+            continue
+        return True
+    return False
+
+
 def module_exists(source_root: Path, name: str) -> bool:
-    """Return True when the name exists as a folder or a .py file."""
+    """Return True when the name exists as a folder or a .py file.
+
+    The folder must count by folder_counts.
+    """
     return (
-        package_folder(source_root, name).is_dir()
+        folder_counts(package_folder(source_root, name))
         or module_file(source_root, name).is_file()
     )
 
@@ -257,10 +287,12 @@ def top_level_names(source_root: Path, root_package: str) -> list[str]:
     """Return the dotted name of everything directly under the root.
 
     A folder counts whether or not it holds an `__init__.py`, since a
-    data folder such as prompts/ needs a group too. A file counts
-    only when it is a .py module. `__init__.py` and `__pycache__`
-    belong to the root package itself and are left out, and so is
-    every hidden name (one that starts with a dot).
+    data folder such as prompts/ needs a group too, but it must count
+    by folder_counts, so a folder left with only `__pycache__` is
+    skipped. A file counts only when it is a .py module.
+    `__init__.py` and `__pycache__` belong to the root package itself
+    and are left out, and so is every hidden name (one that starts
+    with a dot).
     """
     names = []
     for entry in package_folder(source_root, root_package).iterdir():
@@ -269,7 +301,8 @@ def top_level_names(source_root: Path, root_package: str) -> list[str]:
         if entry.name.startswith(HIDDEN_NAME_PREFIX):
             continue
         if entry.is_dir():
-            names.append(f"{root_package}{MODULE_SEPARATOR}{entry.name}")
+            if folder_counts(entry):
+                names.append(f"{root_package}{MODULE_SEPARATOR}{entry.name}")
         elif entry.suffix == MODULE_SUFFIX:
             names.append(f"{root_package}{MODULE_SEPARATOR}{entry.stem}")
     return sorted(names)
