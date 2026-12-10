@@ -11,7 +11,7 @@ out (the marker is excluded in pyproject.toml's addopts).
 The file is $JIDO_DATA_DIR/jmdict-eng-3.6.2.json, with the data
 folder at the repository root as the default, whatever folder pytest
 runs from. It is never committed; when it is missing, the fixture
-that loads it skips both tests.
+that loads it skips every test.
 """
 
 import os
@@ -22,6 +22,7 @@ import pytest
 from support.full_dictionary_checks import (
     find_hidden_sense_offenders,
     find_separator_offenders,
+    find_unclassified_codes,
 )
 
 from jido.lookup.jmdict import Dictionary, load_jmdict
@@ -76,3 +77,12 @@ def test_no_gloss_contains_the_sense_separator(
 def test_hidden_readings_hide_no_sense(full_dictionary: Dictionary) -> None:
     offenders = find_hidden_sense_offenders(full_dictionary)
     assert not offenders, failure_message("twin-rule check", offenders)
+
+
+def test_every_part_of_speech_code_is_classified(
+    full_dictionary: Dictionary,
+) -> None:
+    # A code with no label and not in NO_LABEL_CODES is new: give it
+    # a label in jido.cards.notes or add it to NO_LABEL_CODES.
+    offenders = find_unclassified_codes(full_dictionary)
+    assert not offenders, failure_message("part-of-speech check", offenders)

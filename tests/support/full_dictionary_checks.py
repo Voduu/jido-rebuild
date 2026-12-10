@@ -9,14 +9,19 @@ could break:
 - Hiding readings hides no sense. offered_readings drops readings
   with no sense and hides katakana variant readings; every sense the
   raw readings reach must still be reachable through a kept reading.
+- Every part-of-speech code on a sense is classified: it has a
+  Notes label (PART_OF_SPEECH_LABELS) or is listed as having none on
+  purpose (NO_LABEL_CODES). A new code needs a decision.
 
 Each check returns its offenders, so an empty list means it passed.
 The unit tests run them on made-up data; the integration test runs
 them on the full file.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 
+from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary
 from jido.lookup.kana_fallback import find_kana_fallback_matches
@@ -52,6 +57,17 @@ class HiddenSenseOffender:
     match_type: str
     sense_number: int
     readings: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class UnclassifiedCode:
+    """A part-of-speech code with no label and no place in the set.
+
+    `sense_count` is the number of senses that carry the code.
+    """
+
+    code: str
+    sense_count: int
 
 
 # ---------------------------------------------------------------------
@@ -155,3 +171,39 @@ def readings_reaching(
         for reading in readings
         if any(sense.number == number for sense in senses_for(match, reading))
     )
+
+
+# ---------------------------------------------------------------------
+# C. The part-of-speech classification check
+# ---------------------------------------------------------------------
+
+
+def find_unclassified_codes(
+    dictionary: Dictionary,
+) -> list[UnclassifiedCode]:
+    """Return the codes on senses that the Notes labels do not cover.
+
+    A code covered by neither PART_OF_SPEECH_LABELS nor
+    NO_LABEL_CODES is returned with its number of senses; a sense
+    that lists a code twice counts once. The most used code comes
+    first, and codes with the same count are in code order.
+    """
+    sense_counts: Counter[str] = Counter()
+    for entry in dictionary.entries:
+        for sense in entry.senses:
+            for code in set(sense.part_of_speech):
+                if not is_classified(code):
+                    sense_counts[code] += 1
+    ordered = sorted(sense_counts.items(), key=most_senses_first)
+    return [UnclassifiedCode(code, count) for code, count in ordered]
+
+
+def is_classified(code: str) -> bool:
+    """Return whether the code has a label or is listed without one."""
+    return code in PART_OF_SPEECH_LABELS or code in NO_LABEL_CODES
+
+
+def most_senses_first(item: tuple[str, int]) -> tuple[int, str]:
+    """Sort key: the larger sense count first, then the code."""
+    code, count = item
+    return (-count, code)

@@ -37,8 +37,7 @@ ROOT_PACKAGE = "jido"
 # a name in more than one.
 
 # The Japanese-specific modules; each name covers its submodules.
-# jido.cards (slice 2) is planned and listed already. A later slice
-# appends the Japanese parts of jido.sentences.
+# A later slice appends the Japanese parts of jido.sentences.
 JAPANESE_SPECIFIC = (
     "jido.kana",
     "jido.lookup",
@@ -80,7 +79,6 @@ OTHER_MODULES = (
 # in slice 3 or 7), so when it lands it fails as unclassified until
 # that is decided.
 NOT_YET_BUILT = (
-    "jido.cards",  # slice 2
     "jido.sentences",  # slices 3 and 7
     "jido.prompts",  # slice 3
     "jido.audio",  # slice 4
