@@ -1,4 +1,4 @@
-"""Character checks for Japanese kana.
+"""Character checks for Japanese kana, and reading conversion.
 
 A kana text is made of kana letters and the marks that appear in
 kana texts. A kana letter stands for a sound: the hiragana and
@@ -8,7 +8,13 @@ Phonetic Extensions block and the half-width katakana. The marks
 are punctuation and sound marks that never stand alone: ・, ゠,
 the voiced sound marks, and the wave dash, tilde, comma, full stop
 and equals sign found in dictionary readings.
+
+reading_to_kana turns a card's Reading field, written with furigana
+brackets, into plain kana (design 6.5).
 """
+
+import html
+import re
 
 # Each range is inclusive, (first, last).
 CharacterRange = tuple[str, str]
@@ -159,3 +165,37 @@ def contains_katakana(text: str) -> bool:
     return any(
         is_in_ranges(character, KATAKANA_ONLY_RANGES) for character in text
     )
+
+
+# ---------------------------------------------------------------------
+# Reading conversion (design 6.5)
+# ---------------------------------------------------------------------
+
+# Anki fields hold HTML (design 5.1), and the add-on sends the Reading
+# field as it is, so tags and entities are removed before the brackets
+# are read. An unescaped &nbsp; needs no step of its own: \s matches
+# the non-breaking space, so it is removed with the other spaces.
+HTML_TAG = re.compile(r"<[^>]*>")
+
+# A furigana base followed by its bracket: a run of characters that
+# are not whitespace, a bracket or kana, then `[reading]`. Kana is
+# never part of the base, so 焼[や]き鳥[とり] reads き as kana and
+# gives やきとり even without a space before 鳥. The kana block is
+# U+3040 to U+30FF, which includes ー and the katakana middle dot.
+FURIGANA_BASE_AND_BRACKET = re.compile(r"[^\s\[\]\u3040-\u30ff]+\[([^\]]*)\]")
+BRACKET_CONTENTS = r"\1"
+WHITESPACE = re.compile(r"\s+")
+
+
+def reading_to_kana(reading: str) -> str:
+    """Return a Reading field written with furigana as plain kana.
+
+    Tags are removed and entities unescaped first. Each base followed
+    by a bracket becomes the bracket's contents, kana outside the
+    brackets stays, and every space is removed: 食[た]べる gives
+    たべる, and お 風呂[ふろ] gives おふろ. A reading without
+    brackets comes back unchanged, so ルート stays katakana.
+    """
+    text = html.unescape(HTML_TAG.sub("", reading))
+    kana = FURIGANA_BASE_AND_BRACKET.sub(BRACKET_CONTENTS, text)
+    return WHITESPACE.sub("", kana)
