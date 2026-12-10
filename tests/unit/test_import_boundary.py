@@ -714,6 +714,93 @@ def test_package_with_init_and_bytecode_counts(tmp_path: Path) -> None:
     assert classify(tmp_path) == [still_listed_message("jido.db")]
 
 
+def write_bytecode(folder: Path) -> None:
+    # A __pycache__ with one bytecode file, inside the given folder.
+    bytecode = folder / "__pycache__"
+    bytecode.mkdir(parents=True)
+    (bytecode / "module.cpython-312.pyc").touch()
+
+
+def test_subfolder_with_only_bytecode_does_not_count(
+    tmp_path: Path,
+) -> None:
+    # db/sub/__pycache__ and nothing else.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db" / "sub")
+    assert not module_exists(tmp_path, "jido.db")
+    assert "jido.db" not in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == []
+
+
+def test_two_levels_of_bytecode_only_folders_do_not_count(
+    tmp_path: Path,
+) -> None:
+    # db/a/b/__pycache__ and nothing else.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db" / "a" / "b")
+    assert not module_exists(tmp_path, "jido.db")
+    assert "jido.db" not in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == []
+
+
+def test_bytecode_at_every_level_does_not_count(tmp_path: Path) -> None:
+    # db/__pycache__, db/a/__pycache__ and db/a/b/__pycache__.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db")
+    write_bytecode(tmp_path / "jido" / "db" / "a")
+    write_bytecode(tmp_path / "jido" / "db" / "a" / "b")
+    assert not module_exists(tmp_path, "jido.db")
+    assert classify(tmp_path) == []
+
+
+def test_subpackage_with_init_counts(tmp_path: Path) -> None:
+    # db/sub/__init__.py.
+    write_classified_tree(tmp_path)
+    write_module(tmp_path, "jido/db/sub/__init__.py", "")
+    assert module_exists(tmp_path, "jido.db")
+    assert "jido.db" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def test_bytecode_subfolder_beside_a_file_counts(tmp_path: Path) -> None:
+    # db/sub/__pycache__ plus db/notes.txt.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db" / "sub")
+    (tmp_path / "jido" / "db" / "notes.txt").touch()
+    assert module_exists(tmp_path, "jido.db")
+    assert "jido.db" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def test_bytecode_subfolder_beside_a_data_subfolder_counts(
+    tmp_path: Path,
+) -> None:
+    # db/sub/__pycache__ plus db/other/data.json.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db" / "sub")
+    (tmp_path / "jido" / "db" / "other").mkdir()
+    (tmp_path / "jido" / "db" / "other" / "data.json").touch()
+    assert module_exists(tmp_path, "jido.db")
+    assert "jido.db" in top_level_names(tmp_path, MADE_UP_ROOT)
+    assert classify(tmp_path) == [still_listed_message("jido.db")]
+
+
+def test_empty_subfolder_makes_the_folder_count(tmp_path: Path) -> None:
+    # Follows from the rule: an empty folder counts, so db/sub (empty)
+    # is an entry that counts, and db counts.
+    write_classified_tree(tmp_path)
+    (tmp_path / "jido" / "db" / "sub").mkdir(parents=True)
+    assert module_exists(tmp_path, "jido.db")
+
+
+def test_hidden_file_beside_bytecode_counts(tmp_path: Path) -> None:
+    # Hidden files are not treated specially.
+    write_classified_tree(tmp_path)
+    write_bytecode(tmp_path / "jido" / "db")
+    (tmp_path / "jido" / "db" / ".DS_Store").touch()
+    assert module_exists(tmp_path, "jido.db")
+
+
 def test_empty_folder_counts(tmp_path: Path) -> None:
     # Records the behavior from before the bytecode rule: an empty
     # folder counts as an existing name.

@@ -230,15 +230,28 @@ def package_files(source_root: Path, package: str) -> list[Path]:
 def folder_counts(folder: Path) -> bool:
     """Return True when the folder counts as a package or data folder.
 
-    A folder whose only content is `__pycache__` does not count. Git
-    ignores bytecode, so a checkout to a branch without the package
-    removes its .py files and leaves that folder behind. An empty
-    folder still counts, as it did before this rule.
+    A folder does not count when it has at least one entry and every
+    entry is either `__pycache__` or a subfolder that does not count
+    by this same rule. Git ignores bytecode, so a checkout to a branch
+    without the package removes its .py files and leaves those
+    folders behind, in subpackages too. An empty folder still counts,
+    as it did before this rule. Hidden files are not treated
+    specially: one beside `__pycache__` makes the folder count.
     """
     if not folder.is_dir():
         return False
-    entry_names = {entry.name for entry in folder.iterdir()}
-    return entry_names != {BYTECODE_FOLDER_NAME}
+    entries = list(folder.iterdir())
+    if not entries:
+        return True
+    # The folder counts as soon as one entry is something other than
+    # bytecode or a subfolder that itself does not count.
+    for entry in entries:
+        if entry.name == BYTECODE_FOLDER_NAME:
+            continue
+        if entry.is_dir() and not folder_counts(entry):
+            continue
+        return True
+    return False
 
 
 def module_exists(source_root: Path, name: str) -> bool:
