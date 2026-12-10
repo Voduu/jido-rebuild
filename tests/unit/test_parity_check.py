@@ -13,6 +13,7 @@ from types import ModuleType
 import pytest
 from support.made_up_jmdict import build, entry, reading, sense
 
+from jido.kana import reading_to_kana
 from jido.lookup.index import LookupIndexes
 from jido.lookup.matching import Match
 
@@ -473,46 +474,6 @@ def test_needs_cleanup(plain: str, expected: bool) -> None:
 
 
 # ---------------------------------------------------------------------
-# The reading helper
-# ---------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("reading_field", "kana"),
-    [
-        ("食[た]べる", "たべる"),
-        ("漢[かん]字[じ]", "かんじ"),
-        ("晩[ばん]ご 飯[はん]", "ばんごはん"),
-        ("今[こん]晩[ばん]", "こんばん"),
-        ("コーヒー", "コーヒー"),
-        ("たべる", "たべる"),
-    ],
-)
-def test_furigana_to_kana(reading_field: str, kana: str) -> None:
-    assert PARITY.furigana_to_kana(reading_field) == kana
-
-
-def test_furigana_to_kana_reads_a_multi_kanji_run_as_one() -> None:
-    assert PARITY.furigana_to_kana("母親[ははおや]") == "ははおや"
-
-
-def test_furigana_to_kana_keeps_katakana_before_a_kanji() -> None:
-    assert PARITY.furigana_to_kana("ゴミ 箱[ばこ]") == "ゴミばこ"
-
-
-def test_furigana_to_kana_keeps_kanji_without_a_bracket() -> None:
-    assert PARITY.furigana_to_kana("一 人[にん]") == "一にん"
-
-
-def test_furigana_to_kana_strips_html_and_spaces() -> None:
-    assert PARITY.furigana_to_kana("<b>食[た]</b>&nbsp;べる ") == "たべる"
-
-
-def test_furigana_to_kana_of_empty_field() -> None:
-    assert PARITY.furigana_to_kana("") == ""
-
-
-# ---------------------------------------------------------------------
 # Jido-made notes
 # ---------------------------------------------------------------------
 
@@ -649,7 +610,7 @@ def test_reading_no_match(indexes: LookupIndexes) -> None:
 def test_reading_with_suffix_on_the_card_is_no_match(
     indexes: LookupIndexes,
 ) -> None:
-    # The chain strips する; the helper keeps it from the card.
+    # The chain strips する; the card's converted reading keeps it.
     matches = matches_for("勉強する", indexes)
     result = PARITY.classify_reading("べんきょうする", matches)
     assert result is PARITY.ReadingClass.NO_MATCH
@@ -797,6 +758,23 @@ def test_jido_made_note_gets_every_check(indexes: LookupIndexes) -> None:
     assert result.reading is PARITY.ReadingClass.EXACT
     assert result.jido_made is True
     assert result.meaning_class is PARITY.MeaningClass.MATCH
+
+
+def test_report_shows_the_reading_converted_by_reading_to_kana(
+    indexes: LookupIndexes,
+) -> None:
+    # The script uses the server's conversion (jido.kana, design 6.5).
+    # くべる is not a reading of 食べる, so the note is listed in the
+    # report with its converted and raw reading.
+    raw_reading = "<b>食[く]</b> べる"
+    result = checked(
+        vocab_row("Jido Model", "食べる", "to eat", raw_reading, JIDO_AUDIO),
+        indexes,
+    )
+    report = PARITY.report_text([result], "load line")
+    assert PARITY.reading_to_kana is reading_to_kana
+    assert result.reading is PARITY.ReadingClass.NO_MATCH
+    assert f"card 'くべる' (raw {raw_reading!r})" in report
 
 
 def test_japanese_vocab_note_uses_the_same_columns(
@@ -1017,7 +995,7 @@ def test_main_writes_the_report_and_prints_the_summary(
     report = (tmp_path / "parity_report.txt").read_text(encoding="utf-8")
     assert "load and index" in printed
     assert "peak memory" in printed
-    assert "slice 2 replaces it" in printed
+    assert "server's reading conversion (6.5)" in printed
     for text in (printed, report):
         assert "     3  found" in text
         assert "     1  no entry" in text

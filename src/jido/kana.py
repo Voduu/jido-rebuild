@@ -1,4 +1,4 @@
-"""Character checks for Japanese kana.
+"""Character checks for Japanese kana, and reading conversion.
 
 A kana text is made of kana letters and the marks that appear in
 kana texts. A kana letter stands for a sound: the hiragana and
@@ -8,7 +8,13 @@ Phonetic Extensions block and the half-width katakana. The marks
 are punctuation and sound marks that never stand alone: ・, ゠,
 the voiced sound marks, and the wave dash, tilde, comma, full stop
 and equals sign found in dictionary readings.
+
+reading_to_kana turns a card's Reading field, written with furigana
+brackets, into plain kana (design 6.5).
 """
+
+import html
+import re
 
 # Each range is inclusive, (first, last).
 CharacterRange = tuple[str, str]
@@ -159,3 +165,77 @@ def contains_katakana(text: str) -> bool:
     return any(
         is_in_ranges(character, KATAKANA_ONLY_RANGES) for character in text
     )
+
+
+# ---------------------------------------------------------------------
+# Reading conversion (design 6.5)
+# ---------------------------------------------------------------------
+
+# Anki fields hold HTML (design 5.1), and the add-on sends the Reading
+# field as it is, so tags and entities are removed before the brackets
+# are read. An unescaped &nbsp; needs no step of its own: \s matches
+# the non-breaking space, so it is removed with the other spaces.
+HTML_TAG = re.compile(r"<[^>]*>")
+
+# A block-level tag separates the text on its two sides, so it becomes
+# a space and ends a furigana base: 一<br>人[にん] keeps 一 as
+# 一 人[にん] does. Inline tags such as <b> and <span> can sit inside a
+# word and are deleted outright. The `\b` keeps a longer name such as
+# <param> from matching p.
+BLOCK_LEVEL_TAG = re.compile(
+    r"<\s*/?\s*(?:"
+    r"br|hr|div|p|li|ul|ol|table|tr|td|th|h[1-6]"
+    r"|blockquote|section|article|header|footer|nav|aside|main"
+    r"|figure|figcaption|dl|dt|dd|pre|form|fieldset|address"
+    r"|caption|thead|tbody|tfoot"
+    r")\b[^>]*>",
+    re.IGNORECASE,
+)
+BLOCK_TAG_REPLACEMENT = " "
+INLINE_TAG_REPLACEMENT = ""
+
+# Characters that show nothing and are not matched by \s: soft hyphen,
+# zero-width space, zero-width non-joiner, zero-width joiner, the
+# left-to-right and right-to-left marks, word joiner and the byte
+# order mark. Pasted text often brings them into Anki fields. They are
+# removed, not turned into spaces, so they never end a base.
+INVISIBLE_CHARACTERS = re.compile(
+    "[\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff]"
+)
+
+# A furigana base followed by its bracket: a run of characters that
+# are not whitespace, a bracket or kana, then `[reading]`. Kana is
+# never part of the base, so 焼[や]き鳥[とり] reads き as kana and
+# gives やきとり even without a space before 鳥. The kana block is
+# U+3040 to U+30FF, which includes ー and the katakana middle dot.
+FURIGANA_BASE_AND_BRACKET = re.compile(r"[^\s\[\]\u3040-\u30ff]+\[([^\]]*)\]")
+BRACKET_CONTENTS = r"\1"
+WHITESPACE = re.compile(r"\s+")
+
+
+def reading_to_kana(reading: str) -> str:
+    """Return a Reading field written with furigana as plain kana.
+
+    Invisible characters are removed, block-level tags become a
+    space, other tags are removed, and entities are unescaped. Each
+    base followed by a bracket then becomes the bracket's contents,
+    kana outside the brackets stays, and every space is removed:
+    食[た]べる gives たべる, and お 風呂[ふろ] gives おふろ. A reading
+    without brackets has nothing converted, but it is still cleaned
+    of tags, entities, invisible characters and spaces, so ルート
+    stays katakana and たべ る gives たべる.
+    """
+    visible = remove_invisible_characters(reading)
+    without_block_tags = BLOCK_LEVEL_TAG.sub(BLOCK_TAG_REPLACEMENT, visible)
+    without_tags = HTML_TAG.sub(INLINE_TAG_REPLACEMENT, without_block_tags)
+    # Tags are removed before entities are unescaped, so escaped tag
+    # text stays text. An entity such as &#8203; can produce an
+    # invisible character, so they are removed once more.
+    text = remove_invisible_characters(html.unescape(without_tags))
+    kana = FURIGANA_BASE_AND_BRACKET.sub(BRACKET_CONTENTS, text)
+    return WHITESPACE.sub("", kana)
+
+
+def remove_invisible_characters(text: str) -> str:
+    """Return the text without any of the INVISIBLE_CHARACTERS."""
+    return INVISIBLE_CHARACTERS.sub("", text)

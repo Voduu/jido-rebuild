@@ -13,9 +13,8 @@ chain (find_word_matches) against the full JMdict file, and reports:
   parsed by the duplicate check's own parser. The card's reading
   plays no part; reading problems have their own report lines.
 
-The card's Reading field is turned into plain kana by a small helper
-in this script (furigana_to_kana). Slice 2 replaces it with the real
-reading conversion (design doc 6.5).
+The card's Reading field is turned into plain kana by the server's
+reading conversion (jido.kana.reading_to_kana, design doc 6.5).
 
 The script changes nothing. It prints a summary and writes the full
 lists to parity_report.txt in the data folder ($JIDO_DATA_DIR, with
@@ -42,7 +41,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-from jido.kana import katakana_to_hiragana
+from jido.kana import katakana_to_hiragana, reading_to_kana
 from jido.lookup.chain import find_word_matches
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import load_jmdict
@@ -135,12 +134,6 @@ HTML_ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z0-9]+);")
 FURIGANA_BRACKETS = re.compile(r"\[[^\]]*\]")
 NON_BREAKING_SPACE = " "
 BRACKET_CHARACTERS = ("[", "]")
-
-# A run of characters that are not kana, space or a bracket, followed
-# by a bracket: the kanji a furigana bracket reads. The kana block
-# U+3040 to U+30FF includes ー and the katakana middle dot.
-KANJI_RUN_WITH_FURIGANA = re.compile(r"[^\s\[\]぀-ヿ]+\[([^\]]*)\]")
-WHITESPACE = re.compile(r"\s+")
 
 # ---------------------------------------------------------------------
 # Report sizes
@@ -499,19 +492,6 @@ def needs_cleanup(plain: str) -> bool:
     return any(character in plain for character in BRACKET_CHARACTERS)
 
 
-def furigana_to_kana(reading_field: str) -> str:
-    """Return a Reading field as plain kana.
-
-    Each kanji run followed by a bracket becomes the bracket's
-    contents, kana outside brackets stays, and spaces are removed:
-    `食[た]べる` gives たべる and `漢[かん]字[じ]` gives かんじ.
-    A placeholder until slice 2 brings the real conversion (6.5).
-    """
-    plain = plain_text(reading_field)
-    kana = KANJI_RUN_WITH_FURIGANA.sub(r"\1", plain)
-    return WHITESPACE.sub("", kana)
-
-
 def is_jido_made(audio_field: str) -> bool:
     """Return True when the Audio field was made by Jido (14.4)."""
     return audio_field.strip().startswith(JIDO_AUDIO_PREFIX)
@@ -732,7 +712,7 @@ def check_vocab_fields(
 ) -> None:
     """Add the reading check, and the meaning check when Jido-made."""
     result.raw_reading = note.column(columns[READING])
-    result.card_reading = furigana_to_kana(result.raw_reading)
+    result.card_reading = reading_to_kana(result.raw_reading)
     result.reading = classify_reading(result.card_reading, result.matches)
     result.jido_made = is_jido_made(note.column(columns[AUDIO]))
     if not result.jido_made:
@@ -924,8 +904,7 @@ def summary_text(results: Sequence[NoteResult], load_line: str) -> str:
     lines += summary_counts(results)
     lines.append(
         "Reading check note: the card's furigana is turned into kana by "
-        "this script's helper; slice 2 replaces it with the real "
-        "conversion (6.5)."
+        "the server's reading conversion (6.5)."
     )
     for title, items in list_sections(results):
         lines.append("")
