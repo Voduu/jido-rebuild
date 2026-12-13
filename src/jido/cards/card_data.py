@@ -15,9 +15,11 @@ skipped, and the log records it with the skipped mark as
 "– Pitch accent (no data found, skipped)" (design doc 12.1). The
 manual prompt itself is a decision request and is built elsewhere.
 
-The Meaning field is Resolved.meaning HTML-escaped (design doc
-5.1): &, < and > are escaped and quote marks are left as typed, the
-same rule as the kanji block.
+The Expression and Meaning fields are Resolved.user_input and
+Resolved.meaning HTML-escaped (design doc 5.1): &, < and > are
+escaped and quote marks are left as typed, the same rule as the
+kanji block. The lookups (furigana, pitch, kanji block) use the raw
+typed text, since the data files hold plain text.
 """
 
 import html
@@ -73,7 +75,9 @@ class CardData:
     reading otherwise. `reading_kana` is the Reading field turned
     back into plain kana (design doc 6.5).
 
-    `meaning` is the Meaning field: Resolved.meaning, HTML-escaped.
+    `expression` is the Expression field: Resolved.user_input,
+    HTML-escaped. `meaning` is the Meaning field: Resolved.meaning,
+    HTML-escaped.
 
     `pitch_accent` is the SVG, or "" when the pitch was skipped, and
     `pitch_type` is 0 to 4 (0 for a skipped pitch). `pitch_source`
@@ -184,7 +188,7 @@ def build_card_data(
         expression, sources.kanjidic, sources.overrides, max_meanings
     )
     return CardData(
-        expression=expression,
+        expression=expression_field(expression),
         meaning=meaning_field(resolved.meaning),
         reading=reading,
         reading_field=field,
@@ -322,8 +326,19 @@ def found_step(match: PitchMatch) -> StepOutcome:
 
 
 # ---------------------------------------------------------------------
-# The Meaning field
+# The Expression and Meaning fields
 # ---------------------------------------------------------------------
+
+
+def expression_field(user_input: str) -> str:
+    """Return the Expression field for the typed word.
+
+    The typed word comes from outside the program, so it gets the
+    same escaping as the Meaning field (design doc 5.1). The field
+    shows the characters as typed: an `&amp;` typed by the user is
+    escaped once more.
+    """
+    return html.escape(user_input, quote=False)
 
 
 def meaning_field(meaning: str) -> str:

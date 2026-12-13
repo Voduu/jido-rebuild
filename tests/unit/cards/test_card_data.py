@@ -222,6 +222,140 @@ def test_expression_is_the_resolved_user_input(sources: CardSources) -> None:
     assert gomibako(sources).expression == "ゴミ箱"
 
 
+def test_expression_is_html_escaped(sources: CardSources) -> None:
+    # The typed word comes from outside the program (design doc 5.1).
+    card = build(sources, "a<b&c", GOMIBAKO_ID, "ごみばこ")
+    assert card.expression == "a&lt;b&amp;c"
+
+
+def expression_of(sources: CardSources, user_input: str) -> str:
+    # Any typed text can go with ゴミ箱's entry and reading; the
+    # lookups just find nothing for most of it.
+    return build(sources, user_input, GOMIBAKO_ID, "ごみばこ").expression
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        pytest.param("ゴミ箱", id="kanji-and-katakana"),
+        pytest.param("開く", id="kanji-and-hiragana"),
+        pytest.param("おいしい", id="hiragana"),
+        pytest.param("ルート", id="katakana-with-long-vowel"),
+        pytest.param("〜する", id="wave-dash"),
+        pytest.param("Ｔシャツ", id="full-width-latin"),
+        pytest.param("カントリー＆ウェスタン", id="full-width-ampersand"),
+        pytest.param("＜＞", id="full-width-brackets"),
+    ],
+)
+def test_ordinary_expression_is_unchanged(
+    sources: CardSources, typed: str
+) -> None:
+    # Full-width ＆＜＞ are ordinary characters, not HTML syntax.
+    assert expression_of(sources, typed) == typed
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        pytest.param("R&D", "R&amp;D", id="ampersand"),
+        pytest.param("a <b> tag", "a &lt;b&gt; tag", id="tag"),
+        pytest.param("x > y < z", "x &gt; y &lt; z", id="lone-brackets"),
+        pytest.param("箱<b>", "箱&lt;b&gt;", id="after-kanji"),
+        pytest.param("one's", "one's", id="apostrophe-unchanged"),
+        pytest.param('"箱"', '"箱"', id="double-quote-unchanged"),
+        pytest.param(
+            'Tom & Jerry\'s "<箱>"',
+            'Tom &amp; Jerry\'s "&lt;箱&gt;"',
+            id="all-together",
+        ),
+    ],
+)
+def test_expression_escaping(
+    sources: CardSources, typed: str, expected: str
+) -> None:
+    assert expression_of(sources, typed) == expected
+
+
+def test_already_escaped_expression_is_escaped_again(
+    sources: CardSources,
+) -> None:
+    # The field shows the characters typed, so a typed entity is
+    # literal text and Anki displays "R&amp;D".
+    assert expression_of(sources, "R&amp;D") == "R&amp;amp;D"
+
+
+def test_expression_and_meaning_get_the_same_escaping(
+    sources: CardSources,
+) -> None:
+    text = 'a<b&c "d" e\'s'
+    card = build_card_data(
+        resolved(text, GOMIBAKO_ID, "ごみばこ", meaning=text), sources, CAP
+    )
+    assert card.expression == card.meaning
+
+
+# A typed form with HTML characters and a kanji, with its own
+# furigana and pitch rows, keyed by the raw text as in the data files.
+RAW_FORM = "R&D<箱>"
+
+RAW_FURIGANA = FuriganaIndex(
+    rows_by_text=MappingProxyType(
+        {
+            RAW_FORM: MappingProxyType(
+                {
+                    "ごみばこ": segments(
+                        ("R&D<", None), ("箱", "ばこ"), (">", None)
+                    )
+                }
+            ),
+        }
+    ),
+    row_count=1,
+    duplicate_keys=(),
+)
+
+RAW_PITCH = PitchIndex(
+    downsteps=MappingProxyType({(RAW_FORM, "ごみばこ"): 2}),
+    row_count=1,
+)
+
+
+def raw_form_card(sources: CardSources) -> CardData:
+    with_rows = dataclasses.replace(
+        sources, furigana=RAW_FURIGANA, pitch=RAW_PITCH
+    )
+    return build(with_rows, RAW_FORM, GOMIBAKO_ID, "ごみばこ")
+
+
+def test_raw_form_expression_is_escaped(sources: CardSources) -> None:
+    assert raw_form_card(sources).expression == "R&amp;D&lt;箱&gt;"
+
+
+def test_furigana_lookup_uses_the_raw_typed_text(
+    sources: CardSources,
+) -> None:
+    # Looking up the escaped text would find no row (NO_DATA).
+    card = raw_form_card(sources)
+    assert card.furigana_status is FuriganaStatus.FOUND
+
+
+def test_pitch_lookup_uses_the_raw_typed_text(sources: CardSources) -> None:
+    # The escaped text has no row, and the sibling ごみ箱 row in the
+    # default index is not in RAW_PITCH, so only the raw key matches.
+    card = raw_form_card(sources)
+    assert card.pitch_source == RAW_FORM
+    assert card.pitch_type == pitch_type(2, 4)
+    assert card.pitch_step == StepOutcome(DONE_MARK, "")
+
+
+def test_kanji_block_uses_the_raw_typed_text(sources: CardSources) -> None:
+    card = raw_form_card(sources)
+    block = kanji_block(RAW_FORM, KANJIDIC, MappingProxyType({}), CAP)
+    assert block is not None
+    assert card.notes.endswith(block)
+    assert "&lt;" not in card.notes
+
+
 def test_reading_is_the_resolved_reading(sources: CardSources) -> None:
     assert gomibako(sources).reading == "ごみばこ"
 
@@ -925,6 +1059,13 @@ def test_to_dict_of_a_skipped_card(sources: CardSources) -> None:
 def test_to_dict_carries_the_escaped_meaning(sources: CardSources) -> None:
     data = with_meaning(sources, "R&D <lab>").to_dict()
     assert data["meaning"] == "R&amp;D &lt;lab&gt;"
+
+
+def test_to_dict_carries_the_escaped_expression(
+    sources: CardSources,
+) -> None:
+    data = build(sources, "a<b&c", GOMIBAKO_ID, "ごみばこ").to_dict()
+    assert data["expression"] == "a&lt;b&amp;c"
 
 
 def test_to_dict_of_a_manual_card(sources: CardSources) -> None:
