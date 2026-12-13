@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 18 · 2026-12-02 · Basis for the rebuild of Jido (自動)
+Draft 19 · 2026-12-13 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -9,7 +9,21 @@ Status tags used throughout:
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
 
-## Changes since Draft 17
+## Changes in Draft 19
+
+- Pitch lookup (7): the four-step lookup order, with step 4 limited to a kana spelling that belongs to one JMdict entry. Measured over 516,423 pairs, the steps give 107,940, 103,418, 17,096 and 286 results, and 287,683 pairs find no row. The known limit of step 3 is recorded, and a row whose downstep exceeds the mora count counts as missing.
+- Pitch Type and the SVG (7): the type rules from the downstep and the mora count, the mora rules, and the diagram layout. The SVG text and the type match the reference implementation for the 1,818 deck notes with pitch data.
+- Card form for kana-fallback input (4.2): kana input that reaches the kana fallback shows a kanji form chosen from the chosen sense and reading, and keeps the kana only when no kanji form applies to the reading. Not built yet.
+- Pitch decision (4.3, 4.4): the request, the range from 0 to the mora count, the order after the other choices, `downstep` in the choices and `manual_downstep` in the resolved object. An invalid answer at any prompt is asked again, and choices that reach the core directly raise an error.
+- Log (12): a skipped pitch is marked – and is not a data gap. The Data gap group covers furigana only, with the full-dictionary figures, and 12.3 lists the step wordings.
+- Notes and escaping (5.1, 9, 10): the Notes field holds the `jido-pos` and `jido-kanji` blocks, each with its own bottom margin, and the Expression and Meaning fields are HTML-escaped. The kanji block markup and the override file rules are settled, and the add-on gains a one-time Notes wrap.
+- Reading conversion (6.5): the base rule, tag and entity handling, and the script of kana outside the brackets.
+- Data file names (11.7, 11.10): `jmdict.json` and `kanjidic2.json`, with the version and dictDate read from each file.
+- Attributions (16): the Kanjium entry names `accents.txt` and its credit line.
+- The 128 entries from an earlier dictionary scan are replaced by measured figures (7, 12.2).
+- Slice 2 is finished (14.3), and its golden examples are listed (14.1).
+
+## Changes in Draft 18
 
 - Avoid words (6.5): the exemption for the card's target word is Decided, and the sentence about known words is reworded.
 - Second review of Draft 18 (2026-11-30): reading and sense restrictions (4.2, 14.1, 14.3); SQLite concurrency, the atomic snapshot, the last sync time and the stale-mirror statement (10, 11.2, 11.4, 13.1, 14.3); failed steps and audio transfer in the add-on (8, 10, 14.3); HTML escaping of outside text (5.1, 13.2); a 30-sentence review in slice 3 (14.3); the audio retry wording (8); the backup checks (10, 14.3).
@@ -430,8 +444,8 @@ The lookup uses the JMdict-simplified JSON release (scriptin/jmdict-simplified),
 
 | Field | Content | Source |
 |---|---|---|
-| Expression | The word as typed, minus a stripped する or な (4.2) | User |
-| Meaning | Selected sense definitions joined by `; `, or the meaning the user entered | JMdict, user |
+| Expression | The word as typed, minus a stripped する or な, and for kana-fallback input the kanji form chosen by 4.2 | User |
+| Meaning | The glosses of each selected sense joined by `; `, the senses joined by ` / `, or the meaning the user entered | JMdict, user |
 | Reading | Reading with furigana after each kanji, for example `漢[かん]字[じ]`, segments separated by spaces | JmdictFurigana, plain kana when no data |
 | Sentence | Japanese sentence with the target in a colored span | Claude |
 | Sentence Meaning | English translation with the target in a colored span | Claude |
@@ -731,12 +745,12 @@ The wait after the last word is resolved is the queue plus one word (about 7 s, 
 **Pitch Type and diagram (Decided 2026-12-12).** With downstep d and mora count n: d = 0 gives type 1, d = 1 gives type 2 (checked before the odaka rule, so a one-mora word with d = 1 is type 2), d = n gives type 4, any other d from 2 to n − 1 gives type 3, and a d above n is an error. A kana followed by a small ゃゅょゎ or ぁぃぅぇぉ, in hiragana or katakana, or by the katakana ヵ or ヶ, forms one mora, and っ, ー and ん each count as one mora. The card's Pitch Type field stores the type from 5.1 (0 none or skipped, 1 heiban, 2 atamadaka, 3 nakadaka, 4 odaka) and has no connection to a mora position. A skipped pitch gives an empty Pitch Accent field and type 0, so every Jido-made card with type 0 has an empty diagram. The SVG has one dot per mora plus one for the particle that follows. Heiban is low and then high through the particle, atamadaka is high and then low, and the other types are low, high through the downstep mora, then low. The last dot is hollow. The SVG text and the type match the reference implementation (commit 65acd37) for all 1,818 deck notes that have pitch data. The rebuild escapes HTML characters in the reading and gives a small kana at the start of a reading its own mora, neither of which the reference does. Manual entries set `pitch_manual`. Stored Pitch Accent fields can be wrapped in `<!-- user_accent_start -->` and `<!-- user_accent_end -->` comments (1,356 of the stored diagrams in the deck export); the add-on (10) must read and rewrite the field with these comments in mind.
 
 **Pitch lookup order (Decided 2026-12-12).** The file has rows with a reading (`此れ    これ    0`) and rows with an empty reading (`これ        1`), and the two kinds can disagree for one word. The lookup tries these steps in order and uses the first row found:
-1. The row for the typed form with the chosen reading.
+1. The row for the Expression on the card (4.2) with the chosen reading.
 2. Rows for the entry's other written forms with that same reading: kanji forms the reading applies to, and kana forms that are the reading (as defined in step 4). Common forms come first, then the rest, each group in the dictionary's listed order with kanji forms before kana forms. The comparison of readings ignores the difference between hiragana and katakana.
-3. The empty-reading row for the typed form, for a typed form without kanji.
+3. The empty-reading row for the Expression, for an Expression without kanji.
 4. Empty-reading rows for the entry's other kana written forms that are the reading, in the order of step 2, only when the kana spelling belongs to exactly one JMdict entry (counting entries that have the spelling as a kanji text or a kana text). A kana form spelled exactly as the reading counts. A form in the other script counts only when no exactly spelled form exists.
 
-The card keeps the typed form, and the detailed log notes which form supplied the data. The manual downstep prompt appears only after all four steps find nothing. It asks for a number from 0 to the mora count of the reading, or skip, and asks again on an invalid entry (4.3, 4.4). Examples: これ (the pronoun) takes 0 from the row for 此れ, and the interjection これ takes 1 from its own empty-reading row; ゴミ箱 takes 0 from ごみ箱; おいしい takes 0 from 美味しい; 遇う read あしらう takes 3 through step 4, because あしらう has one owner; 麦酒 read ビール finds no row, because ビール belongs to two entries, and goes to the manual prompt.
+The lookup key is the Expression on the card (4.2). The card keeps its Expression, and the detailed log notes which form supplied the data. The manual downstep prompt appears only after all four steps find nothing. It asks for a number from 0 to the mora count of the reading, or skip, and asks again on an invalid entry (4.3, 4.4). Examples: これ (the pronoun) takes 0 from the row for 此れ, and the interjection これ takes 1 from its own empty-reading row; ゴミ箱 takes 0 from ごみ箱; おいしい takes 0 from 美味しい; 遇う read あしらう takes 3 through step 4, because あしらう has one owner; 麦酒 read ビール finds no row, because ビール belongs to two entries, and goes to the manual prompt.
 
 **Measurements (pinned data: accents.txt with 124,137 rows, JMdict 3.6.2 dictDate 2026-11-23).** An earlier draft gave 128 entries from a dictionary scan whose script was not kept. The figure could not be reproduced and is replaced by these. Counting only kanji written forms, 58 entries have a common written form without a row while another form with the same reading has one (ゴミ箱 is one); counting kana spellings as written forms, the figure is 16,940. Over the 516,423 pairs of a written form with a reading that applies to it, the four steps supply 107,940, 103,418, 17,096 and 286 results, and 287,683 pairs find no row. Ranking rows that carry a reading above empty-reading rows moved 625 pairs from the typed form's own row to a sibling's row, and 218 of them changed number. Step 4's restriction to one owner removes 389 results that the unrestricted kana-sibling rule would give. Where an entry has both a kanji row and an empty-reading kana row, the numbers agree in 594 of 903 pairs (65.8%): 49 of 51 where the kana spelling has one owner, and 545 of 852 where it has several.
 
@@ -793,7 +807,7 @@ The card keeps the typed form, and the detailed log notes which form supplied th
 **Format (Decided).**
 - At most 3 meanings per kanji, one kanji per line, in the order the kanji appear in the word, after the part-of-speech line. 青春 shows `青: blue, green` and `春: springtime, spring (season)`.
 - Kana is skipped, and a word with no kanji gets no block.
-- Line width is a soft preference, and wrapping is acceptable. The kanji is bold or similarly styled so a wrapped line stays readable. Styling is settled in slice 2, by viewing a sample block on a real card on the PC and the phone. That includes whether the styling lives in the note type's CSS or inline in the block. For reference, with 3 meanings, 158 of the 2,136 jōyō kanji produce a line longer than 35 characters (両 and 条 are the longest), a count confirmed on 2026-12-13.
+- Line width is a soft preference, and wrapping is acceptable. The kanji is bold or similarly styled so a wrapped line stays readable. The styling is settled as the inline markup of the Markup bullet below. For reference, with 3 meanings, 158 of the 2,136 jōyō kanji produce a line longer than 35 characters (両 and 条 are the longest), a count confirmed on 2026-12-13.
 - **Markup (Decided 2026-12-13).** One `<div class="jido-kanji" style="margin-bottom:0.6em">`, each line `<b>KANJI</b>: meanings`, lines joined by `<br>`. A kanji that appears twice in a word has one line, at its first appearance. A kanji with no entry in KANJIDIC2 and no override (such as 々) has no line. The sample block was checked on the Anki preview on the PC (2026-12-13). **Open:** the phone check.
 
 **Override file (Decided, optional).** A hand-edited text file with one line per kanji (`両: both, pair`) replaces KANJIDIC2's meanings for those kanji. **Decided 2026-12-13:** the file is `kanji_overrides.txt` at the root of the data folder (11.10). Override meanings show as written, with no cap. There are no comment lines. Only the half-width colon and comma are accepted, and a meaning cannot contain a comma. An error names the file and the line number. Without the file, every kanji uses the first 3 KANJIDIC2 meanings. When a card shows an unhelpful line, Devonte adds an entry, finds the notes by searching the Expression field in Anki, selects them, and reruns the info function (section 10) on the selected notes, which replaces the block on those cards. New cards use the file from the next run.
@@ -1083,6 +1097,7 @@ jido/
 ├── migrations/                  numbered SQL files
 ├── scripts/
 │   ├── cut_jmdict_extract.py    cuts the pinned test extract (slice 1)
+│   ├── compare_pitch_with_deck.py  compares pitch with the deck export (slice 2)
 │   ├── parity_check.py          parity test on the real deck, 14.4 (slice 1)
 │   ├── seed_known_grammar.py    (slice 3)
 │   └── save_api_replies.py      saves real API replies as fixtures (slice 3)
@@ -1090,9 +1105,12 @@ jido/
 │   └── jido/
 │       ├── settings.py          jido.toml loader (slice 1)
 │       ├── kana.py              hiragana and katakana conversion (slice 1)
-│       ├── lookup/              jmdict, index, matching, fallbacks (slice 1)
-│       ├── resolution/          decisions, resolver, duplicates, deck_mirror (slice 1)
-│       ├── cards/               furigana, pitch, kanji, notes (slice 2)
+│       ├── lookup/              jmdict, index, matching, readings, ordering,
+│       │                        suffix, kana_fallback, chain (slice 1)
+│       ├── resolution/          decisions, driver, resolver, duplicates (slice 1);
+│       │                        deck_mirror (not built yet)
+│       ├── cards/               furigana, pitch, pitch_diagram, kanji, notes,
+│       │                        card_data (slice 2)
 │       ├── sentences/           grammar, prompt, reply, color (slice 3);
 │       │                        checker, vocabulary, loop (slice 7)
 │       ├── prompts/             system_prompt.txt (slice 3)
@@ -1321,7 +1339,7 @@ These defaults were set so the other sections stay compatible with the feature. 
 - **The source line.** The line where the word occurs, with one line before and one after, goes in a `div` in the Notes field of the same Jido Model note type. When a word occurs in several lines, the longest line is used, and ties go to the earlier line. The line has its formatting codes removed and is HTML-escaped first (5.1). A later script can move the `div` into a field.
 - **Deck.** A deck named for the media.
 
-Open for the feature design: how accurate the LLM picks are and what counts as unsure (both settled by trial and error), how the LLM pick is checked, whether the percentage applies before or after the lookup, and how the Notes `div` interacts with the kanji block (9).
+Open for the feature design: how accurate the LLM picks are and what counts as unsure (both settled by trial and error), how the LLM pick is checked, and whether the percentage applies before or after the lookup.
 
 ---
 
@@ -1331,7 +1349,7 @@ Open for the feature design: how accurate the LLM picks are and what counts as u
 
 Real words with the exact accepted card output, one per behavior:
 - A usually-kana word typed in kana (おいしい): the card shows おいしい, pitch comes from the 美味しい row through the fallback, and furigana is not applicable.
-- A kana word whose entry uses kanji, found by the kana fallback with one match (にごす gives 濁す, うそをつく gives 嘘をつく), and with several matches at the entry prompt (どうし, 12 entries).
+- A kana word whose entry uses kanji, found by the kana fallback with one match, and with several matches at the entry prompt (どうし, 12 entries). にごす gives 濁す and うそをつく gives 嘘をつく by the card-form rule of 4.2, which is not built yet; the golden is written when it is.
 - Sentence action checks (10, item 8): a blank Pitch Type written as 0 with the diagram cleared, a Reading with a stray 〜, and an empty Reading (うそをつく).
 - Sentence action on a note whose Audio field is filled (Audio unchanged) and on a note whose Audio field is empty (Audio written).
 - A word typed in an alternate form (登る), and its restricted senses (昇る).
@@ -1351,6 +1369,18 @@ Real words with the exact accepted card output, one per behavior:
 
 Tests use the small pinned extract of the JMdict file (4.5).
 
+**Card-data goldens (slice 2).** Real words with the exact card data. The tests are the source of truth for the values (`tests/integration/test_card_data_golden.py` and `tests/integration/test_pitch_golden.py`).
+- これ as a pronoun takes its pitch from the 此れ row, and これ as an interjection takes its own row.
+- 遇う read あしらう takes its pitch through the kana sibling rule (step 4 in section 7).
+- 麦酒 read ビール finds no row, so the pitch prompt appears. A skip gives type 0 and an empty Pitch Accent field.
+- 可愛がる has no furigana row.
+- 開く with both readings, and with all senses chosen (the Notes label line 五段動詞／他動詞／自動詞).
+- 食べる and 数える: the Notes field and the kanji block.
+- ゴミ箱: the Reading field, and the plain-kana reading ゴミばこ.
+- The pitch decision: the range is 0 to the mora count, and a bad number is asked again.
+
+The real-data goldens load the full data files, are marked `full_dictionary`, and run by hand with `pytest -m full_dictionary`. The goldens that need only the pinned extract run in CI. The pitch goldens read the real `accents.txt` and are skipped when it is missing, as in CI.
+
 ### 14.2 Known-word checker test set
 
 Sentences with expected pass or fail verdicts covering numerals, counters, conjugated forms, readings that differ from the deck's, names, compounds, multi-word expressions, katakana words, and the exceptions file (6.5). Built up through trial and error, starting from the matching rules in 6.6.
@@ -1364,11 +1394,11 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - The core never calls `input()`. A scripted front end answers decision requests from a list, and one test drives a full resolution that way.
    - Decision requests and the resolved object are plain data that convert to the JSON shapes in 4.4.
    - The parity test (14.4) runs on the real deck, and its failure list is empty or each remaining entry is understood.
-2. **Card data**: furigana, pitch with the fallback, notes, kanji info. Done when:
+2. **Card data**: furigana, pitch through the four-step lookup, the pitch decision, Pitch Type and the SVG, notes, kanji info, and the card-data assembler (`CardData`, `build_card_data`). **Finished 2026-12-13.** The kana fallback card form (4.2) is built before slice 3. Done when:
    - The golden examples for these steps pass: ゴミ箱 takes its pitch from ごみ箱 and the log says so, ルート and おいしい have furigana "not applicable", and a skipped pitch gives type 0 with an empty diagram.
    - The Reading conversion turns `食[た]べる` into `たべる`, and a katakana reading stays katakana.
    - The kanji block for 青春 reads `青: blue, green` and `春: springtime, spring (season)`, a word with no kanji gets no block, an override file entry replaces KANJIDIC2's meanings, and `kanji_meanings` sets the cap.
-   - Pitch Type is derived from the downstep number and the mora count (types 1 to 4), and the SVG for a few words matches the reference's output or each difference is explained.
+   - Pitch Type is derived from the downstep number and the mora count (types 1 to 4), and the SVG matches the reference's output or each difference is explained. The explained differences are the HTML escaping of the reading, a leading small kana counted as its own mora, and a mora with two small kana. The comparison with the deck shows what the stored fields hold: of the 1,818 notes with pitch data, Pitch Type matches for 1,707 and differs for 111, and the SVG matches for 1,713 and differs for 105. The differences come from stored data.
 3. **The grammar file loader, prompt building, reading the first text block of the response, and sentence generation.** Done when:
    - The loader skips `#` lines, and `seed_known_grammar.py` produces the 179 points.
    - The prompt is built with the "Known words" and "Grammar list (closed)" sections and matches prompt v4.
@@ -1392,6 +1422,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - A run writes the summary and the detailed log in the layouts of 12.2 and 12.3.
    - The container (11.8) starts on Unraid with the data folder mapped to `/data` and `JIDO_DATA_DIR` set in the Dockerfile (11.10), and a request from the PC returns a response.
    - After the first scheduled Appdata Backup, the archive of the Jido container contains `jido.db` and `jido.toml` (11.9).
+   - The generate call validates the whole resolved object from a client against the lookup, the API layer assembles the 4.4 resolved object from Resolved and CardData, and `CardData.from_dict` is added when something reads card data back.
 7. **Known-word sync and the validation loop.** Done when:
    - The checker test set (14.2) passes, with a test for each rule in 6.6 (blanking with ゲーム, phrase matching, auxiliary join, target forms, variants, and `checker_stems.txt`).
    - A katakana word passes as known, a word in `avoid_words.txt` is rejected, and the target word is exempt (6.5).
@@ -1400,6 +1431,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - A fallback sentence must contain the target or an accepted form of it (6.6). One test uses a reply with no span whose sentence holds the target (kept and flagged `no_span`), and one uses a reply whose sentence lacks the target in any form (not kept, so the card gets empty sentence fields).
    - A run with no known words refuses to start (6.7).
    - The sync endpoint converts each Reading to kana and replaces the snapshot, and the CLI reads the known set from the database.
+   - The known-word sync compares readings in hiragana, so the plain-kana reading ゴミばこ matches ごみばこ (6.5).
 8. **Installable CLI.** Done when:
    - `jido` runs from the container's console with `--deck` and `--output`. The deck name defaults to `deck_name`, and the output name defaults to a timestamp (13.1).
    - The session loop accepts a word, `import <file>`, `status`, `export` and `exit`. An import reads a file from `input/`, split on `input_delimiter`, strips whitespace, and asks to continue every `continue_every` words. Words typed before and after an import go into the same `.apkg`.
@@ -1493,7 +1525,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 18: 21 items are resolved. 0 need a decision before the build. 2 are checked during the build (27, 28). 10 wait for later or are optional (1, 2, 6, 8, 9, 10, 11, 17, 18, 32). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 19: 21 items are resolved. 1 needs a decision before the kana fallback card form is built (35). 4 are checked during the build (27, 28, 34, 36). 11 wait for later or are optional (1, 2, 6, 8, 9, 10, 11, 17, 18, 32, 37). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled in slice 2 (9).
@@ -1528,6 +1560,10 @@ Status as of Draft 18: 21 items are resolved. 0 need a decision before the build
 31. **[Resolved]** Resolved in Draft 15: timestamps are stored as UTC Unix seconds, and the `timezone` setting controls how times are shown (11.2, 11.7).
 32. **[Later]** Anki collection backup to the server. Anki's automatic backups sit on the PC and exclude media. Two routes: the add-on copies Anki's newest backup to the server, or a file-sync tool copies Anki's `backups` and `collection.media` folders to an Unraid share. Never copy `collection.anki2` while Anki is open. The route is chosen at slice 9.
 33. **[Resolved]** Resolved in Draft 17: the Stop hook, the deny and allow rules, Manual permission mode, the `/code-review` step before each pull request, and one `CLAUDE.md` are decided (14.7, Appendix A).
+34. **[Build-time check]** The kanji block on the phone. The sample block was checked on the Anki preview on the PC (2026-12-13), and the phone check is open (9).
+35. **[Open]** The card form for kana-fallback input when several senses with different restrictions are chosen for one card (4.2).
+36. **[Build-time check]** How many (entry, reading) pairs reachable through the kana fallback have no applicable kanji form, measured when the card form is built (4.2).
+37. **[Later]** Stored pitch data that disagrees with Kanjium or with itself: 63 notes where the deck downstep differs from Kanjium's first number, 38 notes with a different stored reading, and 42 notes whose stored Pitch Type contradicts their own diagram (7, 14.3).
 
 ---
 
@@ -1625,6 +1661,10 @@ result can be reviewed.
 - Tests live in `tests/unit`, `tests/db` and `tests/integration`. Saved
   API replies and the pinned JMdict extract live in `tests/fixtures`.
   Only tests marked `live` call Anthropic or Azure, and they run by hand.
+- Tests marked `full_dictionary` load the real data files (JMdict,
+  JmdictFurigana, accents.txt, KANJIDIC2) and run by hand with
+  `pytest -m full_dictionary`. A plain `pytest` run, and so the Stop
+  hook, leaves out both `live` and `full_dictionary`.
 - Functions that depend on time take `now` as an argument.
 - Database tests use a fresh in-memory database built from all the
   migration files.
