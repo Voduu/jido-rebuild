@@ -13,7 +13,7 @@ file, so a dictionary refresh never changes a test result (design doc
 | Release | 3.6.2 |
 | dictDate | 2026-11-23 |
 | Entries in the source file | 219,205 |
-| Entries in the extract | 29 |
+| Entries in the extract | 50 |
 
 The release number alone does not identify a file: an earlier download
 labeled 3.6.2 has dictDate 2026-10-26 and 218,963 entries. The script
@@ -26,7 +26,8 @@ The extract keeps the source file's top-level keys `version`,
 unchanged (the full `tags` table). Its `words` list holds every entry
 that has one of the words in the script's `WORDS` constant as a kanji
 or kana `text` value, in the order of the source file. The words come
-from the golden examples (design doc 14.1 and 14.3, slice 1).
+from the golden examples (design doc 14.1 and 14.3, slice 1) and the
+pitch lookup cases (design doc 7, rule R1u).
 
 ## Regenerating
 

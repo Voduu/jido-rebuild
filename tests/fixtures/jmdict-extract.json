@@ -283,6 +283,131 @@
  },
  "words": [
   {
+   "id": "1000300",
+   "kanji": [
+    {
+     "common": false,
+     "text": "遇う",
+     "tags": [
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "配う",
+     "tags": [
+      "sK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "あしらう",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "v5u",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to treat"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to handle"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to deal with"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "v5u",
+      "vt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to arrange"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to decorate (with)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to adorn (with)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to dress (with)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "to garnish (with)"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "1005010",
    "kanji": [
     {
@@ -376,6 +501,246 @@
    ]
   },
   {
+   "id": "1006970",
+   "kanji": [
+    {
+     "common": false,
+     "text": "其れ",
+     "tags": [
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "其",
+     "tags": [
+      "sK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "それ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "pn"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "これ",
+       1
+      ],
+      [
+       "あれ",
+       1
+      ],
+      [
+       "どれ",
+       1
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [
+      "indicating an item or person near the listener, the action of the listener, or something on their mind"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "that"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "it"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "pn"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "then"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "that point (in time)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "that time"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "pn"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "arch"
+     ],
+     "info": [
+      "indicating a place near the listener"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "there"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "pn"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "arch"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "you"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1104550",
+   "kanji": [
+    {
+     "common": false,
+     "text": "麦酒",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "ばくしゅ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ビール",
+     "tags": [
+      "gikun"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "ビール"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "beer"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "1143680",
    "kanji": [],
    "kana": [
@@ -444,6 +809,226 @@
        "gender": null,
        "type": null,
        "text": "channel (e.g. sales, distribution)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1171680",
+   "kanji": [
+    {
+     "common": true,
+     "text": "羽",
+     "tags": []
+    },
+    {
+     "common": true,
+     "text": "羽根",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "はね",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "羽"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "feather"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "plume"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "down"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "wing"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "羽根"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "blade (of a fan, propeller, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "はね"
+     ],
+     "related": [
+      [
+       "シャトル",
+       1
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "shuttlecock (in badminton)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "羽根"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "羽子",
+       "はご"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "also written as 羽子"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "shuttlecock (in hanetsuki)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "羽根"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "矢羽",
+       "やばね"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "arrow feathers"
       }
      ]
     }
@@ -1181,6 +1766,125 @@
        "gender": null,
        "type": null,
        "text": "school"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1313000",
+   "kanji": [
+    {
+     "common": true,
+     "text": "歯",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "齒",
+     "tags": [
+      "oK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "tooth"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "teeth"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "tooth (of a comb, saw, etc.)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "cog"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "support (of a geta)"
       }
      ]
     }
@@ -2459,6 +3163,86 @@
    ]
   },
   {
+   "id": "1369820",
+   "kanji": [
+    {
+     "common": true,
+     "text": "刃",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "edge (of a knife or sword)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "blade"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "prong (of an electrical plug)"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "1415930",
    "kanji": [
     {
@@ -3049,6 +3833,172 @@
    ]
   },
   {
+   "id": "1471120",
+   "kanji": [
+    {
+     "common": true,
+     "text": "派",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n",
+      "n-suf"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "group"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "faction"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "clique"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "coterie"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n",
+      "n-suf"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "(political) faction"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "wing"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "camp"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n",
+      "n-suf"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "school (of thought, painting, etc.)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n",
+      "n-suf"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "sect"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "denomination"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "1486650",
    "kanji": [
     {
@@ -3399,6 +4349,456 @@
        "gender": null,
        "type": null,
        "text": "amicable"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1546550",
+   "kanji": [
+    {
+     "common": true,
+     "text": "葉",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "leaf"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "blade (of grass)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "(pine) needle"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "frond"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "foliage"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "1565440",
+   "kanji": [
+    {
+     "common": false,
+     "text": "嗚呼",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "噫",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "嗟",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "於乎",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "於戯",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "嗟乎",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "吁",
+     "tags": [
+      "sK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "ああ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": true,
+     "text": "あー",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "あぁ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ああっ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "あ〜",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "あーっ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ああー",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "あ〜あ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "あ〜っ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ああぁ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "アー",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "アア",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "アァ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "occ. written as 嗚呼, 噫 or 嗟"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "ah!"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "oh!"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "alas!"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "yes"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "indeed"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "that is correct"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "in exasperation"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "aah"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "gah"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "argh"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "hey!"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "yo!"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "uh huh"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "yeah yeah"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "right"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "gotcha"
       }
      ]
     }
@@ -3940,6 +5340,286 @@
    ]
   },
   {
+   "id": "1628530",
+   "kanji": [
+    {
+     "common": false,
+     "text": "此れ",
+     "tags": [
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "是",
+     "tags": [
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "之",
+     "tags": [
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "維",
+     "tags": [
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "惟",
+     "tags": [
+      "rK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "此",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "是れ",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "之れ",
+     "tags": [
+      "sK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": true,
+     "text": "これ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "pn"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "それ",
+       1
+      ],
+      [
+       "あれ",
+       1
+      ],
+      [
+       "どれ",
+       1
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [
+      "indicating an item near the speaker, the action of the speaker, or the current topic"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "this"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "this one"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "pn"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [
+      "usu. indicating someone in one's in-group"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "this person"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "pn"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "uk"
+     ],
+     "info": [
+      "as これから, これまで, etc."
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "now"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "this point (in time)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "pn"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "dated",
+      "uk"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "here"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "adv"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "form",
+      "uk"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "used to stress the subject of a sentence"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "pn"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "arch"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "I"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "me"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "1694160",
    "kanji": [
     {
@@ -4351,6 +6031,1036 @@
    ]
   },
   {
+   "id": "2028920",
+   "kanji": [],
+   "kana": [
+    {
+     "common": true,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "prt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "pronounced わ in modern Japanese"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "indicates sentence topic"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "prt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "indicates contrast with another option (stated or unstated)"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "prt"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "adds emphasis"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2069620",
+   "kanji": [],
+   "kana": [
+    {
+     "common": false,
+     "text": "はあ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はー",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はぁ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はあっ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はーッ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はあーっ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はあー",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はーっ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はぁっ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はぁー",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はーあ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "はぁーっ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハア",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハァ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハーッ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハアーッ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハァー",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハ〜",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハアー",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハァ〜",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハアア",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "ハァーッ",
+     "tags": [
+      "sk"
+     ],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "yes"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "indeed"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "well"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "ha!"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "what?"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "huh?"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "sigh"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2085080",
+   "kanji": [],
+   "kana": [
+    {
+     "common": true,
+     "text": "ああ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "adv"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "こう",
+       1
+      ],
+      [
+       "そう",
+       1
+      ],
+      [
+       "どう"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "used for something or someone distant from both speaker and listener"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "like that"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "so"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2216120",
+   "kanji": [],
+   "kana": [
+    {
+     "common": false,
+     "text": "これ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "used to get the attention of one's equals or inferiors"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "hey"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "oi"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "come on"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "look"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "listen"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2216210",
+   "kanji": [],
+   "kana": [
+    {
+     "common": false,
+     "text": "それ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "それっ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "それ"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "used to call someone's attention to something"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "there!"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "look!"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "int"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [
+      "used to stir someone to action or fire oneself up"
+     ],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "go on!"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "right!"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "here goes!"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2252550",
+   "kanji": [
+    {
+     "common": false,
+     "text": "唖々",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "唖唖",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "啞々",
+     "tags": [
+      "sK"
+     ]
+    },
+    {
+     "common": false,
+     "text": "啞啞",
+     "tags": [
+      "sK"
+     ]
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "ああ",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "adv",
+      "adv-to"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [
+      "arch",
+      "on-mim"
+     ],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "caw (of a crow, etc.)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2260970",
+   "kanji": [
+    {
+     "common": false,
+     "text": "翳",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "刺羽",
+     "tags": []
+    },
+    {
+     "common": false,
+     "text": "指羽",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "さしは",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "さしば",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    },
+    {
+     "common": false,
+     "text": "えい",
+     "tags": [],
+     "appliesToKanji": [
+      "翳"
+     ]
+    },
+    {
+     "common": false,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "翳"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "large fan-shaped object held by an attendant and used to conceal the face of a noble, etc."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2525520",
+   "kanji": [
+    {
+     "common": false,
+     "text": "破",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "序破急"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "middle section of a song (in gagaku or noh)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2750580",
+   "kanji": [
+    {
+     "common": false,
+     "text": "覇",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [
+      [
+       "覇を唱える"
+      ]
+     ],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "supremacy (over a nation)"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "hegemony"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "domination"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "leadership"
+      }
+     ]
+    },
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "championship"
+      },
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "victory"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2796520",
+   "kanji": [],
+   "kana": [
+    {
+     "common": true,
+     "text": "ビール",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "n"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [
+      {
+       "lang": "dut",
+       "full": true,
+       "wasei": false,
+       "text": "bier"
+      }
+     ],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "beer"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "2831068",
    "kanji": [
     {
@@ -4398,6 +7108,54 @@
        "gender": null,
        "type": null,
        "text": "staring at in wonder"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2844141",
+   "kanji": [
+    {
+     "common": false,
+     "text": "波",
+     "tags": []
+    }
+   ],
+   "kana": [
+    {
+     "common": false,
+     "text": "は",
+     "tags": [],
+     "appliesToKanji": [
+      "*"
+     ]
+    }
+   ],
+   "sense": [
+    {
+     "partOfSpeech": [
+      "ctr"
+     ],
+     "appliesToKanji": [
+      "*"
+     ],
+     "appliesToKana": [
+      "*"
+     ],
+     "related": [],
+     "antonym": [],
+     "field": [],
+     "dialect": [],
+     "misc": [],
+     "info": [],
+     "languageSource": [],
+     "gloss": [
+      {
+       "lang": "eng",
+       "gender": null,
+       "type": null,
+       "text": "counter for waves (of a repeated occurrence)"
       }
      ]
     }
