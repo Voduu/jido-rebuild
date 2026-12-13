@@ -73,7 +73,9 @@ result can be reviewed.
 ## Data conventions
 
 - Anki note IDs are INTEGER columns. Timestamps are UTC Unix seconds.
-- Settings live in `jido.toml` (design doc 11.7). The data folder is read from the environment variable `JIDO_DATA_DIR`, with `./data` as the default in development (design doc 11.10), and `data/` is listed in `.gitignore`.
+- Settings live in `jido.toml` (design doc 11.7). The data folder is read from
+  the environment variable `JIDO_DATA_DIR`, with `./data` as the default in
+  development (design doc 11.10), and `data/` is listed in `.gitignore`.
 - Migrations are numbered SQL files in `migrations/`, and the version
   number lives in `PRAGMA user_version`. Before applying one, the server
   makes a backup with SQLite's backup function
@@ -85,6 +87,10 @@ result can be reviewed.
 - Tests live in `tests/unit`, `tests/db` and `tests/integration`. Saved
   API replies and the pinned JMdict extract live in `tests/fixtures`.
   Only tests marked `live` call Anthropic or Azure, and they run by hand.
+- Tests marked `full_dictionary` load the real data files (JMdict,
+  JmdictFurigana, accents.txt, KANJIDIC2) and run by hand with
+  `pytest -m full_dictionary`. A plain `pytest` run, and so the Stop
+  hook, leaves out both `live` and `full_dictionary`.
 - Functions that depend on time take `now` as an argument.
 - Database tests use a fresh in-memory database built from all the
   migration files.
