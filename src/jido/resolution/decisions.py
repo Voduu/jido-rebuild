@@ -592,7 +592,8 @@ class Resolved:
     `sentence_meaning` holds the glosses of the sentence sense.
     `sense_numbers` always holds at least one sense number.
 
-    The pitch and notes fields of 4.4 are added in slice 2.
+    The pitch and notes fields of 4.4 are in CardData
+    (jido.cards.card_data), which is built from a Resolved.
     """
 
     user_input: str

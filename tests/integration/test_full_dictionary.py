@@ -27,6 +27,7 @@ from support.full_dictionary_checks import (
     KANJI_TEXTS_ONLY,
     find_fallback_row_offenders,
     find_hidden_sense_offenders,
+    find_out_of_range_downsteps,
     find_round_trip_offenders,
     find_rowless_common_form_entries,
     find_separator_offenders,
@@ -219,3 +220,16 @@ def test_pitch_coverage(
     assert coverage.step_3_typed_empty_row > 0
     assert coverage.step_4_kana_sibling_empty_row > 0
     assert coverage.entries_without_row < coverage.entries
+
+
+def test_no_returned_downstep_exceeds_the_mora_count(
+    full_dictionary: Dictionary,
+    full_pitch: PitchIndex,
+    full_indexes: LookupIndexes,
+) -> None:
+    # The file's 言論機関 げんろんきかん 8 (seven morae) must be
+    # skipped by the lookup, as every such row must.
+    offenders = find_out_of_range_downsteps(
+        full_dictionary, full_pitch, full_indexes
+    )
+    assert not offenders, failure_message("downstep range check", offenders)

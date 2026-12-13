@@ -14,8 +14,10 @@ written forms with the same reading are tried, common forms first
 and the rest in the entry's listed order (the pitch fallback of
 design doc 7). Rows that carry the reading rank above rows with an
 empty reading (rule R1u, measured in tasks 19b and 19c; see
-lookup_pitch). The card keeps the typed form either way; the result
-names the form that supplied the row, so the log can say so.
+lookup_pitch). A row whose downstep is larger than the reading's
+mora count cannot describe the reading and is skipped. The card
+keeps the typed form either way; the result names the form that
+supplied the row, so the log can say so.
 
 Readings are compared in hiragana, because the file writes some
 readings in katakana or in a mix of both (エーよんばん).
@@ -31,6 +33,7 @@ from ..kana import contains_kanji, katakana_to_hiragana
 from ..lookup.index import LookupIndexes
 from ..lookup.jmdict import Entry, KanaForm
 from ..lookup.matching import applies_to
+from .pitch_diagram import split_morae
 
 # ---------------------------------------------------------------------
 # Data types
@@ -204,27 +207,53 @@ def lookup_pitch(
        belongs to exactly one JMdict entry (see
        spelling_owner_count).
 
+    A row whose downstep is larger than the reading's mora count
+    counts as missing (see fits_reading), so the lookup goes on with
+    the next candidate and the next steps. The file has one such row
+    (言論機関 げんろんきかん 8, seven morae).
+
     Steps 2 and 4 set `used_fallback`. Returns None when no step
-    finds a row.
+    finds a usable row.
     """
-    downstep = reading_row(index, typed_form, reading)
+    downstep = usable(reading_row(index, typed_form, reading), reading)
     if downstep is not None:
         return PitchMatch(downstep, typed_form, used_fallback=False)
     siblings = fallback_forms(entry, typed_form, reading)
     for form in siblings:
-        downstep = reading_row(index, form, reading)
+        downstep = usable(reading_row(index, form, reading), reading)
         if downstep is not None:
             return PitchMatch(downstep, form, used_fallback=True)
-    downstep = empty_reading_row(index, typed_form)
+    downstep = usable(empty_reading_row(index, typed_form), reading)
     if downstep is not None:
         return PitchMatch(downstep, typed_form, used_fallback=False)
     for form in siblings:
-        downstep = empty_reading_row(index, form)
+        downstep = usable(empty_reading_row(index, form), reading)
         if downstep is None:
             continue
         if spelling_owner_count(lookup_indexes, form) == SOLE_OWNER:
             return PitchMatch(downstep, form, used_fallback=True)
     return None
+
+
+def usable(downstep: int | None, reading: str) -> int | None:
+    """Return the downstep when it fits the reading, otherwise None.
+
+    None stays None, so a missing row and a row that does not fit
+    the reading are treated alike.
+    """
+    if downstep is None or not fits_reading(downstep, reading):
+        return None
+    return downstep
+
+
+def fits_reading(downstep: int, reading: str) -> bool:
+    """Return whether the downstep fits the reading's mora count.
+
+    A downstep runs from 0 (heiban) to the mora count (odaka); a
+    larger one is an error in the data (design doc 7). The file
+    holds no negative numbers, since the loader accepts digits only.
+    """
+    return downstep <= len(split_morae(reading))
 
 
 def reading_row(index: PitchIndex, form: str, reading: str) -> int | None:

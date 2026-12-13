@@ -18,11 +18,13 @@ from jido.cards.pitch import (
     PitchMatch,
     empty_reading_row,
     fallback_forms,
+    fits_reading,
     load_pitch,
     lookup_pitch,
     reading_kana_forms,
     reading_row,
     spelling_owner_count,
+    usable,
 )
 from jido.lookup.index import LookupIndexes, index_by_texts
 from jido.lookup.jmdict import Dictionary, Entry, KanaForm, KanjiForm
@@ -826,6 +828,186 @@ def test_spelling_owner_count_counts_an_entry_once() -> None:
     # An entry with the text as both a kanji text and a kana text.
     entry = make_entry((kanji("ルート"),), (kana("ルート"),))
     assert spelling_owner_count(owners(entry), "ルート") == 1
+
+
+# ---------------------------------------------------------------------
+# Lookup: a downstep larger than the reading's mora count
+# ---------------------------------------------------------------------
+# Such a row cannot describe the reading. It counts as missing at its
+# step, and the lookup goes on with the next candidate and the next
+# steps.
+
+
+def test_step_1_row_too_large_falls_through_to_step_2(
+    tmp_path: Path,
+) -> None:
+    # これ has two morae, so 3 does not fit.
+    index = index_of(tmp_path, "是\tこれ\t3", "此れ\tこれ\t0")
+    result = lookup_pitch(
+        index, KORE_PRONOUN, "是", "これ", owners(KORE_PRONOUN)
+    )
+    assert result == PitchMatch(0, "此れ", used_fallback=True)
+
+
+def test_step_1_row_too_large_with_no_other_row_is_none(
+    tmp_path: Path,
+) -> None:
+    # The one such row in the real file: げんろんきかん has 7 morae.
+    entry = make_entry((kanji("言論機関"),), (kana("げんろんきかん"),))
+    index = index_of(tmp_path, "言論機関\tげんろんきかん\t8,7")
+    result = lookup_pitch(
+        index, entry, "言論機関", "げんろんきかん", owners(entry)
+    )
+    assert result is None
+
+
+def test_typed_kana_does_not_take_a_sibling_row_that_is_too_large(
+    tmp_path: Path,
+) -> None:
+    # The second real pair: げんろんきかん typed in kana reached the
+    # same row through step 2.
+    entry = make_entry((kanji("言論機関"),), (kana("げんろんきかん"),))
+    index = index_of(tmp_path, "言論機関\tげんろんきかん\t8,7")
+    result = lookup_pitch(
+        index, entry, "げんろんきかん", "げんろんきかん", owners(entry)
+    )
+    assert result is None
+
+
+def test_step_2_skips_a_sibling_row_too_large_and_takes_the_next(
+    tmp_path: Path,
+) -> None:
+    # こう has two morae.
+    index = index_of(tmp_path, "乙\tこう\t5", "丙\tこう\t1")
+    result = lookup_pitch(
+        index, FOUR_SPELLINGS, "甲", "こう", owners(FOUR_SPELLINGS)
+    )
+    assert result == PitchMatch(1, "丙", used_fallback=True)
+
+
+def test_step_2_rows_all_too_large_fall_through_to_step_3(
+    tmp_path: Path,
+) -> None:
+    index = index_of(tmp_path, *KORE_ROWS[:1], "此れ\tこれ\t3")
+    both = owners(KORE_PRONOUN, KORE_INTERJECTION)
+    result = lookup_pitch(index, KORE_PRONOUN, "これ", "これ", both)
+    assert result == PitchMatch(1, "これ", used_fallback=False)
+
+
+def test_step_3_row_too_large_falls_through_to_step_4(
+    tmp_path: Path,
+) -> None:
+    # おいしい has four morae, so オイシイ's 5 does not fit.
+    entry = make_entry((), (kana("おいしい"), kana("オイシイ")))
+    index = index_of(tmp_path, "オイシイ\t\t5", "おいしい\t\t0")
+    result = lookup_pitch(index, entry, "オイシイ", "おいしい", owners(entry))
+    assert result == PitchMatch(0, "おいしい", used_fallback=True)
+
+
+def test_step_3_row_too_large_with_no_step_4_row_is_none(
+    tmp_path: Path,
+) -> None:
+    entry = make_entry((), (kana("ルート"),))
+    index = index_of(tmp_path, "ルート\t\t4")
+    assert (
+        lookup_pitch(index, entry, "ルート", "ルート", owners(entry)) is None
+    )
+
+
+def test_step_3_row_too_large_and_step_4_row_too_large_is_none(
+    tmp_path: Path,
+) -> None:
+    entry = make_entry((), (kana("おいしい"), kana("オイシイ")))
+    index = index_of(tmp_path, "オイシイ\t\t5", "おいしい\t\t6")
+    result = lookup_pitch(index, entry, "オイシイ", "おいしい", owners(entry))
+    assert result is None
+
+
+def test_step_4_row_too_large_is_none(tmp_path: Path) -> None:
+    # あしらう has four morae.
+    entry = make_entry((kanji("遇う"),), (kana("あしらう"),))
+    index = index_of(tmp_path, "あしらう\t\t5")
+    result = lookup_pitch(index, entry, "遇う", "あしらう", owners(entry))
+    assert result is None
+
+
+def test_step_4_row_equal_to_the_mora_count_is_used(tmp_path: Path) -> None:
+    entry = make_entry((kanji("遇う"),), (kana("あしらう"),))
+    index = index_of(tmp_path, "あしらう\t\t4")
+    result = lookup_pitch(index, entry, "遇う", "あしらう", owners(entry))
+    assert result == PitchMatch(4, "あしらう", used_fallback=True)
+
+
+def test_row_equal_to_the_mora_count_is_used(tmp_path: Path) -> None:
+    # Odaka: the downstep is on the last mora.
+    index = index_of(tmp_path, "箸\tはし\t2")
+    result = lookup_pitch(index, HASHI, "箸", "はし", owners(HASHI))
+    assert result == PitchMatch(2, "箸", used_fallback=False)
+
+
+def test_heiban_row_fits_every_reading(tmp_path: Path) -> None:
+    index = index_of(tmp_path, "箸\tはし\t0")
+    result = lookup_pitch(index, HASHI, "箸", "はし", owners(HASHI))
+    assert result == PitchMatch(0, "箸", used_fallback=False)
+
+
+def test_mora_count_and_not_the_character_count_decides(
+    tmp_path: Path,
+) -> None:
+    # きょう is three characters but two morae (きょ, う).
+    entry = make_entry((kanji("今日"),), (kana("きょう"),))
+    too_large = index_of(tmp_path, "今日\tきょう\t3")
+    assert (
+        lookup_pitch(too_large, entry, "今日", "きょう", owners(entry)) is None
+    )
+    fits = index_of(tmp_path, "今日\tきょう\t2")
+    result = lookup_pitch(fits, entry, "今日", "きょう", owners(entry))
+    assert result == PitchMatch(2, "今日", used_fallback=False)
+
+
+def test_the_chosen_reading_gives_the_mora_count(tmp_path: Path) -> None:
+    # The typed form's empty-reading row is checked against the
+    # chosen reading's morae, here おいしい (4), not the row's spelling.
+    entry = make_entry((), (kana("おいしい"), kana("オイシイ")))
+    index = index_of(tmp_path, "オイシイ\t\t4")
+    result = lookup_pitch(index, entry, "オイシイ", "おいしい", owners(entry))
+    assert result == PitchMatch(4, "オイシイ", used_fallback=False)
+
+
+@pytest.mark.parametrize(
+    ("downstep", "reading", "expected"),
+    [
+        pytest.param(0, "はし", True, id="heiban"),
+        pytest.param(2, "はし", True, id="odaka"),
+        pytest.param(3, "はし", False, id="one-above"),
+        pytest.param(2, "きょう", True, id="small-kana-odaka"),
+        pytest.param(3, "きょう", False, id="small-kana-one-above"),
+        pytest.param(3, "ビール", True, id="long-vowel-mark"),
+        pytest.param(3, "がっこう", True, id="small-tsu"),
+        pytest.param(5, "がっこう", False, id="small-tsu-above"),
+        pytest.param(0, "", True, id="empty-reading-heiban"),
+        pytest.param(1, "", False, id="empty-reading-above"),
+    ],
+)
+def test_fits_reading(downstep: int, reading: str, expected: bool) -> None:
+    assert fits_reading(downstep, reading) is expected
+
+
+def test_usable_keeps_a_downstep_that_fits() -> None:
+    assert usable(2, "はし") == 2
+
+
+def test_usable_drops_a_downstep_too_large() -> None:
+    assert usable(3, "はし") is None
+
+
+def test_usable_keeps_none() -> None:
+    assert usable(None, "はし") is None
+
+
+def test_usable_keeps_zero() -> None:
+    # 0 is a downstep, not a missing row.
+    assert usable(0, "はし") == 0
 
 
 def test_extract_kore_owners_match_the_full_dictionary(
