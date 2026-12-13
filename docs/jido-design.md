@@ -742,7 +742,7 @@ The wait after the last word is resolved is the queue plus one word (about 7 s, 
 
 **Pitch.** Kanjium `accents.txt` has tab-separated expression, reading, and pitch numbers (CC BY-SA 4.0, attribution in section 16). The first number is used. It is the downstep position: 0 means heiban, 1 atamadaka, the final mora odaka, and anything between nakadaka. The loader drops the bracketed part-of-speech labels that precede some numbers (`結構 (名)0,3,(形動;副)1` gives 0), compares readings in hiragana, and keeps the first row when a key repeats. A row with an empty reading is keyed by its spelling alone, so it can describe any entry with that spelling. Some rows list several numbers, and a card in the deck can hold a later one (the row for ごみ箱 is `0,2,3`, and one deck note stores 3); the design uses the first.
 
-**Pitch Type and diagram (Decided 2026-12-12).** With downstep d and mora count n: d = 0 gives type 1, d = 1 gives type 2 (checked before the odaka rule, so a one-mora word with d = 1 is type 2), d = n gives type 4, any other d from 2 to n − 1 gives type 3, and a d above n is an error. A kana followed by a small ゃゅょゎ or ぁぃぅぇぉ, in hiragana or katakana, or by the katakana ヵ or ヶ, forms one mora, and っ, ー and ん each count as one mora. The card's Pitch Type field stores the type from 5.1 (0 none or skipped, 1 heiban, 2 atamadaka, 3 nakadaka, 4 odaka) and has no connection to a mora position. A skipped pitch gives an empty Pitch Accent field and type 0, so every Jido-made card with type 0 has an empty diagram. The SVG has one dot per mora plus one for the particle that follows. Heiban is low and then high through the particle, atamadaka is high and then low, and the other types are low, high through the downstep mora, then low. The last dot is hollow. The SVG text and the type match the reference implementation (commit 65acd37) for all 1,818 deck notes that have pitch data. The rebuild escapes HTML characters in the reading and gives a small kana at the start of a reading its own mora, neither of which the reference does. Manual entries set `pitch_manual`. Stored Pitch Accent fields can be wrapped in `<!-- user_accent_start -->` and `<!-- user_accent_end -->` comments (1,356 of the stored diagrams in the deck export); the add-on (10) must read and rewrite the field with these comments in mind.
+**Pitch Type and diagram (Decided 2026-12-12).** With downstep d and mora count n: d = 0 gives type 1, d = 1 gives type 2 (checked before the odaka rule, so a one-mora word with d = 1 is type 2), d = n gives type 4, any other d from 2 to n − 1 gives type 3, and a d above n is an error. A kana followed by a small ゃゅょゎ or ぁぃぅぇぉ, in hiragana or katakana, or by the katakana ヵ or ヶ, forms one mora, and っ, ー and ん each count as one mora. The card's Pitch Type field stores the type from 5.1 (0 none or skipped, 1 heiban, 2 atamadaka, 3 nakadaka, 4 odaka) and has no connection to a mora position. A skipped pitch gives an empty Pitch Accent field and type 0, so every Jido-made card with type 0 has an empty diagram. The SVG has one dot per mora plus one for the particle that follows. Heiban is low and then high through the particle, atamadaka is high and then low, and the other types are low, high through the downstep mora, then low. The last dot is hollow. The SVG text and the type match the reference implementation (commit 65acd37) for all 1,818 deck notes that have pitch data, a comparison between the new code's output and the old code's output on the same inputs. The rebuild escapes HTML characters in the reading and gives a small kana at the start of a reading its own mora, neither of which the reference does. Manual entries set `pitch_manual`. Stored Pitch Accent fields can be wrapped in `<!-- user_accent_start -->` and `<!-- user_accent_end -->` comments (1,356 of the stored diagrams in the deck export); the add-on (10) must read and rewrite the field with these comments in mind.
 
 **Pitch lookup order (Decided 2026-12-12).** The file has rows with a reading (`此れ    これ    0`) and rows with an empty reading (`これ        1`), and the two kinds can disagree for one word. The lookup tries these steps in order and uses the first row found:
 1. The row for the Expression on the card (4.2) with the chosen reading.
@@ -754,7 +754,7 @@ The lookup key is the Expression on the card (4.2). The card keeps its Expressio
 
 **Measurements (pinned data: accents.txt with 124,137 rows, JMdict 3.6.2 dictDate 2026-11-23).** An earlier draft gave 128 entries from a dictionary scan whose script was not kept. The figure could not be reproduced and is replaced by these. Counting only kanji written forms, 58 entries have a common written form without a row while another form with the same reading has one (ゴミ箱 is one); counting kana spellings as written forms, the figure is 16,940. Over the 516,423 pairs of a written form with a reading that applies to it, the four steps supply 107,940, 103,418, 17,096 and 286 results, and 287,683 pairs find no row. Ranking rows that carry a reading above empty-reading rows moved 625 pairs from the typed form's own row to a sibling's row, and 218 of them changed number. Step 4's restriction to one owner removes 389 results that the unrestricted kana-sibling rule would give. Where an entry has both a kanji row and an empty-reading kana row, the numbers agree in 594 of 903 pairs (65.8%): 49 of 51 where the kana spelling has one owner, and 545 of 852 where it has several.
 
-**Known limit (Decided 2026-12-12).** Step 3 trusts the typed kana spelling. When several entries share the spelling, the number can belong to another word. Among the 85,338 (typed kana, entry, reading) pairs that the first lookup can return, step 3 supplies 16,709 results and 1,672 of them have a shared spelling. In the deck, 109 notes get their result from step 3, 12 have a shared spelling, and all 12 match the stored downstep. An owner check at step 3 would send those 1,672 pairs to the manual prompt and was not adopted. A wrong number is corrected in Anki. **Decided 2026-12-13:** a row whose downstep exceeds the mora count of the chosen reading counts as missing at its step, and the lookup continues with the next candidate and step. One row in accents.txt does this (言論機関 げんろんきかん `8,7`: the first number is 8, and the reading has 7 morae). It ends with no row, so the manual prompt appears.
+**Known limit (Decided 2026-12-12).** Step 3 trusts the kana spelling of the Expression. When several entries share the spelling, the number can belong to another word. Among the 85,338 (typed kana, entry, reading) pairs that the first lookup can return, step 3 supplies 16,709 results and 1,672 of them have a shared spelling. In the deck, 109 notes get their result from step 3, 12 have a shared spelling, and all 12 match the stored downstep. An owner check at step 3 would send those 1,672 pairs to the manual prompt and was not adopted. A wrong number is corrected in Anki. **Decided 2026-12-13:** a row whose downstep exceeds the mora count of the chosen reading counts as missing at its step, and the lookup continues with the next candidate and step. One row in accents.txt does this (言論機関 げんろんきかん `8,7`: the first number is 8, and the reading has 7 morae). It ends with no row, so the manual prompt appears.
 
 **Furigana.** JmdictFurigana `furigana.json` has `text`, `reading`, and `furigana` segments (`ruby` and `rt`), with a row for each written form and reading. The lookup uses the Expression on the card (4.2) plus the resolved reading. **Decided (Draft 15):** no fallback to other written forms, since the ruby text differs between spellings. When a kanji word has no row, the reading appears in plain kana and the log records "no data found" or "mismatched reading". An Expression with no kanji (ルート, ツアー, ダウンジャケット, or a usually-kana word typed in kana such as おいしい) needs no furigana. The log records "not applicable" and counts the card as complete. For a word with no kanji, the Reading field holds the reading in plain kana, as the dictionary lists it. The rule depends on the Expression on the card, not on whether the entry has kanji forms.
 
@@ -1049,7 +1049,7 @@ timezone   = "America/Los_Angeles"   # time zone for times shown in logs (11.2)
 
 `sentence_retries` has this name to keep it apart from the audio retries and the 429 retries. API keys and the Azure endpoint stay in `.env`. The add-on's note type and deck mapping stays in Anki's own add-on config (6.5), because the add-on runs inside Anki and cannot read this file. The data folder is found through the environment variable `JIDO_DATA_DIR` (11.10), and `jido.toml` lives inside it, so the file has no `data_dir` setting.
 
-**Data file names (Decided 2026-12-12).** The data files in `dictionaries/` (11.10) get stable names, `jmdict.json` and `kanjidic2.json`, and the program reads each file's version and dictDate from its header. The names apply when the data-folder and config step is built. Until then, the loaders take a path.
+**Data file names (Decided 2026-12-12).** The data files in `dictionaries/` (11.10) get stable names, `jmdict.json` and `kanjidic2.json`, and the program reads each file's version and dictDate from its header. The names apply when the data-folder and config step is built. Until then, the loaders take a path. The other data files follow the same rule (`furigana.json` and `accents.txt` inside `dictionaries/`), and the development data folder's current names (`JmdictFurigana.json` at the top level) are temporary until the data-folder and config step.
 
 ### 11.8 Deployment (Decided 2026-11-28)
 
@@ -1398,7 +1398,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - The golden examples for these steps pass: ゴミ箱 takes its pitch from ごみ箱 and the log says so, ルート and おいしい have furigana "not applicable", and a skipped pitch gives type 0 with an empty diagram.
    - The Reading conversion turns `食[た]べる` into `たべる`, and a katakana reading stays katakana.
    - The kanji block for 青春 reads `青: blue, green` and `春: springtime, spring (season)`, a word with no kanji gets no block, an override file entry replaces KANJIDIC2's meanings, and `kanji_meanings` sets the cap.
-   - Pitch Type is derived from the downstep number and the mora count (types 1 to 4), and the SVG matches the reference's output or each difference is explained. The explained differences are the HTML escaping of the reading, a leading small kana counted as its own mora, and a mora with two small kana. The comparison with the deck shows what the stored fields hold: of the 1,818 notes with pitch data, Pitch Type matches for 1,707 and differs for 111, and the SVG matches for 1,713 and differs for 105. The differences come from stored data.
+   - Pitch Type is derived from the downstep number and the mora count (types 1 to 4), and the SVG matches the reference's output or each difference is explained. The explained differences are the HTML escaping of the reading, a leading small kana counted as its own mora, and a mora with two small kana. The comparison with the deck, which compares the new output with the fields stored on the notes, shows what the stored fields hold: of the 1,818 notes with pitch data, Pitch Type matches for 1,707 and differs for 111, and the SVG matches for 1,713 and differs for 105. The differences come from stored data.
 3. **The grammar file loader, prompt building, reading the first text block of the response, and sentence generation.** Done when:
    - The loader skips `#` lines, and `seed_known_grammar.py` produces the 179 points.
    - The prompt is built with the "Known words" and "Grammar list (closed)" sections and matches prompt v4.
@@ -1528,7 +1528,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 Status as of Draft 19: 21 items are resolved. 1 needs a decision before the kana fallback card form is built (35). 4 are checked during the build (27, 28, 34, 36). 11 wait for later or are optional (1, 2, 6, 8, 9, 10, 11, 17, 18, 32, 37). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
-2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled in slice 2 (9).
+2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
 3. **[Resolved]** Resolved in Draft 7: there is no catalog or import format, and grammar is one file (6.2).
 4. **[Resolved]** Resolved in Draft 11: review history survives Devonte's reset method (6.5). The known rule also requires Card 2 not to be suspended.
 5. **[Resolved]** Resolved in Draft 8: saved choices are dropped (11.1).
@@ -1610,6 +1610,9 @@ Run all three, and fix every failure:
     ruff format
     pytest
 
+Run them from the activated `.venv`. The project does not use uv, so
+do not use `uv run` (it creates a `uv.lock` file).
+
 A Stop hook runs the same checks at the end of every turn. Fix every
 failure it reports.
 
@@ -1642,6 +1645,14 @@ result can be reviewed.
   short functions, comments where the reason is not visible.
 - Core code never calls `input()`. Decisions go through the
   decision-request interface (design doc 4.4).
+- The shared code (`jido.resolution`, later `db`, `audio`, `export`
+  and `runlog`) gets no new imports of the Japanese-specific code
+  (`jido.kana` and `jido.lookup`, later also `jido.cards` and the
+  Japanese parts of `jido.sentences`).
+  `tests/unit/test_import_boundary.py` enforces this and lists the
+  seven imports that exist today in its allowlist. A new top-level
+  package or module under `src/jido` goes into the matching group in
+  that test's constants.
 - Make only the changes that were requested. Report anything else that
   looks worth changing and wait for a decision.
 - Answer a question directly before proposing a solution.
@@ -1649,7 +1660,9 @@ result can be reviewed.
 ## Data conventions
 
 - Anki note IDs are INTEGER columns. Timestamps are UTC Unix seconds.
-- Settings live in `jido.toml` (design doc 11.7). The data folder is read from the environment variable `JIDO_DATA_DIR`, with `./data` as the default in development (design doc 11.10), and `data/` is listed in `.gitignore`.
+- Settings live in `jido.toml` (design doc 11.7). The data folder is read from
+  the environment variable `JIDO_DATA_DIR`, with `./data` as the default in
+  development (design doc 11.10), and `data/` is listed in `.gitignore`.
 - Migrations are numbered SQL files in `migrations/`, and the version
   number lives in `PRAGMA user_version`. Before applying one, the server
   makes a backup with SQLite's backup function
