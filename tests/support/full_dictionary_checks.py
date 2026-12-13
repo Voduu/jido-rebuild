@@ -26,8 +26,9 @@ dictionary (design doc 7):
 
 - The rowless common forms: entries with a common written form that
   has no row while another form with the same reading has one. The
-  design states 128; the count is reported under both readings of
-  "written form", kanji texts only and kanji and kana texts.
+  design gives 58 for kanji texts only and 16,940 for kanji and
+  kana texts; the count is reported under both readings of
+  "written form".
 - Every row the pitch fallback returns is in the file, read without
   load_pitch.
 
@@ -290,8 +291,8 @@ def same_in_hiragana(first: str, second: str) -> bool:
 # E. The pitch fallback checks (design doc 7)
 # ---------------------------------------------------------------------
 
-# The two definitions of "written form" the design's count of 128
-# can be read with: kanji texts only, or kanji and kana texts.
+# The two definitions of "written form": kanji texts only (design
+# doc 7 gives 58), or kanji and kana texts (it gives 16,940).
 KANJI_TEXTS_ONLY = False
 KANJI_AND_KANA_TEXTS = True
 
