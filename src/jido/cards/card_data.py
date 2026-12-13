@@ -7,13 +7,15 @@ no I/O; the caller loads the data files once and passes them in a
 CardSources.
 
 Pitch follows the four-step lookup of design doc 7. When the lookup
-finds nothing, a downstep the user entered at the manual prompt is
-used if given; otherwise the pitch is skipped, which gives Pitch
-Type 0 and an empty Pitch Accent field. The manual prompt comes
-before this point, so a pitch without a value is one the user
-skipped, and the log records it with the skipped mark as
-"– Pitch accent (no data found, skipped)" (design doc 12.1). The
-manual prompt itself is a decision request and is built elsewhere.
+finds nothing, the downstep the user entered at the manual prompt
+(Resolved.manual_downstep) is used if given; otherwise the pitch is
+skipped, which gives Pitch Type 0 and an empty Pitch Accent field.
+The manual prompt comes before this point, so a pitch without a
+value is one the user skipped, and the log records it with the
+skipped mark as "– Pitch accent (no data found, skipped)" (design
+doc 12.1). The manual prompt itself is the pitch decision of the
+resolver (jido.resolution.resolver), asked when PitchDataCheck
+(jido.cards.pitch) finds no row.
 
 The Expression and Meaning fields are Resolved.user_input and
 Resolved.meaning HTML-escaped (design doc 5.1): &, < and > are
@@ -146,17 +148,14 @@ class PitchResult:
 
 
 def build_card_data(
-    resolved: Resolved,
-    sources: CardSources,
-    max_meanings: int,
-    manual_downstep: int | None = None,
+    resolved: Resolved, sources: CardSources, max_meanings: int
 ) -> CardData:
     """Return the card data of a resolved word.
 
     `max_meanings` caps the KANJIDIC2 meanings per kanji; the caller
-    passes the `kanji_meanings` setting. `manual_downstep` is the
-    downstep the user entered at the manual prompt, used only when
-    the pitch lookup finds nothing.
+    passes the `kanji_meanings` setting. Resolved.manual_downstep is
+    the downstep the user entered at the manual prompt, used only
+    when the pitch lookup finds nothing.
 
     The reading must be one of the entry's kana texts, spelled
     exactly so; furigana, pitch and the mora count all depend on it.
@@ -182,7 +181,7 @@ def build_card_data(
     match = lookup_pitch(
         sources.pitch, entry, expression, reading, sources.lookup_indexes
     )
-    pitch = pitch_result(match, reading, manual_downstep)
+    pitch = pitch_result(match, reading, resolved.manual_downstep)
 
     block = kanji_block(
         expression, sources.kanjidic, sources.overrides, max_meanings

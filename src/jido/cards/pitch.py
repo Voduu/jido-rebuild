@@ -31,7 +31,7 @@ from types import MappingProxyType
 
 from ..kana import contains_kanji, katakana_to_hiragana
 from ..lookup.index import LookupIndexes
-from ..lookup.jmdict import Entry, KanaForm
+from ..lookup.jmdict import Dictionary, Entry, KanaForm
 from ..lookup.matching import applies_to
 from .pitch_diagram import split_morae
 
@@ -349,3 +349,40 @@ def kanji_form_has_reading(
     return any(
         applies_to(kana.applies_to_kanji, kanji_text) for kana in reading_forms
     )
+
+
+# ---------------------------------------------------------------------
+# The check for the manual pitch prompt
+# ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class PitchDataCheck:
+    """Tells the resolver when a word needs the manual pitch prompt.
+
+    It is the PitchCheck that jido.resolution.resolver takes. The
+    resolver is shared code and does not import this module, so the
+    caller builds the check from the loaded data and passes it in.
+    """
+
+    index: PitchIndex
+    dictionary: Dictionary
+    lookup_indexes: LookupIndexes
+
+    def max_manual_downstep(
+        self, entry_id: int, typed_form: str, reading: str
+    ) -> int | None:
+        """Return the reading's mora count when no row is found.
+
+        The four lookup steps of lookup_pitch run first; when one
+        finds a row, the result is None and no prompt is needed. The
+        mora count is the highest downstep the user may enter.
+        Raises KeyError when the entry id is not in the dictionary.
+        """
+        entry = self.dictionary.entry(str(entry_id))
+        match = lookup_pitch(
+            self.index, entry, typed_form, reading, self.lookup_indexes
+        )
+        if match is not None:
+            return None
+        return len(split_morae(reading))
