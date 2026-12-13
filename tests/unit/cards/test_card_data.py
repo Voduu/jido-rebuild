@@ -13,11 +13,13 @@ Extract entries used:
 """
 
 import dataclasses
+import inspect
 import json
 import re
 from types import MappingProxyType
 
 import pytest
+from support.scripted_front_end import ScriptedFrontEnd
 from support.stub_deck_mirror import EMPTY_DECK
 
 from jido.cards.card_data import (
@@ -45,11 +47,18 @@ from jido.cards.furigana import (
     step_outcome,
 )
 from jido.cards.kanji import Kanjidic, kanji_block
-from jido.cards.pitch import PitchIndex
+from jido.cards.pitch import PitchDataCheck, PitchIndex
 from jido.cards.pitch_diagram import pitch_svg, pitch_type
 from jido.lookup.index import LookupIndexes
 from jido.lookup.jmdict import Dictionary, Sense
-from jido.resolution.decisions import Choices, Resolved, Status
+from jido.resolution.decisions import (
+    Choices,
+    DecisionKind,
+    PitchOption,
+    Resolved,
+    Status,
+)
+from jido.resolution.driver import Answer, resolve_word
 from jido.resolution.resolver import resolve
 
 GOMIBAKO_ID = 1005010
@@ -144,6 +153,7 @@ def resolved(
     reading: str,
     sense_numbers: tuple[int, ...] = (1,),
     meaning: str = "a meaning",
+    manual_downstep: int | None = None,
 ) -> Resolved:
     # sentence_meaning is not read by build_card_data.
     return Resolved(
@@ -153,6 +163,7 @@ def resolved(
         meaning=meaning,
         sentence_meaning="unused",
         sense_numbers=sense_numbers,
+        manual_downstep=manual_downstep,
     )
 
 
@@ -166,10 +177,15 @@ def build(
     manual_downstep: int | None = None,
 ) -> CardData:
     return build_card_data(
-        resolved(user_input, entry_id, reading, sense_numbers),
+        resolved(
+            user_input,
+            entry_id,
+            reading,
+            sense_numbers,
+            manual_downstep=manual_downstep,
+        ),
         sources,
         max_meanings,
-        manual_downstep,
     )
 
 
@@ -615,6 +631,217 @@ def test_manual_downstep_with_a_direct_row_raises(
 ) -> None:
     with pytest.raises(ValueError, match="manual downstep"):
         hiraku(sources, manual_downstep=0)
+
+
+# ---------------------------------------------------------------------
+# Pitch: the manual downstep comes from Resolved
+# ---------------------------------------------------------------------
+
+
+def test_build_card_data_takes_no_manual_downstep_argument() -> None:
+    # The value travels on Resolved (Task 26), so a stale caller that
+    # still passes it fails loudly instead of being ignored.
+    parameters = inspect.signature(build_card_data).parameters
+    assert list(parameters) == ["resolved", "sources", "max_meanings"]
+
+
+def test_resolved_manual_downstep_gives_the_manual_card(
+    sources: CardSources,
+) -> None:
+    beer_resolved = resolved("麦酒", BEER_ID, "ビール", manual_downstep=2)
+    card = build_card_data(beer_resolved, sources, CAP)
+    assert card.pitch_type == 3
+    assert card.pitch_accent == pitch_svg("ビール", 2)
+    assert card.pitch_step == StepOutcome("✎", "entered manually")
+    assert card.pitch_manual is True
+    assert card.pitch_source is None
+
+
+def test_resolved_without_manual_downstep_gives_a_skipped_pitch(
+    sources: CardSources,
+) -> None:
+    card = build_card_data(resolved("麦酒", BEER_ID, "ビール"), sources, CAP)
+    assert card.pitch_type == SKIPPED_PITCH_TYPE
+    assert card.pitch_accent == SKIPPED_PITCH_ACCENT
+    assert card.pitch_step == StepOutcome("–", "no data found, skipped")
+    assert card.pitch_manual is False
+
+
+def test_resolved_manual_downstep_with_a_row_raises(
+    sources: CardSources,
+) -> None:
+    with_value = resolved("ゴミ箱", GOMIBAKO_ID, "ごみばこ", manual_downstep=0)
+    with pytest.raises(ValueError, match="manual downstep"):
+        build_card_data(with_value, sources, CAP)
+
+
+def test_resolved_manual_downstep_out_of_range_raises(
+    sources: CardSources,
+) -> None:
+    # A Resolved from the add-on is only type-checked, so the mora
+    # count is checked here.
+    too_high = resolved("麦酒", BEER_ID, "ビール", manual_downstep=4)
+    with pytest.raises(ValueError, match=re.escape(pitch_type_error(4, 3))):
+        build_card_data(too_high, sources, CAP)
+
+
+def test_resolved_from_json_with_manual_downstep_builds(
+    sources: CardSources,
+) -> None:
+    data = resolved("麦酒", BEER_ID, "ビール", manual_downstep=1).to_dict()
+    from_json = Resolved.from_dict(json.loads(json.dumps(data)))
+    card = build_card_data(from_json, sources, CAP)
+    assert card.pitch_type == 2
+    assert card.pitch_manual is True
+
+
+# ---------------------------------------------------------------------
+# Pitch: PitchDataCheck and the pitch decision
+# ---------------------------------------------------------------------
+
+
+def pitch_check(sources: CardSources) -> PitchDataCheck:
+    return PitchDataCheck(
+        sources.pitch, sources.dictionary, sources.lookup_indexes
+    )
+
+
+@pytest.mark.parametrize(
+    ("typed_form", "entry_id", "reading", "expected"),
+    [
+        # No row anywhere: the mora count (ビ, ー, ル).
+        pytest.param("麦酒", BEER_ID, "ビール", 3, id="beer-no-row"),
+        # ば, く, しゅ: three morae, small ゅ joins.
+        pytest.param("麦酒", BEER_ID, "ばくしゅ", 3, id="bakushu-no-row"),
+        # A row for the typed form (step 1).
+        pytest.param("開く", HIRAKU_ID, "ひらく", None, id="direct-row"),
+        # A row from the sibling ごみ箱 (step 2).
+        pytest.param("ゴミ箱", GOMIBAKO_ID, "ごみばこ", None, id="sibling"),
+        # A row from 美味しい for the typed kana form (step 2).
+        pytest.param("おいしい", OISHII_ID, "おいしい", None, id="kana"),
+        # An empty-reading row (step 3).
+        pytest.param("ルート", ROUTE_ID, "ルート", None, id="empty-reading"),
+    ],
+)
+def test_pitch_data_check(
+    sources: CardSources,
+    typed_form: str,
+    entry_id: int,
+    reading: str,
+    expected: int | None,
+) -> None:
+    check = pitch_check(sources)
+    assert check.max_manual_downstep(entry_id, typed_form, reading) == expected
+
+
+def test_pitch_data_check_counts_an_out_of_range_row_as_missing(
+    sources: CardSources,
+) -> None:
+    # ルート has three morae, so the row's 4 is skipped.
+    check = pitch_check(with_route_row(sources, 4))
+    assert check.max_manual_downstep(ROUTE_ID, "ルート", "ルート") == 3
+
+
+def test_pitch_data_check_unknown_entry_raises(sources: CardSources) -> None:
+    with pytest.raises(KeyError, match=str(NOT_AN_ENTRY_ID)):
+        pitch_check(sources).max_manual_downstep(
+            NOT_AN_ENTRY_ID, "麦酒", "ビール"
+        )
+
+
+def test_pitch_data_check_agrees_with_build_card_data(
+    sources: CardSources,
+) -> None:
+    # The prompt appears exactly when the card would skip its pitch.
+    check = pitch_check(sources)
+    for card_word, entry_id, reading in [
+        ("麦酒", BEER_ID, "ビール"),
+        ("開く", HIRAKU_ID, "ひらく"),
+        ("ゴミ箱", GOMIBAKO_ID, "ごみばこ"),
+        ("ルート", ROUTE_ID, "ルート"),
+    ]:
+        card = build(sources, card_word, entry_id, reading)
+        asks = check.max_manual_downstep(entry_id, card_word, reading)
+        assert (asks is not None) == (card.pitch_type == SKIPPED_PITCH_TYPE)
+
+
+def resolve_beer(
+    sources: CardSources, pitch_answer: Answer
+) -> tuple[Resolved, ScriptedFrontEnd]:
+    front_end = ScriptedFrontEnd(
+        [Answer.choose(DecisionKind.READING, "ビール"), pitch_answer]
+    )
+    result = resolve_word(
+        "麦酒",
+        sources.lookup_indexes,
+        front_end,
+        EMPTY_DECK,
+        pitch_check=pitch_check(sources),
+    )
+    assert front_end.unused == []
+    assert result.status is Status.RESOLVED
+    assert result.resolved is not None
+    return result.resolved, front_end
+
+
+def test_beer_raises_the_pitch_decision(sources: CardSources) -> None:
+    _, front_end = resolve_beer(sources, Answer.choose(DecisionKind.PITCH, 0))
+    pitch = front_end.asked[-1]
+    assert pitch.kind is DecisionKind.PITCH
+    assert pitch.options == (PitchOption("麦酒", "ビール", 3),)
+
+
+@pytest.mark.parametrize(
+    ("downstep", "expected_type"),
+    [
+        pytest.param(0, 1, id="heiban"),
+        pytest.param(1, 2, id="atamadaka"),
+        pytest.param(2, 3, id="nakadaka"),
+        pytest.param(3, 4, id="odaka"),
+    ],
+)
+def test_pitch_answer_reaches_the_card(
+    sources: CardSources, downstep: int, expected_type: int
+) -> None:
+    beer_resolved, _ = resolve_beer(
+        sources, Answer.choose(DecisionKind.PITCH, downstep)
+    )
+    assert beer_resolved.manual_downstep == downstep
+    card = build_card_data(beer_resolved, sources, CAP)
+    assert card.pitch_type == expected_type
+    assert card.pitch_accent == pitch_svg("ビール", downstep)
+    assert card.pitch_step == StepOutcome(MANUAL_MARK, "entered manually")
+    assert card.pitch_manual is True
+
+
+def test_pitch_skip_reaches_the_card(sources: CardSources) -> None:
+    beer_resolved, _ = resolve_beer(sources, Answer.skip())
+    assert beer_resolved.manual_downstep is None
+    card = build_card_data(beer_resolved, sources, CAP)
+    assert card.pitch_type == SKIPPED_PITCH_TYPE
+    assert card.pitch_accent == SKIPPED_PITCH_ACCENT
+    assert card.pitch_step == StepOutcome(
+        SKIPPED_MARK, "no data found, skipped"
+    )
+    assert card.pitch_manual is False
+
+
+def test_word_with_a_row_raises_no_pitch_decision(
+    sources: CardSources,
+) -> None:
+    front_end = ScriptedFrontEnd([])
+    result = resolve_word(
+        "ゴミ箱",
+        sources.lookup_indexes,
+        front_end,
+        EMPTY_DECK,
+        pitch_check=pitch_check(sources),
+    )
+    assert front_end.asked == []
+    assert result.resolved is not None
+    card = build_card_data(result.resolved, sources, CAP)
+    assert card.pitch_manual is False
+    assert card.pitch_source == "ごみ箱"
 
 
 # ---------------------------------------------------------------------

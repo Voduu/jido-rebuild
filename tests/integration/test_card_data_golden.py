@@ -40,11 +40,16 @@ from jido.cards.furigana import (
     load_furigana,
 )
 from jido.cards.kanji import Kanjidic, load_kanjidic
-from jido.cards.pitch import PitchIndex, load_pitch
+from jido.cards.pitch import PitchDataCheck, PitchIndex, load_pitch
 from jido.cards.pitch_diagram import pitch_svg
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
-from jido.resolution.decisions import DecisionKind, Resolved, Status
+from jido.resolution.decisions import (
+    DecisionKind,
+    PitchOption,
+    Resolved,
+    Status,
+)
 from jido.resolution.driver import Answer, resolve_word
 
 DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
@@ -649,6 +654,109 @@ def test_biiru_pitch_is_empty_with_type_zero(
     assert card.pitch_accent == ""
     assert card.pitch_type == 0
     assert card.pitch_step == StepOutcome("–", "no data found, skipped")
+
+
+# ---------------------------------------------------------------------
+# The pitch decision on the real data (full_dictionary)
+# ---------------------------------------------------------------------
+
+# 麦酒 read ビール finds no row after all four steps (design doc 7),
+# and ビール has three morae.
+BEER_PITCH_OPTION = PitchOption("麦酒", "ビール", 3)
+
+
+def real_pitch_check(sources: CardSources) -> PitchDataCheck:
+    return PitchDataCheck(
+        sources.pitch, sources.dictionary, sources.lookup_indexes
+    )
+
+
+def resolve_beer_with_pitch(
+    sources: CardSources, pitch_answer: Answer
+) -> tuple[Resolved, ScriptedFrontEnd]:
+    front_end = ScriptedFrontEnd(
+        [Answer.choose(READING, "ビール"), pitch_answer]
+    )
+    result = resolve_word(
+        "麦酒",
+        sources.lookup_indexes,
+        front_end,
+        EMPTY_DECK,
+        pitch_check=real_pitch_check(sources),
+    )
+    assert front_end.unused == []
+    assert result.status is Status.RESOLVED
+    assert result.resolved is not None
+    return result.resolved, front_end
+
+
+@pytest.mark.full_dictionary
+def test_biiru_raises_the_pitch_decision(real_sources: CardSources) -> None:
+    _, front_end = resolve_beer_with_pitch(
+        real_sources, Answer.choose(DecisionKind.PITCH, 0)
+    )
+    assert [decision.kind for decision in front_end.asked] == [
+        READING,
+        DecisionKind.PITCH,
+    ]
+    decision = front_end.asked[-1]
+    assert decision.options == (BEER_PITCH_OPTION,)
+    assert decision.to_dict()["options"] == [
+        {"typed_form": "麦酒", "reading": "ビール", "max_downstep": 3}
+    ]
+
+
+@pytest.mark.full_dictionary
+def test_biiru_answer_zero_is_heiban_entered_manually(
+    real_sources: CardSources,
+) -> None:
+    resolved, _ = resolve_beer_with_pitch(
+        real_sources, Answer.choose(DecisionKind.PITCH, 0)
+    )
+    assert resolved.manual_downstep == 0
+    card = build_card_data(resolved, real_sources, MAX_MEANINGS)
+    assert card.pitch_type == 1
+    assert card.pitch_accent == pitch_svg("ビール", 0)
+    assert card.pitch_step == StepOutcome("✎", "entered manually")
+    assert card.pitch_manual is True
+    assert card.pitch_source is None
+
+
+@pytest.mark.full_dictionary
+def test_biiru_skip_gives_type_zero_and_an_empty_accent(
+    real_sources: CardSources,
+) -> None:
+    resolved, _ = resolve_beer_with_pitch(real_sources, Answer.skip())
+    assert resolved.manual_downstep is None
+    card = build_card_data(resolved, real_sources, MAX_MEANINGS)
+    assert card.pitch_type == 0
+    assert card.pitch_accent == ""
+    assert card.pitch_step == StepOutcome("–", "no data found, skipped")
+    assert card.pitch_manual is False
+
+
+@pytest.mark.full_dictionary
+def test_found_rows_raise_no_pitch_decision(
+    real_sources: CardSources,
+) -> None:
+    # Every golden whose pitch came from a row resolves with the
+    # same answers when the pitch check is given: no extra prompt.
+    check = real_pitch_check(real_sources)
+    for golden in GOLDENS:
+        if golden.downstep is None:
+            continue
+        front_end = ScriptedFrontEnd(list(golden.answers))
+        result = resolve_word(
+            golden.word,
+            real_sources.lookup_indexes,
+            front_end,
+            EMPTY_DECK,
+            pitch_check=check,
+        )
+        assert result.status is Status.RESOLVED, golden.word
+        assert DecisionKind.PITCH not in [
+            decision.kind for decision in front_end.asked
+        ], golden.word
 
 
 def test_golden_ids_match_the_table() -> None:

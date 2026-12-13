@@ -74,8 +74,9 @@ UE_RU_SENSE_DECISION: dict[str, Any] = {
 }
 
 # The resolved illustration of design doc 4.4 for 登る, without the
-# notes and pitch fields (slice 2) and with the selected sense numbers
-# of this task.
+# notes and pitch fields (they are in CardData), with the selected
+# sense numbers, and with the manual downstep of the pitch prompt
+# (null: the prompt was not asked).
 NOBORU_RESOLVED: dict[str, Any] = {
     "status": "resolved",
     "resolved": {
@@ -85,6 +86,7 @@ NOBORU_RESOLVED: dict[str, Any] = {
         "meaning": "to ascend; to go up; to climb",
         "sentence_meaning": "to ascend; to go up; to climb",
         "sense_numbers": [1],
+        "manual_downstep": None,
     },
 }
 
@@ -176,6 +178,7 @@ def test_decision_kinds_have_the_fixed_order() -> None:
         "sense",
         "duplicate",
         "sense_for_sentence",
+        "pitch",
     ]
 
 
@@ -232,7 +235,7 @@ def test_without_removes_one_kind() -> None:
 
 def test_unknown_skip_stage_is_refused() -> None:
     with pytest.raises(ValueError):
-        Choices.from_dict({"skipped_at": "pitch"})
+        Choices.from_dict({"skipped_at": "furigana"})
 
 
 # The JSON of every valid choice, to check that the type checks do
@@ -243,6 +246,7 @@ VALID_CHOICES_JSON: dict[str, Any] = {
     "senses": [1, 3],
     "duplicate": "continue",
     "sentence_sense": 3,
+    "downstep": 2,
 }
 
 
@@ -253,6 +257,7 @@ def test_from_dict_accepts_every_valid_value() -> None:
         senses=(1, 3),
         duplicate=DuplicateChoice.CONTINUE,
         sentence_sense=3,
+        downstep=2,
     )
     assert Choices.from_dict({"skipped_at": "sense"}) == Choices(
         skipped_at=DecisionKind.SENSE
@@ -333,7 +338,7 @@ def test_from_dict_accepts_zero_and_negative_numbers() -> None:
         ({"duplicate": ["continue"]}, "'duplicate' must be a text"),
         ({"duplicate": "skip"}, "'duplicate' must be one of"),
         ({"skipped_at": 1}, "'skipped_at' must be a text"),
-        ({"skipped_at": "pitch"}, "'skipped_at' must be one of"),
+        ({"skipped_at": "furigana"}, "'skipped_at' must be one of"),
     ],
 )
 def test_from_dict_refuses_values_of_the_wrong_type(
@@ -558,7 +563,7 @@ def test_sense_option_meaning_joins_glosses() -> None:
 
 def test_unknown_decision_kind_is_refused() -> None:
     data = reading_decision().to_dict()
-    data["kind"] = "pitch"
+    data["kind"] = "furigana"
     with pytest.raises(ValueError):
         Decision.from_dict(data)
 
@@ -587,6 +592,7 @@ def test_multi_sense_resolved_to_dict() -> None:
         "meaning": "to ascend; to go up; to climb / to go to (the capital)",
         "sentence_meaning": "to go to (the capital)",
         "sense_numbers": [1, 3],
+        "manual_downstep": None,
     }
 
 
@@ -774,6 +780,7 @@ def test_resolved_from_dict_accepts_every_known_key_at_once() -> None:
         "meaning",
         "sentence_meaning",
         "sense_numbers",
+        "manual_downstep",
     }
     assert Resolved.from_dict(data).to_dict() == data
 
