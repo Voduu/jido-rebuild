@@ -6,7 +6,8 @@ and null), so json.dumps(value.to_dict()) is the payload of 4.4.
 
 - Choices: what the user chose so far for one word.
 - Decision: the next question for the user, with its options
-  (entries, readings, senses or existing notes).
+  (entries, readings, senses, existing notes, or the word whose
+  pitch is asked).
 - Resolved: the finished resolution of one word.
 - ResolveResult: what one call of the resolver returns.
 
@@ -54,28 +55,28 @@ class InvalidResolvedError(InvalidChoicesError):
 
 
 class DecisionKind(Enum):
-    """The kinds of decision, in the order they are asked.
-
-    Design doc 4.4 also names `pitch`. It belongs to a later task and
-    is not listed yet.
-    """
+    """The kinds of decision, in the order they are asked."""
 
     ENTRY = "entry"
     READING = "reading"
     SENSE = "sense"
     DUPLICATE = "duplicate"
     SENSE_FOR_SENTENCE = "sense_for_sentence"
+    PITCH = "pitch"
 
 
 # The fixed order of the decisions for one word. The duplicate check
 # comes right after the sense choice, so a word the user skips there
-# costs no sentence-sense question.
+# costs no sentence-sense question. The pitch decision comes last
+# (design doc 4.3): it depends only on the reading, and a word
+# skipped as a duplicate never reaches it.
 DECISION_ORDER: tuple[DecisionKind, ...] = (
     DecisionKind.ENTRY,
     DecisionKind.READING,
     DecisionKind.SENSE,
     DecisionKind.DUPLICATE,
     DecisionKind.SENSE_FOR_SENTENCE,
+    DecisionKind.PITCH,
 )
 
 
@@ -96,6 +97,22 @@ class DuplicateChoice(Enum):
     CONTINUE = "continue"
 
 
+class PitchChoice(Enum):
+    """The user's skip at the pitch prompt, when it is stored.
+
+    Unlike the skip of the other decisions, it does not end the
+    word: the card is made with a skipped pitch (design doc 4.3), so
+    the skip is stored as the pitch choice and not as the skip
+    marker. A downstep the user entered is stored as its number.
+    """
+
+    SKIP = "skip"
+
+
+# The stored pitch choice: an entered downstep, or the pitch skip.
+DownstepChoice = int | PitchChoice
+
+
 class Status(Enum):
     """The status of a resolve call (design doc 4.4)."""
 
@@ -103,6 +120,11 @@ class Status(Enum):
     RESOLVED = "resolved"
     NO_MATCH = "no_match"
     SKIPPED = "skipped"
+
+
+# The lowest downstep: 0 is heiban (design doc 7). The highest is the
+# reading's mora count, which depends on the word.
+LOWEST_DOWNSTEP = 0
 
 
 # ---------------------------------------------------------------------
@@ -120,8 +142,11 @@ class Choices:
 
     The sense choice is `senses`: one or more sense numbers.
     `duplicate` holds "continue" once the user chose to make the card
-    despite a duplicate. `skipped_at` is the skip marker: the kind of
-    the decision the user skipped.
+    despite a duplicate. `downstep` holds the downstep the user
+    entered at the pitch prompt, or PitchChoice.SKIP when the user
+    skipped the pitch. `skipped_at` is the skip marker: the kind of
+    the decision the user skipped, which ends the word (never the
+    pitch decision, whose skip is stored in `downstep`).
     """
 
     entry_id: int | None = None
@@ -129,6 +154,7 @@ class Choices:
     senses: SenseNumbers | None = None
     duplicate: DuplicateChoice | None = None
     sentence_sense: int | None = None
+    downstep: DownstepChoice | None = None
     skipped_at: DecisionKind | None = None
 
     def choice_for(self, kind: DecisionKind) -> object:
@@ -141,6 +167,8 @@ class Choices:
             return self.senses
         if kind is DecisionKind.DUPLICATE:
             return self.duplicate
+        if kind is DecisionKind.PITCH:
+            return self.downstep
         return self.sentence_sense
 
     def has_user_choice(self) -> bool:
@@ -162,6 +190,8 @@ class Choices:
             return replace(self, senses=None)
         if kind is DecisionKind.DUPLICATE:
             return replace(self, duplicate=None)
+        if kind is DecisionKind.PITCH:
+            return replace(self, downstep=None)
         return replace(self, sentence_sense=None)
 
     def to_dict(self) -> JsonObject:
@@ -181,6 +211,8 @@ class Choices:
             result["duplicate"] = self.duplicate.value
         if self.sentence_sense is not None:
             result["sentence_sense"] = self.sentence_sense
+        if self.downstep is not None:
+            result["downstep"] = downstep_to_json(self.downstep)
         if self.skipped_at is not None:
             result["skipped_at"] = self.skipped_at.value
         return result
@@ -204,6 +236,7 @@ class Choices:
             senses=optional_numbers(data, "senses"),
             duplicate=optional_member(data, "duplicate", DuplicateChoice),
             sentence_sense=optional_number(data, "sentence_sense"),
+            downstep=optional_downstep(data, "downstep"),
             skipped_at=optional_member(data, "skipped_at", DecisionKind),
         )
 
@@ -223,6 +256,7 @@ CHOICES_KEYS = frozenset(
         "senses",
         "duplicate",
         "sentence_sense",
+        "downstep",
         "skipped_at",
     }
 )
@@ -239,6 +273,7 @@ RESOLVED_KEYS = frozenset(
         "meaning",
         "sentence_meaning",
         "sense_numbers",
+        "manual_downstep",
     }
 )
 
@@ -318,6 +353,34 @@ def optional_numbers(data: JsonObject, key: str) -> SenseNumbers | None:
             message = f"{key!r} must hold numbers, not {item!r}"
             raise InvalidChoicesError(message)
     return tuple(value)
+
+
+def optional_downstep(data: JsonObject, key: str) -> DownstepChoice | None:
+    """Return the pitch choice under the key, or None when absent.
+
+    The choice is a number (not a boolean) or the text "skip". The
+    range of the number depends on the reading, so the resolver
+    checks it.
+    """
+    value = data.get(key)
+    if value is None:
+        return None
+    if is_number(value):
+        return value
+    if value == PitchChoice.SKIP.value:
+        return PitchChoice.SKIP
+    message = (
+        f"{key!r} must be a number or {PitchChoice.SKIP.value!r}, "
+        f"not {value!r}"
+    )
+    raise InvalidChoicesError(message)
+
+
+def downstep_to_json(downstep: DownstepChoice) -> int | str:
+    """Return a pitch choice as JSON: a number or "skip"."""
+    if isinstance(downstep, PitchChoice):
+        return downstep.value
+    return downstep
 
 
 def optional_member[EnumType: Enum](
@@ -479,7 +542,48 @@ class DuplicateOption:
         )
 
 
-Option = EntryOption | ReadingOption | SenseOption | DuplicateOption
+@dataclass(frozen=True, slots=True)
+class PitchOption:
+    """The word whose pitch the pitch prompt asks (design doc 4.3).
+
+    The pitch decision has this one option. `typed_form` and
+    `reading` name the word, and `max_downstep` is the highest
+    number the user may enter: the reading's mora count, where the
+    downstep falls on the last mora (odaka). The answer is a whole
+    number from 0 to `max_downstep`, or skip. Like the duplicate
+    options, the option is shown, not chosen.
+    """
+
+    typed_form: str
+    reading: str
+    max_downstep: int
+
+    @property
+    def value(self) -> int:
+        """Return the highest downstep the answer may be."""
+        return self.max_downstep
+
+    def to_dict(self) -> JsonObject:
+        """Return the option as a JSON object."""
+        return {
+            "typed_form": self.typed_form,
+            "reading": self.reading,
+            "max_downstep": self.max_downstep,
+        }
+
+    @classmethod
+    def from_dict(cls, data: JsonObject) -> "PitchOption":
+        """Build the option from the object to_dict() returns."""
+        return cls(
+            typed_form=data["typed_form"],
+            reading=data["reading"],
+            max_downstep=data["max_downstep"],
+        )
+
+
+Option = (
+    EntryOption | ReadingOption | SenseOption | DuplicateOption | PitchOption
+)
 
 # The option type each decision kind lists.
 OPTION_TYPE_FOR_KIND: dict[DecisionKind, type[Option]] = {
@@ -488,6 +592,7 @@ OPTION_TYPE_FOR_KIND: dict[DecisionKind, type[Option]] = {
     DecisionKind.SENSE: SenseOption,
     DecisionKind.DUPLICATE: DuplicateOption,
     DecisionKind.SENSE_FOR_SENTENCE: SenseOption,
+    DecisionKind.PITCH: PitchOption,
 }
 
 # The value a `suggested` field can hold: an entry id or a sense
@@ -591,6 +696,11 @@ class Resolved:
     by " / " (SENSE_SEPARATOR).
     `sentence_meaning` holds the glosses of the sentence sense.
     `sense_numbers` always holds at least one sense number.
+    `manual_downstep` is the downstep the user entered at the pitch
+    prompt. It is None when the prompt was not asked (a pitch row was
+    found, or no pitch check was given) and when the user skipped
+    it; a skip is not stored, so the same word asks again on a later
+    run (design doc 4.3).
 
     The pitch and notes fields of 4.4 are in CardData
     (jido.cards.card_data), which is built from a Resolved.
@@ -602,6 +712,7 @@ class Resolved:
     meaning: str
     sentence_meaning: str
     sense_numbers: SenseNumbers
+    manual_downstep: int | None = None
 
     def to_dict(self) -> JsonObject:
         """Return the resolution as a JSON object."""
@@ -612,6 +723,7 @@ class Resolved:
             "meaning": self.meaning,
             "sentence_meaning": self.sentence_meaning,
             "sense_numbers": list(self.sense_numbers),
+            "manual_downstep": self.manual_downstep,
         }
 
     @classmethod
@@ -622,7 +734,10 @@ class Resolved:
         /generate), so every value is checked with the readers that
         Choices.from_dict uses. A missing key, null, or a value of the
         wrong type, an unknown key, or an empty `sense_numbers` raises
-        InvalidResolvedError.
+        InvalidResolvedError. `manual_downstep` is the exception: it
+        may be null or absent (no manual downstep), and a negative
+        number is refused. Its upper bound depends on the reading's
+        mora count, which build_card_data checks.
         """
         if not isinstance(data, dict):
             message = f"the resolved value must be an object, not {data!r}"
@@ -645,12 +760,28 @@ class Resolved:
                 meaning=required_text(data, "meaning"),
                 sentence_meaning=required_text(data, "sentence_meaning"),
                 sense_numbers=sense_numbers,
+                manual_downstep=checked_manual_downstep(data),
             )
         except InvalidResolvedError:
             raise
         except InvalidChoicesError as error:
             # The readers raise the base class; name the payload.
             raise InvalidResolvedError(str(error)) from error
+
+
+def checked_manual_downstep(data: JsonObject) -> int | None:
+    """Return the manual downstep of a resolved object, or None.
+
+    A number below LOWEST_DOWNSTEP raises InvalidResolvedError.
+    """
+    downstep = optional_number(data, "manual_downstep")
+    if downstep is not None and downstep < LOWEST_DOWNSTEP:
+        message = (
+            f"'manual_downstep' must be {LOWEST_DOWNSTEP} or more, "
+            f"not {downstep}"
+        )
+        raise InvalidResolvedError(message)
+    return downstep
 
 
 # ---------------------------------------------------------------------

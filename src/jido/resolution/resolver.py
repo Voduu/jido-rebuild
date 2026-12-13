@@ -1,8 +1,8 @@
 """The resolver: a typed word plus the choices so far (design 4.4).
 
 resolve() runs the lookup chain and walks the decisions in their
-fixed order: entry, reading, sense, duplicate, sentence sense. At
-each one:
+fixed order: entry, reading, sense, duplicate, sentence sense,
+pitch. At each one:
 
 - with several options, the user's stored choice is used, or the
   decision is returned when there is none yet;
@@ -11,6 +11,13 @@ each one:
 
 The duplicate decision (design doc 4.6) appears only when an existing
 note matches the card; its answer is skip or continue.
+
+The pitch decision (design doc 4.3, item 4) appears only when the
+caller passes a PitchCheck and it finds no pitch row for the chosen
+reading; its answer is a downstep from 0 to the mora count, or skip.
+A pitch skip does not end the word: the card is made with a skipped
+pitch. The check is passed in, so this shared module does not import
+the Japanese pitch code; jido.cards.pitch provides it.
 
 A word with no decision left is resolved. The resolver does no I/O
 and keeps no state between calls: the caller sends the choices with
@@ -24,6 +31,7 @@ not the next one.
 """
 
 from dataclasses import dataclass, replace
+from typing import Protocol
 
 from ..lookup.chain import find_word_matches
 from ..lookup.index import LookupIndexes
@@ -32,6 +40,7 @@ from ..lookup.ordering import is_common_entry
 from ..lookup.readings import offered_readings
 from .decisions import (
     DECISION_ORDER,
+    LOWEST_DOWNSTEP,
     SENSE_SEPARATOR,
     Choices,
     Decision,
@@ -41,6 +50,8 @@ from .decisions import (
     Extra,
     InvalidChoicesError,
     Option,
+    PitchChoice,
+    PitchOption,
     ReadingOption,
     Resolved,
     ResolveResult,
@@ -56,6 +67,21 @@ from .duplicates import (
 
 # The first gloss shown at the entry prompt, when a sense has none.
 NO_GLOSS = ""
+
+
+class PitchCheck(Protocol):
+    """Anything that tells whether a word needs the pitch prompt."""
+
+    def max_manual_downstep(
+        self, entry_id: int, typed_form: str, reading: str
+    ) -> int | None:
+        """Return the highest downstep the user may enter, or None.
+
+        None means the pitch data has a row for the word, so no
+        prompt is needed. Otherwise the result is the reading's mora
+        count, the highest downstep (odaka).
+        """
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +111,7 @@ def resolve(
     indexes: LookupIndexes,
     lookup: DeckLookup,
     regenerating_note_id: int | None = None,
+    pitch_check: PitchCheck | None = None,
 ) -> ResolveResult:
     """Return the next decision for the word, or its final result.
 
@@ -92,6 +119,8 @@ def resolve(
     the module docstring for how `choices` are used. `lookup` finds
     the existing notes for the duplicate check, and the note with id
     `regenerating_note_id` is left out of it (design doc 4.6).
+    `pitch_check` decides whether the pitch prompt is asked; without
+    one, it never is.
     """
     check_choice_shapes(choices)
     matches = matches_with_readings(find_word_matches(word, indexes))
@@ -119,9 +148,14 @@ def resolve(
     sentence_sense = choose_sentence_sense(selection.selected, choices)
     if isinstance(sentence_sense, ResolveResult):
         return sentence_sense
+    downstep = choose_downstep(match, reading, choices, pitch_check)
+    if isinstance(downstep, ResolveResult):
+        return downstep
     reject_unused_skip(choices)
     return ResolveResult.resolved_as(
-        resolved_with_senses(match, reading, selection, sentence_sense)
+        resolved_with_senses(
+            match, reading, selection, sentence_sense, downstep
+        )
     )
 
 
@@ -232,15 +266,49 @@ def choose_sentence_sense(
     return selected[0]
 
 
+def choose_downstep(
+    match: Match,
+    reading: str,
+    choices: Choices,
+    pitch_check: PitchCheck | None,
+) -> int | None | ResolveResult:
+    """Return the manual downstep, or the pitch decision.
+
+    The result is None when no prompt is needed (no check given, or
+    a pitch row was found) and when the user skipped the pitch. A
+    stored pitch choice is refused when the prompt is not asked, and
+    a stored downstep outside 0 to the mora count is refused.
+    """
+    max_downstep = None
+    if pitch_check is not None:
+        max_downstep = pitch_check.max_manual_downstep(
+            int(match.entry.id), match.typed_form, reading
+        )
+    if max_downstep is None:
+        if choices.downstep is not None:
+            message = (
+                "a 'downstep' choice was stored, but this word needs no "
+                "pitch prompt"
+            )
+            raise InvalidChoicesError(message)
+        return None
+    if choices.downstep is None:
+        option = PitchOption(match.typed_form, reading, max_downstep)
+        return ask(DecisionKind.PITCH, (option,), choices)
+    if choices.downstep is PitchChoice.SKIP:
+        return None
+    return chosen_downstep(choices.downstep, max_downstep)
+
+
 def go_back(choices: Choices) -> Choices:
     """Return the choices without the user's latest choice.
 
     A skip marker is the latest choice when it is set. Otherwise the
     latest choice is the last one set in the fixed order (entry,
-    reading, sense, duplicate, sentence sense). Automatic choices are
-    never stored, so they are never removed. Empty choices come back
-    unchanged. The choices belong to one word, so going back never
-    reaches the previous word.
+    reading, sense, duplicate, sentence sense, pitch). Automatic
+    choices are never stored, so they are never removed. Empty
+    choices come back unchanged. The choices belong to one word, so
+    going back never reaches the previous word.
     """
     if choices.skipped_at is not None:
         return replace(choices, skipped_at=None)
@@ -379,6 +447,17 @@ def chosen_senses(
     return tuple(option for option in options if option.number in numbers)
 
 
+def chosen_downstep(downstep: int, max_downstep: int) -> int:
+    """Return the stored downstep when it is in the allowed range."""
+    if not LOWEST_DOWNSTEP <= downstep <= max_downstep:
+        message = (
+            f"downstep {downstep} is not from {LOWEST_DOWNSTEP} to "
+            f"{max_downstep}"
+        )
+        raise InvalidChoicesError(message)
+    return downstep
+
+
 def chosen_sentence_sense(
     selected: tuple[SenseOption, ...], number: int
 ) -> SenseOption:
@@ -401,8 +480,16 @@ def chosen_sentence_sense(
 def check_choice_shapes(choices: Choices) -> None:
     """Refuse choices that cannot be right for any word.
 
-    The sense numbers are not empty and do not repeat.
+    The sense numbers are not empty and do not repeat, and the skip
+    marker never names the pitch decision: a pitch skip is stored as
+    the pitch choice, because it does not end the word.
     """
+    if choices.skipped_at is DecisionKind.PITCH:
+        message = (
+            "the skip marker cannot name 'pitch'; a pitch skip is "
+            f"stored as 'downstep': {PitchChoice.SKIP.value!r}"
+        )
+        raise InvalidChoicesError(message)
     if choices.senses is not None:
         if not choices.senses:
             message = "the sense choice holds no sense number"
@@ -459,8 +546,13 @@ def resolved_with_senses(
     reading: str,
     selection: SenseSelection,
     sentence_sense: SenseOption,
+    manual_downstep: int | None,
 ) -> Resolved:
-    """Return the resolution for dictionary senses (design doc 5.1)."""
+    """Return the resolution for dictionary senses (design doc 5.1).
+
+    `manual_downstep` is the downstep entered at the pitch prompt, or
+    None when it was not asked or was skipped.
+    """
     return Resolved(
         user_input=match.typed_form,
         entry_id=int(match.entry.id),
@@ -468,4 +560,5 @@ def resolved_with_senses(
         meaning=selection.card_meaning,
         sentence_meaning=sentence_sense.meaning,
         sense_numbers=selection.sense_numbers,
+        manual_downstep=manual_downstep,
     )

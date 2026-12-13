@@ -19,21 +19,24 @@ from typing import Protocol
 
 from ..lookup.index import LookupIndexes
 from .decisions import (
+    LOWEST_DOWNSTEP,
     Choices,
     Decision,
     DecisionKind,
     DuplicateChoice,
     Extra,
+    PitchChoice,
+    PitchOption,
     ResolveResult,
     SenseNumbers,
     Status,
     is_number,
 )
 from .duplicates import DeckLookup, RunCards, combine_lookups
-from .resolver import go_back, resolve
+from .resolver import PitchCheck, go_back, resolve
 
-# The value of a choice: an entry id or a sentence sense number, a
-# reading, or the sense numbers of the sense decision.
+# The value of a choice: an entry id, a sentence sense number or a
+# downstep, a reading, or the sense numbers of the sense decision.
 AnswerValue = int | str | SenseNumbers
 
 
@@ -114,6 +117,7 @@ def resolve_word(
     lookup: DeckLookup,
     run_cards: RunCards | None = None,
     regenerating_note_id: int | None = None,
+    pitch_check: PitchCheck | None = None,
 ) -> ResolveResult:
     """Resolve one word, asking the front end at each decision.
 
@@ -122,7 +126,9 @@ def resolve_word(
     duplicate check. A resolved card is added to `run_cards`. Pass
     the same RunCards for every word of a run; without one, the word
     is checked against the deck only. The note with id
-    `regenerating_note_id` is left out of the check.
+    `regenerating_note_id` is left out of the check. `pitch_check`
+    decides whether the pitch prompt is asked; without one, it never
+    is.
 
     Returns the first result that is not needs_decision: resolved,
     no_match or skipped.
@@ -133,7 +139,12 @@ def resolve_word(
     choices = Choices()
     while True:
         result = resolve(
-            word, choices, indexes, all_notes, regenerating_note_id
+            word,
+            choices,
+            indexes,
+            all_notes,
+            regenerating_note_id,
+            pitch_check,
         )
         if result.status is not Status.NEEDS_DECISION:
             if result.resolved is not None:
@@ -167,8 +178,10 @@ def apply_answer(
 
     Back removes the latest user choice (go_back), skip sets the skip
     marker to the decision's kind, continue becomes the duplicate
-    choice, and a choice is stored under the decision's kind. An
-    answer check_answer refuses raises AnswerError.
+    choice, and a choice is stored under the decision's kind. Skip
+    at the pitch decision is the exception: it is stored as the
+    pitch choice, because a skipped pitch still makes a card (design
+    doc 4.3). An answer check_answer refuses raises AnswerError.
     """
     reason = check_answer(decision, answer)
     if reason is not None:
@@ -177,6 +190,8 @@ def apply_answer(
     if answer.action is AnswerAction.BACK:
         return go_back(choices)
     if answer.action is AnswerAction.SKIP:
+        if decision.kind is DecisionKind.PITCH:
+            return replace(choices, downstep=PitchChoice.SKIP)
         return replace(choices, skipped_at=decision.kind)
     if answer.action is AnswerAction.CONTINUE:
         return replace(choices, duplicate=DuplicateChoice.CONTINUE)
@@ -200,6 +215,8 @@ def store_choice(
     assert isinstance(value, int)
     if decision.kind is DecisionKind.ENTRY:
         return replace(choices, entry_id=value)
+    if decision.kind is DecisionKind.PITCH:
+        return replace(choices, downstep=value)
     return replace(choices, sentence_sense=value)
 
 
@@ -257,6 +274,8 @@ def choice_problem(decision: Decision, answer: Answer) -> str | None:
         )
     if decision.kind is DecisionKind.SENSE:
         return sense_numbers_problem(decision, answer.value)
+    if decision.kind is DecisionKind.PITCH:
+        return downstep_problem(decision, answer.value)
     type_reason = value_type_problem(decision.kind, answer.value)
     if type_reason is not None:
         return type_reason
@@ -302,6 +321,35 @@ def sense_numbers_problem(
         if reason is not None:
             return reason
     return None
+
+
+def downstep_problem(
+    decision: Decision, value: AnswerValue | None
+) -> str | None:
+    """Return why the downstep cannot be chosen, or None.
+
+    The value is a whole number (not a boolean) from 0 to the
+    option's max_downstep, the reading's mora count.
+    """
+    if not is_number(value):
+        return f"the downstep must be a whole number, not {value!r}"
+    # is_number has made sure the value is an int.
+    assert isinstance(value, int)
+    max_downstep = pitch_option(decision).max_downstep
+    if not LOWEST_DOWNSTEP <= value <= max_downstep:
+        return (
+            f"the downstep must be from {LOWEST_DOWNSTEP} to "
+            f"{max_downstep}, not {value}"
+        )
+    return None
+
+
+def pitch_option(decision: Decision) -> PitchOption:
+    """Return the one option of a pitch decision."""
+    option = decision.options[0]
+    # The resolver builds a pitch decision with one PitchOption.
+    assert isinstance(option, PitchOption)
+    return option
 
 
 # The word that names a value in a reason, for each decision kind.
