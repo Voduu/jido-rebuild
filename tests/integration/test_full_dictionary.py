@@ -50,9 +50,12 @@ FURIGANA_FILE_NAME = "JmdictFurigana.json"
 ACCENTS_FILE_NAME = "accents.txt"
 ACCENTS_ENCODING = "utf-8-sig"
 
-# Design doc 7: entries with a common written form that has no pitch
-# row while another form with the same reading has one.
-DESIGN_ROWLESS_COMMON_COUNT = 128
+# Design doc 7 ("Measurements"): entries with a common written form
+# that has no pitch row while another form with the same reading has
+# one. The first counts only kanji texts as written forms; the second
+# also counts kana spellings.
+DESIGN_ROWLESS_KANJI_TEXTS_COUNT = 58
+DESIGN_ROWLESS_KANJI_AND_KANA_TEXTS_COUNT = 16_940
 # ゴミ箱 is the design's example of such an entry.
 GOMIBAKO_ID = "1005010"
 
@@ -167,9 +170,10 @@ def test_every_furigana_row_round_trips(full_furigana: FuriganaIndex) -> None:
 def test_rowless_common_form_counts(
     full_dictionary: Dictionary, full_pitch: PitchIndex
 ) -> None:
-    # Reports both readings of "written form" next to the design's
-    # figure (run with -s to see them). The count is not pinned, so
-    # a refresh does not fail the run; ゴミ箱 must be among them.
+    # Reports both readings of "written form", each next to the
+    # design's figure (run with -s to see them). The counts are not
+    # pinned, so a refresh does not fail the run; ゴミ箱 must be
+    # among them.
     kanji_only = find_rowless_common_form_entries(
         full_dictionary, full_pitch, KANJI_TEXTS_ONLY
     )
@@ -177,9 +181,11 @@ def test_rowless_common_form_counts(
         full_dictionary, full_pitch, KANJI_AND_KANA_TEXTS
     )
     print(
-        f"\nrowless common forms (design: {DESIGN_ROWLESS_COMMON_COUNT}): "
-        f"kanji texts only {len(kanji_only)}, "
-        f"kanji and kana texts {len(kanji_and_kana)}"
+        f"\nrowless common forms: "
+        f"kanji texts only {len(kanji_only)} "
+        f"(design: {DESIGN_ROWLESS_KANJI_TEXTS_COUNT}), "
+        f"kanji and kana texts {len(kanji_and_kana)} "
+        f"(design: {DESIGN_ROWLESS_KANJI_AND_KANA_TEXTS_COUNT})"
     )
     assert GOMIBAKO_ID in kanji_only
     assert GOMIBAKO_ID in kanji_and_kana
