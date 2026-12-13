@@ -9,9 +9,11 @@ CardSources.
 Pitch follows the four-step lookup of design doc 7. When the lookup
 finds nothing, a downstep the user entered at the manual prompt is
 used if given; otherwise the pitch is skipped, which gives Pitch
-Type 0 and an empty Pitch Accent field, and the log records the
-data gap as "no data found". The manual prompt itself is
-a decision request and is built elsewhere.
+Type 0 and an empty Pitch Accent field. The manual prompt comes
+before this point, so a pitch without a value is one the user
+skipped, and the log records it with the skipped mark as
+"– Pitch accent (no data found, skipped)" (design doc 12.1). The
+manual prompt itself is a decision request and is built elsewhere.
 
 The Meaning field is Resolved.meaning HTML-escaped (design doc
 5.1): &, < and > are escaped and quote marks are left as typed, the
@@ -23,11 +25,11 @@ from dataclasses import dataclass
 
 from ..kana import reading_to_kana
 from ..lookup.index import LookupIndexes
-from ..lookup.jmdict import Dictionary, Sense
+from ..lookup.jmdict import Dictionary, Entry, Sense
 from ..resolution.decisions import JsonObject, Resolved
 from .furigana import (
     DONE_MARK,
-    FAILED_MARK,
+    NOT_APPLICABLE_MARK,
     FuriganaIndex,
     FuriganaStatus,
     StepOutcome,
@@ -152,12 +154,20 @@ def build_card_data(
     downstep the user entered at the manual prompt, used only when
     the pitch lookup finds nothing.
 
+    The reading must be one of the entry's kana texts, spelled
+    exactly so; furigana, pitch and the mora count all depend on it.
+    A Resolved from the add-on (Resolved.from_dict) has only its
+    types checked, so this is where a wrong reading is caught.
+
     Raises KeyError when the entry id is not in the dictionary, and
-    ValueError when a manual downstep is given although the lookup
-    found a row, when it does not fit the reading's mora count, or
-    when max_meanings is below 1.
+    ValueError when the reading is not one of the entry's kana
+    texts, when a chosen sense number is not a sense of the entry,
+    when a manual downstep is given although the lookup found a row,
+    when it does not fit the reading's mora count, or when
+    max_meanings is below 1.
     """
     entry = sources.dictionary.entry(str(resolved.entry_id))
+    check_reading(entry, resolved.reading)
     senses = chosen_senses(entry.senses, resolved.sense_numbers)
     expression = resolved.user_input
     reading = resolved.reading
@@ -190,6 +200,22 @@ def build_card_data(
     )
 
 
+def check_reading(entry: Entry, reading: str) -> None:
+    """Raise ValueError when the reading is not an entry kana text.
+
+    The comparison is exact: a katakana spelling of a hiragana
+    reading is another text, and the prompts only offer the entry's
+    own kana texts.
+    """
+    readings = [kana.text for kana in entry.kana]
+    if reading not in readings:
+        message = (
+            f"entry {entry.id} has no reading {reading!r}; "
+            f"its readings are {readings}"
+        )
+        raise ValueError(message)
+
+
 def chosen_senses(
     senses: tuple[Sense, ...], sense_numbers: tuple[int, ...]
 ) -> tuple[Sense, ...]:
@@ -218,14 +244,19 @@ SKIPPED_PITCH_ACCENT = ""
 # other marks are shared with the furigana step.
 MANUAL_MARK = "✎"
 
+# Design doc 12.1 gives one mark, –, to a step skipped by the user
+# and to a step that does not apply; the furigana step names it for
+# the second use.
+SKIPPED_MARK = NOT_APPLICABLE_MARK
+
 # Log wordings, the text after the step name (design doc 12.3). A
 # row found for the typed form gets a bare "✓ Pitch accent", and a
-# pitch with no row and no manual value "✗ Pitch accent (no data
-# found)", the furigana step's wording for its data gap.
+# pitch with no row and no manual value "– Pitch accent (no data
+# found, skipped)": the user saw the manual prompt and skipped it.
 FOUND_WORDING = ""
 FALLBACK_WORDING = "from {form}"
 MANUAL_WORDING = "entered manually"
-NO_DATA_WORDING = "no data found"
+SKIPPED_WORDING = "no data found, skipped"
 
 
 def pitch_result(
@@ -264,7 +295,7 @@ def pitch_result(
         type=SKIPPED_PITCH_TYPE,
         manual=False,
         source=None,
-        step=StepOutcome(FAILED_MARK, NO_DATA_WORDING),
+        step=StepOutcome(SKIPPED_MARK, SKIPPED_WORDING),
     )
 
 

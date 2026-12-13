@@ -24,11 +24,13 @@ from jido.cards.card_data import (
     MANUAL_MARK,
     POS_END,
     POS_START,
+    SKIPPED_MARK,
     SKIPPED_PITCH_ACCENT,
     SKIPPED_PITCH_TYPE,
     CardData,
     CardSources,
     build_card_data,
+    check_reading,
     chosen_senses,
     notes_field,
 )
@@ -327,11 +329,74 @@ def test_skipped_pitch_is_not_manual_and_has_no_source(
     assert card.pitch_source is None
 
 
-def test_skipped_pitch_log_step_is_a_data_gap(sources: CardSources) -> None:
-    # Logged as "✗ Pitch accent (no data found)".
+def test_skipped_pitch_log_step_has_the_skipped_mark(
+    sources: CardSources,
+) -> None:
+    # Logged as "– Pitch accent (no data found, skipped)": the user
+    # skipped the manual prompt, so it is not a failure (12.1).
     assert beer(sources).pitch_step == StepOutcome(
+        "–", "no data found, skipped"
+    )
+
+
+def test_skipped_pitch_mark_is_not_the_failed_mark(
+    sources: CardSources,
+) -> None:
+    assert beer(sources).pitch_step.mark != FAILED_MARK
+
+
+def test_skipped_mark_is_the_dash() -> None:
+    assert SKIPPED_MARK == "–"
+
+
+def test_skipped_pitch_keeps_the_furigana_step(sources: CardSources) -> None:
+    # Only the pitch step changes; 麦酒 has no furigana row here and
+    # stays a furigana data gap.
+    assert beer(sources).furigana_step == StepOutcome(
         FAILED_MARK, "no data found"
     )
+
+
+# A row whose downstep is larger than the reading's mora count is
+# skipped by the lookup (design doc 7), so the card goes the way of
+# a word without a row: the manual downstep, or a skipped pitch.
+def with_route_row(sources: CardSources, downstep: int) -> CardSources:
+    pitch = PitchIndex(
+        downsteps=MappingProxyType({("ルート", ""): downstep}),
+        row_count=1,
+    )
+    return dataclasses.replace(sources, pitch=pitch)
+
+
+def test_out_of_range_row_gives_a_skipped_pitch(sources: CardSources) -> None:
+    # ルート has three morae, so a downstep of 4 does not fit.
+    card = route(with_route_row(sources, 4))
+    assert card.pitch_type == SKIPPED_PITCH_TYPE
+    assert card.pitch_accent == SKIPPED_PITCH_ACCENT
+    assert card.pitch_source is None
+    assert card.pitch_step == StepOutcome("–", "no data found, skipped")
+
+
+def test_out_of_range_row_takes_a_manual_downstep(
+    sources: CardSources,
+) -> None:
+    # The skipped row counts as missing, so a manual value is allowed.
+    card = build(
+        with_route_row(sources, 4),
+        "ルート",
+        ROUTE_ID,
+        "ルート",
+        manual_downstep=1,
+    )
+    assert card.pitch_manual is True
+    assert card.pitch_type == 2
+
+
+def test_row_equal_to_the_mora_count_is_used(sources: CardSources) -> None:
+    # Odaka: the downstep is on the last mora, which still fits.
+    card = route(with_route_row(sources, 3))
+    assert card.pitch_type == 4
+    assert card.pitch_source == "ルート"
 
 
 # ---------------------------------------------------------------------
@@ -654,6 +719,96 @@ def test_build_with_an_unknown_sense_number_raises(
 
 
 # ---------------------------------------------------------------------
+# The reading check
+# ---------------------------------------------------------------------
+
+
+def test_second_reading_of_the_entry_is_accepted(
+    sources: CardSources,
+) -> None:
+    # 麦酒 lists ばくしゅ and ビール.
+    card = build(sources, "麦酒", BEER_ID, "ばくしゅ")
+    assert card.reading == "ばくしゅ"
+
+
+def test_reading_outside_the_entry_raises(sources: CardSources) -> None:
+    with pytest.raises(ValueError, match="no reading 'べんきょ'"):
+        build(sources, "ゴミ箱", GOMIBAKO_ID, "べんきょ")
+
+
+def test_reading_error_names_the_entry_id(sources: CardSources) -> None:
+    with pytest.raises(ValueError, match="entry 1005010 "):
+        build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみ")
+
+
+def test_reading_error_lists_the_entry_readings(
+    sources: CardSources,
+) -> None:
+    with pytest.raises(ValueError) as caught:
+        build(sources, "麦酒", BEER_ID, "びいる")
+    assert "['ばくしゅ', 'ビール']" in str(caught.value)
+
+
+def test_reading_in_the_other_script_raises(sources: CardSources) -> None:
+    # The check is exact: ゴミバコ is not the entry's ごみばこ.
+    with pytest.raises(ValueError, match="no reading 'ゴミバコ'"):
+        build(sources, "ゴミ箱", GOMIBAKO_ID, "ゴミバコ")
+
+
+def test_hiragana_spelling_of_a_katakana_reading_raises(
+    sources: CardSources,
+) -> None:
+    with pytest.raises(ValueError, match="no reading 'びーる'"):
+        build(sources, "麦酒", BEER_ID, "びーる")
+
+
+def test_empty_reading_raises(sources: CardSources) -> None:
+    with pytest.raises(ValueError, match="no reading ''"):
+        build(sources, "ゴミ箱", GOMIBAKO_ID, "")
+
+
+def test_reading_of_another_entry_raises(sources: CardSources) -> None:
+    # ひらく is 開く's reading, not ゴミ箱's.
+    with pytest.raises(ValueError, match="no reading 'ひらく'"):
+        build(sources, "ゴミ箱", GOMIBAKO_ID, "ひらく")
+
+
+def test_reading_with_extra_space_raises(sources: CardSources) -> None:
+    with pytest.raises(ValueError, match="no reading"):
+        build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみばこ ")
+
+
+def test_reading_is_checked_before_the_senses(sources: CardSources) -> None:
+    # Both are wrong; the reading error comes first.
+    with pytest.raises(ValueError, match="no reading"):
+        build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみ", sense_numbers=(2,))
+
+
+def test_unknown_entry_raises_key_error_before_the_reading_check(
+    sources: CardSources,
+) -> None:
+    with pytest.raises(KeyError):
+        build(sources, "ゴミ箱", NOT_AN_ENTRY_ID, "べんきょ")
+
+
+def test_wrong_reading_from_a_dict_raises(sources: CardSources) -> None:
+    # The review's case: the add-on sends a reading that from_dict
+    # accepts, since it checks types only.
+    data = resolved("勉強", GOMIBAKO_ID, "ごみばこ").to_dict()
+    data["reading"] = "べんきょ"
+    with pytest.raises(ValueError, match="no reading 'べんきょ'"):
+        build_card_data(Resolved.from_dict(data), sources, CAP)
+
+
+def test_check_reading_accepts_every_kana_text(
+    jmdict_extract: Dictionary,
+) -> None:
+    entry = jmdict_extract.entry(str(BEER_ID))
+    for kana_form in entry.kana:
+        check_reading(entry, kana_form.text)
+
+
+# ---------------------------------------------------------------------
 # The Meaning field
 # ---------------------------------------------------------------------
 
@@ -761,7 +916,10 @@ def test_to_dict_of_a_skipped_card(sources: CardSources) -> None:
     assert data["pitch_type"] == 0
     assert data["pitch_manual"] is False
     assert data["pitch_source"] is None
-    assert data["pitch_step"] == {"mark": "✗", "wording": "no data found"}
+    assert data["pitch_step"] == {
+        "mark": "–",
+        "wording": "no data found, skipped",
+    }
 
 
 def test_to_dict_carries_the_escaped_meaning(sources: CardSources) -> None:

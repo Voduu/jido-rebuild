@@ -32,6 +32,12 @@ dictionary (design doc 7):
 - Every row the pitch fallback returns is in the file, read without
   load_pitch.
 
+The seventh runs over the same pairs:
+
+- No match lookup_pitch returns has a downstep above the mora count
+  of its reading. The file has one such row (言論機関 げんろんきかん
+  8, seven morae), which the lookup must skip.
+
 measure_pitch_coverage counts the lookups each step of lookup_pitch
 answers, and those that find no row.
 
@@ -51,7 +57,9 @@ from jido.cards.pitch import (
     empty_reading_row,
     lookup_pitch,
     reading_row,
+    usable,
 )
+from jido.cards.pitch_diagram import split_morae
 from jido.kana import contains_kanji, katakana_to_hiragana, reading_to_kana
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, Entry
@@ -544,11 +552,13 @@ def lookup_step(index: PitchIndex, result: PitchMatch, reading: str) -> int:
     """Return the step of lookup_pitch that gave the result.
 
     The steps with a reading come first, so a source form that has a
-    row with the reading was found by step 1 or 2; otherwise its
-    empty-reading row was used, by step 3 or 4. `used_fallback`
-    tells the typed form from a sibling.
+    usable row with the reading was found by step 1 or 2; otherwise
+    its empty-reading row was used, by step 3 or 4. A row whose
+    downstep does not fit the reading is skipped by lookup_pitch and
+    counts as missing here too. `used_fallback` tells the typed form
+    from a sibling.
     """
-    row = reading_row(index, result.source_form, reading)
+    row = usable(reading_row(index, result.source_form, reading), reading)
     if result.used_fallback:
         if row is not None:
             return SIBLING_READING_STEP
@@ -556,3 +566,59 @@ def lookup_step(index: PitchIndex, result: PitchMatch, reading: str) -> int:
     if row is not None:
         return TYPED_READING_STEP
     return TYPED_EMPTY_STEP
+
+
+# ---------------------------------------------------------------------
+# F. The downstep range check (design doc 7)
+# ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class DownstepRangeOffender:
+    """A lookup result whose downstep does not fit its reading.
+
+    `typed_form` and `reading` are the lookup's input, `source_form`
+    and `downstep` what lookup_pitch returned, and `mora_count` the
+    number of morae in the reading.
+    """
+
+    entry_id: str
+    typed_form: str
+    reading: str
+    source_form: str
+    downstep: int
+    mora_count: int
+
+
+def find_out_of_range_downsteps(
+    dictionary: Dictionary, index: PitchIndex, lookup_indexes: LookupIndexes
+) -> list[DownstepRangeOffender]:
+    """Return the lookup results whose downstep exceeds the morae.
+
+    Every written form pair (kana texts included) is looked up as
+    the typed form, as in measure_pitch_coverage. The mora count
+    comes from split_morae directly, not from the lookup's own
+    check, so the check does not test the lookup against itself.
+    Offenders come in the dictionary's order.
+    """
+    offenders = []
+    for entry in dictionary.entries:
+        for pair in written_form_readings(entry, KANJI_AND_KANA_TEXTS):
+            result = lookup_pitch(
+                index, entry, pair.text, pair.reading, lookup_indexes
+            )
+            if result is None:
+                continue
+            mora_count = len(split_morae(pair.reading))
+            if result.downstep > mora_count:
+                offenders.append(
+                    DownstepRangeOffender(
+                        entry.id,
+                        pair.text,
+                        pair.reading,
+                        result.source_form,
+                        result.downstep,
+                        mora_count,
+                    )
+                )
+    return offenders

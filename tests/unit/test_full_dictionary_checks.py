@@ -3,9 +3,12 @@
 import json
 from pathlib import Path
 
+import pytest
+import support.full_dictionary_checks as checks
 from support.full_dictionary_checks import (
     KANJI_AND_KANA_TEXTS,
     KANJI_TEXTS_ONLY,
+    DownstepRangeOffender,
     FallbackRowOffender,
     HiddenSenseOffender,
     PitchCoverage,
@@ -15,6 +18,7 @@ from support.full_dictionary_checks import (
     WrittenFormReading,
     find_fallback_row_offenders,
     find_hidden_sense_offenders,
+    find_out_of_range_downsteps,
     find_round_trip_offenders,
     find_rowless_common_form_entries,
     find_separator_offenders,
@@ -29,7 +33,7 @@ from support.made_up_jmdict import entry, reading, sense
 
 from jido.cards.furigana import FuriganaIndex, load_furigana
 from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
-from jido.cards.pitch import PitchIndex, load_pitch
+from jido.cards.pitch import PitchIndex, PitchMatch, load_pitch
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
 from jido.resolution.decisions import SENSE_SEPARATOR
@@ -731,3 +735,105 @@ def test_rowless_common_forms_count_an_empty_reading_row(
         dictionary, index, KANJI_AND_KANA_TEXTS
     )
     assert found == ["700"]
+
+
+# ---------------------------------------------------------------------
+# The downstep range check
+# ---------------------------------------------------------------------
+
+
+def test_range_check_passes_rows_that_fit(tmp_path: Path) -> None:
+    dictionary = load(tmp_path, pitch_entries())
+    index = load_pitch_rows(tmp_path, PITCH_ROWS)
+    assert (
+        find_out_of_range_downsteps(dictionary, index, indexes_of(dictionary))
+        == []
+    )
+
+
+def test_range_check_passes_a_row_the_lookup_skips(tmp_path: Path) -> None:
+    # The real 言論機関 row: lookup_pitch skips it, so no result.
+    raw = entry("800", ["言論機関"], ["げんろんきかん"], [sense(["media"])])
+    dictionary = load(tmp_path, [raw])
+    index = load_pitch_rows(tmp_path, ["言論機関\tげんろんきかん\t8,7"])
+    assert (
+        find_out_of_range_downsteps(dictionary, index, indexes_of(dictionary))
+        == []
+    )
+
+
+def test_range_check_passes_an_odaka_row(tmp_path: Path) -> None:
+    raw = entry("300", ["箸"], ["はし"], [sense(["chopsticks"])])
+    dictionary = load(tmp_path, [raw])
+    index = load_pitch_rows(tmp_path, ["箸\tはし\t2"])
+    assert (
+        find_out_of_range_downsteps(dictionary, index, indexes_of(dictionary))
+        == []
+    )
+
+
+def test_range_check_finds_a_lookup_that_returns_too_large(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A lookup without the range rule, planted in the support module,
+    # stands in for a regression in lookup_pitch.
+    def lookup_without_range_rule(
+        index: PitchIndex,
+        the_entry: object,
+        typed_form: str,
+        the_reading: str,
+        lookup_indexes: LookupIndexes,
+    ) -> PitchMatch:
+        return PitchMatch(3, typed_form, used_fallback=False)
+
+    monkeypatch.setattr(checks, "lookup_pitch", lookup_without_range_rule)
+    raw = entry("300", ["箸"], ["はし"], [sense(["chopsticks"])])
+    dictionary = load(tmp_path, [raw])
+    index = load_pitch_rows(tmp_path, [])
+    assert find_out_of_range_downsteps(
+        dictionary, index, indexes_of(dictionary)
+    ) == [
+        DownstepRangeOffender("300", "箸", "はし", "箸", 3, 2),
+        DownstepRangeOffender("300", "はし", "はし", "はし", 3, 2),
+    ]
+
+
+def test_range_check_counts_morae_not_characters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # きょう has two morae; a planted downstep of 3 is too large, and
+    # 2 is not.
+    def lookup_returning(downstep: int) -> object:
+        def lookup(*arguments: object) -> PitchMatch:
+            return PitchMatch(downstep, "今日", used_fallback=False)
+
+        return lookup
+
+    raw = entry("900", ["今日"], ["きょう"], [sense(["today"])])
+    dictionary = load(tmp_path, [raw])
+    index = load_pitch_rows(tmp_path, [])
+    monkeypatch.setattr(checks, "lookup_pitch", lookup_returning(2))
+    assert (
+        find_out_of_range_downsteps(dictionary, index, indexes_of(dictionary))
+        == []
+    )
+    monkeypatch.setattr(checks, "lookup_pitch", lookup_returning(3))
+    offenders = find_out_of_range_downsteps(
+        dictionary, index, indexes_of(dictionary)
+    )
+    assert [offender.mora_count for offender in offenders] == [2, 2]
+
+
+def test_pitch_coverage_counts_a_skipped_reading_row_as_missing(
+    tmp_path: Path,
+) -> None:
+    # ルート's row with the reading has 9, too large for three morae,
+    # so the lookup uses its empty-reading row: step 3, not step 1.
+    raw = entry("950", [], ["ルート"], [sense(["route"])])
+    dictionary = load(tmp_path, [raw])
+    index = load_pitch_rows(tmp_path, ["ルート\tルート\t9", "ルート\t\t1"])
+    coverage = measure_pitch_coverage(
+        dictionary, index, indexes_of(dictionary)
+    )
+    assert coverage.step_1_typed_reading_row == 0
+    assert coverage.step_3_typed_empty_row == 1

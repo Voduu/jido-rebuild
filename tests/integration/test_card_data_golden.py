@@ -69,6 +69,7 @@ DIV_END = "</div>"
 DONE = StepOutcome("✓", "")
 NOT_APPLICABLE = StepOutcome("–", "not applicable")
 NO_DATA = StepOutcome("✗", "no data found")
+PITCH_SKIPPED = StepOutcome("–", "no data found, skipped")
 
 ENTRY = DecisionKind.ENTRY
 READING = DecisionKind.READING
@@ -435,7 +436,7 @@ GOLDENS = [
         furigana_step=DONE,
         downstep=None,
         pitch_source=None,
-        pitch_step=NO_DATA,
+        pitch_step=PITCH_SKIPPED,
         pitch_type=0,
         labels="",
         kanji_lines=("麦: barley, wheat", "酒: sake, alcohol"),
@@ -647,7 +648,7 @@ def test_biiru_pitch_is_empty_with_type_zero(
     card = real_cards["biiru"]
     assert card.pitch_accent == ""
     assert card.pitch_type == 0
-    assert card.pitch_step == StepOutcome("✗", "no data found")
+    assert card.pitch_step == StepOutcome("–", "no data found, skipped")
 
 
 def test_golden_ids_match_the_table() -> None:
