@@ -109,6 +109,9 @@ BLOCK_KANJIDIC = made_up_kanjidic(
     }
 )
 NO_OVERRIDES: dict[str, tuple[str, ...]] = {}
+# The block's opening tag, written out here so a change to it in
+# kanji.py fails these tests.
+BLOCK_OPEN = '<div class="jido-kanji" style="margin-bottom:0.6em">'
 
 
 # ---------------------------------------------------------------------
@@ -778,20 +781,18 @@ def block(
 
 
 def test_single_kanji_block() -> None:
-    assert block("木") == '<div class="jido-kanji"><b>木</b>: theta</div>'
+    assert block("木") == BLOCK_OPEN + "<b>木</b>: theta</div>"
 
 
 def test_two_kanji_are_joined_by_a_line_break() -> None:
     assert block("川木") == (
-        '<div class="jido-kanji"><b>川</b>: zeta, eta<br>'
-        "<b>木</b>: theta</div>"
+        BLOCK_OPEN + "<b>川</b>: zeta, eta<br><b>木</b>: theta</div>"
     )
 
 
 def test_lines_follow_the_order_of_the_word() -> None:
     assert block("木川") == (
-        '<div class="jido-kanji"><b>木</b>: theta<br>'
-        "<b>川</b>: zeta, eta</div>"
+        BLOCK_OPEN + "<b>木</b>: theta<br><b>川</b>: zeta, eta</div>"
     )
 
 
@@ -802,9 +803,7 @@ def test_block_has_no_newlines() -> None:
 
 
 def test_cap_keeps_the_first_meanings() -> None:
-    assert block("山") == (
-        '<div class="jido-kanji"><b>山</b>: alpha, beta, gamma</div>'
-    )
+    assert block("山") == (BLOCK_OPEN + "<b>山</b>: alpha, beta, gamma</div>")
 
 
 @pytest.mark.parametrize(
@@ -820,27 +819,26 @@ def test_cap_keeps_the_first_meanings() -> None:
 )
 def test_cap_sets_the_number_of_meanings(cap: int, expected: str) -> None:
     assert block("山", cap=cap) == (
-        f'<div class="jido-kanji"><b>山</b>: {expected}</div>'
+        BLOCK_OPEN + f"<b>山</b>: {expected}</div>"
     )
 
 
 def test_kanji_with_fewer_meanings_than_the_cap_shows_all() -> None:
-    assert block("川") == '<div class="jido-kanji"><b>川</b>: zeta, eta</div>'
+    assert block("川") == BLOCK_OPEN + "<b>川</b>: zeta, eta</div>"
 
 
 def test_cap_applies_to_each_kanji_separately() -> None:
     assert block("山川", cap=2) == (
-        '<div class="jido-kanji"><b>山</b>: alpha, beta<br>'
-        "<b>川</b>: zeta, eta</div>"
+        BLOCK_OPEN + "<b>山</b>: alpha, beta<br><b>川</b>: zeta, eta</div>"
     )
 
 
 def test_kanji_with_no_english_meaning_gets_no_line() -> None:
-    assert block("火木") == '<div class="jido-kanji"><b>木</b>: theta</div>'
+    assert block("火木") == BLOCK_OPEN + "<b>木</b>: theta</div>"
 
 
 def test_kanji_missing_from_the_file_gets_no_line() -> None:
-    assert block("水木") == '<div class="jido-kanji"><b>木</b>: theta</div>'
+    assert block("水木") == BLOCK_OPEN + "<b>木</b>: theta</div>"
 
 
 def test_word_of_only_unknown_kanji_gives_none() -> None:
@@ -849,18 +847,18 @@ def test_word_of_only_unknown_kanji_gives_none() -> None:
 
 def test_kana_is_skipped() -> None:
     assert block("お山さま") == (
-        '<div class="jido-kanji"><b>山</b>: alpha, beta, gamma</div>'
+        BLOCK_OPEN + "<b>山</b>: alpha, beta, gamma</div>"
     )
 
 
 def test_katakana_and_long_vowel_mark_are_skipped() -> None:
-    assert block("木ー") == '<div class="jido-kanji"><b>木</b>: theta</div>'
-    assert block("ゴミ木") == '<div class="jido-kanji"><b>木</b>: theta</div>'
+    assert block("木ー") == BLOCK_OPEN + "<b>木</b>: theta</div>"
+    assert block("ゴミ木") == BLOCK_OPEN + "<b>木</b>: theta</div>"
 
 
 def test_other_characters_are_skipped() -> None:
     # Latin letters, digits and punctuation are not kanji.
-    assert block("T木1、") == '<div class="jido-kanji"><b>木</b>: theta</div>'
+    assert block("T木1、") == BLOCK_OPEN + "<b>木</b>: theta</div>"
 
 
 def test_non_kanji_with_an_override_is_still_skipped() -> None:
@@ -875,57 +873,55 @@ def test_word_with_no_kanji_gives_none(word: str) -> None:
 
 
 def test_repeated_kanji_gets_one_line() -> None:
-    assert block("木木") == '<div class="jido-kanji"><b>木</b>: theta</div>'
+    assert block("木木") == BLOCK_OPEN + "<b>木</b>: theta</div>"
 
 
 def test_repeated_kanji_keeps_its_first_position() -> None:
     assert block("川木川") == (
-        '<div class="jido-kanji"><b>川</b>: zeta, eta<br>'
-        "<b>木</b>: theta</div>"
+        BLOCK_OPEN + "<b>川</b>: zeta, eta<br><b>木</b>: theta</div>"
     )
 
 
 def test_iteration_mark_counts_as_kanji_but_has_no_entry() -> None:
     # 々 counts as a kanji (jido.kana.is_kanji) and is not in the
     # made-up file, so it gets no line, as in the real file.
-    assert block("木々") == '<div class="jido-kanji"><b>木</b>: theta</div>'
+    assert block("木々") == BLOCK_OPEN + "<b>木</b>: theta</div>"
 
 
 def test_iteration_mark_with_an_override_gets_a_line() -> None:
     assert block("木々", overrides={"々": ("repeat",)}) == (
-        '<div class="jido-kanji"><b>木</b>: theta<br><b>々</b>: repeat</div>'
+        BLOCK_OPEN + "<b>木</b>: theta<br><b>々</b>: repeat</div>"
     )
 
 
 def test_override_replaces_the_file_meanings() -> None:
     assert block("山", overrides={"山": ("omega",)}) == (
-        '<div class="jido-kanji"><b>山</b>: omega</div>'
+        BLOCK_OPEN + "<b>山</b>: omega</div>"
     )
 
 
 def test_override_longer_than_the_cap_is_shown_whole() -> None:
     overrides = {"川": ("one", "two", "three", "four", "five")}
     assert block("川", overrides=overrides, cap=2) == (
-        '<div class="jido-kanji"><b>川</b>: one, two, three, four, five</div>'
+        BLOCK_OPEN + "<b>川</b>: one, two, three, four, five</div>"
     )
 
 
 def test_override_gives_a_line_to_a_kanji_without_meanings() -> None:
     assert block("火", overrides={"火": ("fire",)}) == (
-        '<div class="jido-kanji"><b>火</b>: fire</div>'
+        BLOCK_OPEN + "<b>火</b>: fire</div>"
     )
 
 
 def test_override_gives_a_line_to_a_kanji_missing_from_the_file() -> None:
     assert block("水", overrides={"水": ("water",)}) == (
-        '<div class="jido-kanji"><b>水</b>: water</div>'
+        BLOCK_OPEN + "<b>水</b>: water</div>"
     )
 
 
 def test_override_changes_only_its_own_kanji() -> None:
     assert block("山川", overrides={"川": ("omega",)}) == (
-        '<div class="jido-kanji"><b>山</b>: alpha, beta, gamma<br>'
-        "<b>川</b>: omega</div>"
+        BLOCK_OPEN + "<b>山</b>: alpha, beta, gamma<br><b>川</b>: omega</div>"
     )
 
 
@@ -936,22 +932,20 @@ def test_unused_override_changes_nothing() -> None:
 def test_override_from_the_file_loader_is_used(tmp_path: Path) -> None:
     overrides = load_overrides(write_overrides(tmp_path, "山: one, two\n"))
     assert kanji_block("山", BLOCK_KANJIDIC, overrides, 3) == (
-        '<div class="jido-kanji"><b>山</b>: one, two</div>'
+        BLOCK_OPEN + "<b>山</b>: one, two</div>"
     )
 
 
 def test_ampersand_and_angle_brackets_are_escaped() -> None:
     kanjidic = made_up_kanjidic({"山": ("a & b", "<c>", "d > e")})
     assert kanji_block("山", kanjidic, NO_OVERRIDES, 3) == (
-        '<div class="jido-kanji"><b>山</b>: '
-        "a &amp; b, &lt;c&gt;, d &gt; e</div>"
+        BLOCK_OPEN + "<b>山</b>: a &amp; b, &lt;c&gt;, d &gt; e</div>"
     )
 
 
 def test_override_meanings_are_escaped() -> None:
     assert block("山", overrides={"山": ("R&D", "<i>x</i>")}) == (
-        '<div class="jido-kanji"><b>山</b>: '
-        "R&amp;D, &lt;i&gt;x&lt;/i&gt;</div>"
+        BLOCK_OPEN + "<b>山</b>: R&amp;D, &lt;i&gt;x&lt;/i&gt;</div>"
     )
 
 
@@ -960,7 +954,7 @@ def test_quote_marks_are_not_escaped() -> None:
     # they stay readable in Anki's editor.
     kanjidic = made_up_kanjidic({"山": ("one's", 'the "a"')})
     assert kanji_block("山", kanjidic, NO_OVERRIDES, 3) == (
-        '<div class="jido-kanji"><b>山</b>: one\'s, the "a"</div>'
+        BLOCK_OPEN + '<b>山</b>: one\'s, the "a"</div>'
     )
 
 
@@ -968,7 +962,7 @@ def test_already_escaped_text_is_escaped_again() -> None:
     # The data is plain text, so "&amp;" means those five characters.
     kanjidic = made_up_kanjidic({"山": ("&amp;",)})
     assert kanji_block("山", kanjidic, NO_OVERRIDES, 3) == (
-        '<div class="jido-kanji"><b>山</b>: &amp;amp;</div>'
+        BLOCK_OPEN + "<b>山</b>: &amp;amp;</div>"
     )
 
 

@@ -15,7 +15,10 @@ the meanings of the kanji it lists, one line per kanji:
 The block has one line per kanji of the word, in the order the kanji
 appear, inside a div so a later script can split it out of Notes:
 
-    <div class="jido-kanji"><b>青</b>: blue, green<br>...</div>
+    <div class="jido-kanji" style="margin-bottom:0.6em">
+    <b>青</b>: blue, green<br>...</div>
+
+(shown on two lines here; the block itself has no newline).
 """
 
 import html
@@ -26,6 +29,10 @@ from pathlib import Path
 from types import MappingProxyType
 
 from ..kana import is_kanji
+
+# The inline style of the block's div: space below the block, so
+# what follows it in Notes does not touch its last line.
+BLOCK_STYLE = "margin-bottom:0.6em"
 
 # ---------------------------------------------------------------------
 # Data types
@@ -323,7 +330,7 @@ def parse_override_line(place: str, text: str) -> tuple[str, Meanings]:
 # The block
 # ---------------------------------------------------------------------
 
-BLOCK_START = '<div class="jido-kanji">'
+BLOCK_START = f'<div class="jido-kanji" style="{BLOCK_STYLE}">'
 BLOCK_END = "</div>"
 LINE_BREAK = "<br>"
 KANJI_START = "<b>"

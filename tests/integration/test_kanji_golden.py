@@ -22,6 +22,9 @@ KANJIDIC_FILE_NAME = "kanjidic2-en-3.6.2.json"
 # Design doc 9: at most 3 meanings per kanji.
 DESIGN_MAX_MEANINGS = 3
 NO_OVERRIDES: dict[str, tuple[str, ...]] = {}
+# The block's opening tag, written out here so a change to it in
+# kanji.py fails these tests.
+BLOCK_OPEN = '<div class="jido-kanji" style="margin-bottom:0.6em">'
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +46,7 @@ def block(real_kanjidic: Kanjidic, word: str) -> str | None:
 def test_seishun_matches_the_design_example(real_kanjidic: Kanjidic) -> None:
     # Design doc 9: 青: blue, green and 春: springtime, spring (season).
     assert block(real_kanjidic, "青春") == (
-        '<div class="jido-kanji"><b>青</b>: blue, green<br>'
+        BLOCK_OPEN + "<b>青</b>: blue, green<br>"
         "<b>春</b>: springtime, spring (season)</div>"
     )
 
@@ -54,14 +57,14 @@ def test_word_without_kanji_gives_none(real_kanjidic: Kanjidic) -> None:
 
 def test_ryou_is_one_of_the_longest_lines(real_kanjidic: Kanjidic) -> None:
     assert block(real_kanjidic, "両") == (
-        '<div class="jido-kanji"><b>両</b>: both, old Japanese coin, '
+        BLOCK_OPEN + "<b>両</b>: both, old Japanese coin, "
         "counter for carriages (e.g., in a train)</div>"
     )
 
 
 def test_jou_is_one_of_the_longest_lines(real_kanjidic: Kanjidic) -> None:
     assert block(real_kanjidic, "条") == (
-        '<div class="jido-kanji"><b>条</b>: article, clause, '
+        BLOCK_OPEN + "<b>条</b>: article, clause, "
         "counter for articles, clauses, paragraphs, etc.</div>"
     )
 
@@ -69,13 +72,13 @@ def test_jou_is_one_of_the_longest_lines(real_kanjidic: Kanjidic) -> None:
 def test_hyou_matches_the_design_example(real_kanjidic: Kanjidic) -> None:
     # Design doc 9: 標 as "signpost, seal, mark".
     assert block(real_kanjidic, "標") == (
-        '<div class="jido-kanji"><b>標</b>: signpost, seal, mark</div>'
+        BLOCK_OPEN + "<b>標</b>: signpost, seal, mark</div>"
     )
 
 
 def test_gakkou_has_two_lines(real_kanjidic: Kanjidic) -> None:
     assert block(real_kanjidic, "学校") == (
-        '<div class="jido-kanji"><b>学</b>: study, learning, science<br>'
+        BLOCK_OPEN + "<b>学</b>: study, learning, science<br>"
         "<b>校</b>: exam, school, printing</div>"
     )
 
