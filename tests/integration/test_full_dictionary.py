@@ -36,6 +36,7 @@ from support.full_dictionary_checks import (
 
 from jido.cards.furigana import FuriganaIndex, load_furigana
 from jido.cards.pitch import PitchIndex, load_pitch
+from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
 
 pytestmark = pytest.mark.full_dictionary
@@ -100,6 +101,11 @@ def full_furigana() -> FuriganaIndex:
             f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
         )
     return load_furigana(path)
+
+
+@pytest.fixture(scope="module")
+def full_indexes(full_dictionary: Dictionary) -> LookupIndexes:
+    return build_indexes(full_dictionary)
 
 
 @pytest.fixture(scope="module")
@@ -183,18 +189,27 @@ def test_every_fallback_row_is_in_the_file(
     full_dictionary: Dictionary,
     full_pitch: PitchIndex,
     accents_rows: list[str],
+    full_indexes: LookupIndexes,
 ) -> None:
     offenders = find_fallback_row_offenders(
-        full_dictionary, full_pitch, accents_rows
+        full_dictionary, full_pitch, accents_rows, full_indexes
     )
     assert not offenders, failure_message("fallback row check", offenders)
 
 
 def test_pitch_coverage(
-    full_dictionary: Dictionary, full_pitch: PitchIndex
+    full_dictionary: Dictionary,
+    full_pitch: PitchIndex,
+    full_indexes: LookupIndexes,
 ) -> None:
-    # Reports how many lookups find no row (run with -s to see it).
-    coverage = measure_pitch_coverage(full_dictionary, full_pitch)
+    # Reports how many lookups each step of lookup_pitch answers (run
+    # with -s to see it). Every step must answer some pairs.
+    coverage = measure_pitch_coverage(
+        full_dictionary, full_pitch, full_indexes
+    )
     print(f"\n{coverage}")
-    assert coverage.pairs_found_by_fallback > 0
+    assert coverage.step_1_typed_reading_row > 0
+    assert coverage.step_2_sibling_reading_row > 0
+    assert coverage.step_3_typed_empty_row > 0
+    assert coverage.step_4_kana_sibling_empty_row > 0
     assert coverage.entries_without_row < coverage.entries

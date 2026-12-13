@@ -31,7 +31,8 @@ dictionary (design doc 7):
 - Every row the pitch fallback returns is in the file, read without
   load_pitch.
 
-measure_pitch_coverage counts the lookups that find no row.
+measure_pitch_coverage counts the lookups each step of lookup_pitch
+answers, and those that find no row.
 
 Each check returns its offenders, so an empty list means it passed.
 The unit tests run them on made-up data; the integration test runs
@@ -46,8 +47,9 @@ from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
 from jido.cards.pitch import (
     PitchIndex,
     PitchMatch,
-    find_downstep,
+    empty_reading_row,
     lookup_pitch,
+    reading_row,
 )
 from jido.kana import contains_kanji, katakana_to_hiragana, reading_to_kana
 from jido.lookup.index import LookupIndexes, build_indexes
@@ -324,16 +326,21 @@ class FallbackRowOffender:
 
 @dataclass(frozen=True, slots=True)
 class PitchCoverage:
-    """How many lookups find a row, over every written form pair.
+    """How many lookups find a row, and at which step of lookup_pitch.
 
     A pair is a WrittenFormReading with kana texts included, each
-    one looked up as if it were the typed form. An entry counts as
+    one looked up as if it were the typed form. The steps are those
+    of lookup_pitch: 1 the typed form's row with the reading, 2 a
+    sibling's row with the reading, 3 the typed form's empty-reading
+    row, 4 a kana sibling's empty-reading row. An entry counts as
     without a row when none of its pairs finds one.
     """
 
     pairs: int
-    pairs_found_directly: int
-    pairs_found_by_fallback: int
+    step_1_typed_reading_row: int
+    step_2_sibling_reading_row: int
+    step_3_typed_empty_row: int
+    step_4_kana_sibling_empty_row: int
     pairs_without_row: int
     entries: int
     entries_without_row: int
@@ -389,13 +396,25 @@ def is_rowless_common_pair(
     """Return whether a common pair lacks a row a sibling has."""
     if not pair.common:
         return False
-    if find_downstep(index, pair.text, pair.reading) is not None:
+    if has_row(index, pair.text, pair.reading):
         return False
     return any(
         other.text != pair.text
         and other.reading == pair.reading
-        and find_downstep(index, other.text, other.reading) is not None
+        and has_row(index, other.text, other.reading)
         for other in pairs
+    )
+
+
+def has_row(index: PitchIndex, form: str, reading: str) -> bool:
+    """Return whether the form has a row with the reading or empty.
+
+    An empty-reading row counts only for a form without kanji, as in
+    lookup_pitch.
+    """
+    return (
+        reading_row(index, form, reading) is not None
+        or empty_reading_row(index, form) is not None
     )
 
 
@@ -417,7 +436,10 @@ def first_numbers_by_row(rows: list[str]) -> dict[tuple[str, str], int]:
 
 
 def find_fallback_row_offenders(
-    dictionary: Dictionary, index: PitchIndex, rows: list[str]
+    dictionary: Dictionary,
+    index: PitchIndex,
+    rows: list[str],
+    lookup_indexes: LookupIndexes,
 ) -> list[FallbackRowOffender]:
     """Return the fallback results that no raw row supports.
 
@@ -432,7 +454,9 @@ def find_fallback_row_offenders(
     offenders = []
     for entry in dictionary.entries:
         for pair in written_form_readings(entry, KANJI_AND_KANA_TEXTS):
-            result = lookup_pitch(index, entry, pair.text, pair.reading)
+            result = lookup_pitch(
+                index, entry, pair.text, pair.reading, lookup_indexes
+            )
             if result is None or not result.used_fallback:
                 continue
             if not is_supported(supported, result, pair.reading):
@@ -476,33 +500,58 @@ def is_supported(
     return any(result.downstep in supported.get(key, set()) for key in keys)
 
 
+# The steps of lookup_pitch, numbered as in its docstring.
+TYPED_READING_STEP = 1
+SIBLING_READING_STEP = 2
+TYPED_EMPTY_STEP = 3
+KANA_SIBLING_EMPTY_STEP = 4
+
+
 def measure_pitch_coverage(
-    dictionary: Dictionary, index: PitchIndex
+    dictionary: Dictionary, index: PitchIndex, lookup_indexes: LookupIndexes
 ) -> PitchCoverage:
-    """Return how many written form pairs and entries find a row."""
-    found_directly = 0
-    found_by_fallback = 0
+    """Return how many pairs each lookup step answers, and the rest."""
+    steps: Counter[int] = Counter()
     without_row = 0
     entries_without_row = 0
     for entry in dictionary.entries:
         entry_found = False
         for pair in written_form_readings(entry, KANJI_AND_KANA_TEXTS):
-            result = lookup_pitch(index, entry, pair.text, pair.reading)
+            result = lookup_pitch(
+                index, entry, pair.text, pair.reading, lookup_indexes
+            )
             if result is None:
                 without_row += 1
                 continue
             entry_found = True
-            if result.used_fallback:
-                found_by_fallback += 1
-            else:
-                found_directly += 1
+            steps[lookup_step(index, result, pair.reading)] += 1
         if not entry_found:
             entries_without_row += 1
     return PitchCoverage(
-        pairs=found_directly + found_by_fallback + without_row,
-        pairs_found_directly=found_directly,
-        pairs_found_by_fallback=found_by_fallback,
+        pairs=sum(steps.values()) + without_row,
+        step_1_typed_reading_row=steps[TYPED_READING_STEP],
+        step_2_sibling_reading_row=steps[SIBLING_READING_STEP],
+        step_3_typed_empty_row=steps[TYPED_EMPTY_STEP],
+        step_4_kana_sibling_empty_row=steps[KANA_SIBLING_EMPTY_STEP],
         pairs_without_row=without_row,
         entries=len(dictionary.entries),
         entries_without_row=entries_without_row,
     )
+
+
+def lookup_step(index: PitchIndex, result: PitchMatch, reading: str) -> int:
+    """Return the step of lookup_pitch that gave the result.
+
+    The steps with a reading come first, so a source form that has a
+    row with the reading was found by step 1 or 2; otherwise its
+    empty-reading row was used, by step 3 or 4. `used_fallback`
+    tells the typed form from a sibling.
+    """
+    row = reading_row(index, result.source_form, reading)
+    if result.used_fallback:
+        if row is not None:
+            return SIBLING_READING_STEP
+        return KANA_SIBLING_EMPTY_STEP
+    if row is not None:
+        return TYPED_READING_STEP
+    return TYPED_EMPTY_STEP

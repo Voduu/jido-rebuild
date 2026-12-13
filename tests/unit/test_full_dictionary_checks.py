@@ -30,6 +30,7 @@ from support.made_up_jmdict import entry, reading, sense
 from jido.cards.furigana import FuriganaIndex, load_furigana
 from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
 from jido.cards.pitch import PitchIndex, load_pitch
+from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
 from jido.resolution.decisions import SENSE_SEPARATOR
 
@@ -477,6 +478,10 @@ def test_same_in_hiragana() -> None:
 # ---------------------------------------------------------------------
 
 
+def indexes_of(dictionary: Dictionary) -> LookupIndexes:
+    return build_indexes(dictionary)
+
+
 def load_pitch_rows(tmp_path: Path, rows: list[str]) -> PitchIndex:
     path = tmp_path / "accents.txt"
     path.write_text("".join(row + "\n" for row in rows), encoding="utf-8")
@@ -589,7 +594,12 @@ def test_first_numbers_by_row_reads_labels_and_keeps_the_first() -> None:
 def test_fallback_row_check_passes_real_rows(tmp_path: Path) -> None:
     dictionary = load(tmp_path, pitch_entries())
     index = load_pitch_rows(tmp_path, PITCH_ROWS)
-    assert find_fallback_row_offenders(dictionary, index, PITCH_ROWS) == []
+    assert (
+        find_fallback_row_offenders(
+            dictionary, index, PITCH_ROWS, indexes_of(dictionary)
+        )
+        == []
+    )
 
 
 def test_fallback_row_check_finds_a_row_missing_from_the_file(
@@ -599,7 +609,9 @@ def test_fallback_row_check_finds_a_row_missing_from_the_file(
     # do not, as if the loader had invented it.
     dictionary = load(tmp_path, pitch_entries()[:1])
     index = load_pitch_rows(tmp_path, PITCH_ROWS[:1])
-    assert find_fallback_row_offenders(dictionary, index, []) == [
+    assert find_fallback_row_offenders(
+        dictionary, index, [], indexes_of(dictionary)
+    ) == [
         FallbackRowOffender("100", "ゴミ箱", "ごみばこ", "ごみ箱", 0),
         FallbackRowOffender("100", "ごみばこ", "ごみばこ", "ごみ箱", 0),
     ]
@@ -609,7 +621,7 @@ def test_fallback_row_check_finds_a_wrong_number(tmp_path: Path) -> None:
     dictionary = load(tmp_path, pitch_entries()[:1])
     index = load_pitch_rows(tmp_path, PITCH_ROWS[:1])
     offenders = find_fallback_row_offenders(
-        dictionary, index, ["ごみ箱\tごみばこ\t2,0"]
+        dictionary, index, ["ごみ箱\tごみばこ\t2,0"], indexes_of(dictionary)
     )
     assert [offender.typed_form for offender in offenders] == [
         "ゴミ箱",
@@ -630,20 +642,92 @@ def test_fallback_row_check_accepts_a_katakana_reading_row(
     )
     rows = ["Ａ版\tエーばん\t1"]
     index = load_pitch_rows(tmp_path, rows)
-    assert find_fallback_row_offenders(dictionary, index, rows) == []
+    assert (
+        find_fallback_row_offenders(
+            dictionary, index, rows, indexes_of(dictionary)
+        )
+        == []
+    )
 
 
 def test_pitch_coverage_counts(tmp_path: Path) -> None:
     dictionary = load(tmp_path, pitch_entries())
     index = load_pitch_rows(tmp_path, PITCH_ROWS)
-    # Pairs: 100 has ゴミ箱 (fallback), ごみ箱 (direct), ごみばこ
-    # (fallback); 200 has 美味しい (direct), おいしい (fallback); 300
-    # has 箸 (direct), はし (fallback); 400 has 甲, 乙, こう (none).
-    assert measure_pitch_coverage(dictionary, index) == PitchCoverage(
+    # Pairs: 100 has ゴミ箱 (step 2), ごみ箱 (step 1), ごみばこ
+    # (step 2); 200 has 美味しい (step 1), おいしい (step 2); 300 has
+    # 箸 (step 1), はし (step 2); 400 has 甲, 乙, こう (none).
+    coverage = measure_pitch_coverage(
+        dictionary, index, indexes_of(dictionary)
+    )
+    assert coverage == PitchCoverage(
         pairs=10,
-        pairs_found_directly=3,
-        pairs_found_by_fallback=4,
+        step_1_typed_reading_row=3,
+        step_2_sibling_reading_row=4,
+        step_3_typed_empty_row=0,
+        step_4_kana_sibling_empty_row=0,
         pairs_without_row=3,
         entries=4,
         entries_without_row=1,
     )
+
+
+def empty_row_entries() -> list[dict]:
+    return [
+        # A kana-only word with its own empty-reading row: step 3.
+        entry("500", [], ["ああ"], [sense(["like that"])]),
+        # こう belongs to this entry alone: 甲 takes its empty-reading
+        # row (step 4), and こう typed takes it as its own (step 3).
+        entry("600", ["甲"], ["こう"], [sense(["first"])]),
+        # おつ belongs to two entries: 乙 gets no row (step 4 refused),
+        # while both entries' おつ typed in kana take it (step 3).
+        entry("700", ["乙"], ["おつ"], [sense(["second"])]),
+        entry("701", [], ["おつ"], [sense(["chic"])]),
+    ]
+
+
+EMPTY_ROWS = ["ああ\t\t0", "こう\t\t1", "おつ\t\t2"]
+
+
+def test_pitch_coverage_counts_the_empty_reading_steps(
+    tmp_path: Path,
+) -> None:
+    dictionary = load(tmp_path, empty_row_entries())
+    index = load_pitch_rows(tmp_path, EMPTY_ROWS)
+    coverage = measure_pitch_coverage(
+        dictionary, index, indexes_of(dictionary)
+    )
+    # Pairs: ああ (step 3); 甲 (step 4), こう (step 3); 乙 (none),
+    # おつ (step 3); 701's おつ (step 3).
+    assert coverage == PitchCoverage(
+        pairs=6,
+        step_1_typed_reading_row=0,
+        step_2_sibling_reading_row=0,
+        step_3_typed_empty_row=4,
+        step_4_kana_sibling_empty_row=1,
+        pairs_without_row=1,
+        entries=4,
+        entries_without_row=0,
+    )
+
+
+def test_fallback_row_check_accepts_a_step_4_row(tmp_path: Path) -> None:
+    dictionary = load(tmp_path, empty_row_entries())
+    index = load_pitch_rows(tmp_path, EMPTY_ROWS)
+    offenders = find_fallback_row_offenders(
+        dictionary, index, EMPTY_ROWS, indexes_of(dictionary)
+    )
+    assert offenders == []
+
+
+def test_rowless_common_forms_count_an_empty_reading_row(
+    tmp_path: Path,
+) -> None:
+    # The common form 乙 has no row; its kana form おつ has an empty-
+    # reading row, which counts as a row for the kana-text reading.
+    raw = entry("700", ["乙"], ["おつ"], [sense(["second"])], True)
+    dictionary = load(tmp_path, [raw])
+    index = load_pitch_rows(tmp_path, ["おつ\t\t2"])
+    found = find_rowless_common_form_entries(
+        dictionary, index, KANJI_AND_KANA_TEXTS
+    )
+    assert found == ["700"]

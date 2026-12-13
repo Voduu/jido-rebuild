@@ -12,7 +12,9 @@ The lookup uses the Expression on the card (the typed form) and the
 chosen reading. When that pair has no row, the entry's other
 written forms with the same reading are tried, common forms first
 and the rest in the entry's listed order (the pitch fallback of
-design doc 7). The card keeps the typed form either way; the result
+design doc 7). Rows that carry the reading rank above rows with an
+empty reading (rule R1u, measured in tasks 19b and 19c; see
+lookup_pitch). The card keeps the typed form either way; the result
 names the form that supplied the row, so the log can say so.
 
 Readings are compared in hiragana, because the file writes some
@@ -26,6 +28,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from ..kana import contains_kanji, katakana_to_hiragana
+from ..lookup.index import LookupIndexes
 from ..lookup.jmdict import Entry
 from ..lookup.matching import applies_to
 
@@ -173,40 +176,86 @@ def pitch_key(expression: str, reading: str) -> PitchKey:
 # The reading column of a row for a word written in kana alone.
 EMPTY_READING = ""
 
+# Step 4 uses a kana form's empty-reading row only when the spelling
+# belongs to this many entries: then the row can only be that word's.
+SOLE_OWNER = 1
+
 
 def lookup_pitch(
-    index: PitchIndex, entry: Entry, typed_form: str, reading: str
+    index: PitchIndex,
+    entry: Entry,
+    typed_form: str,
+    reading: str,
+    lookup_indexes: LookupIndexes,
 ) -> PitchMatch | None:
     """Return the downstep for the typed form and its reading.
 
-    The typed form is tried first. When it has no row, the entry's
-    other written forms that have the same reading are tried in
-    fallback order (see fallback_forms), and the first row found is
-    used. Returns None when no form has a row.
+    A row that carries the reading ranks above a row with an empty
+    reading, because an empty-reading row belongs to a spelling and
+    not to one word (これ the pronoun and これ the interjection share
+    one). The first row found in this order is used:
+
+    1. the typed form's row with the reading;
+    2. the rows with the reading of the entry's other written forms,
+       in fallback order (see fallback_forms);
+    3. the typed form's empty-reading row, when it has no kanji;
+    4. the empty-reading rows of the entry's kana forms spelled as
+       the reading, only for a spelling that belongs to exactly one
+       JMdict entry (see spelling_owner_count).
+
+    Steps 2 and 4 set `used_fallback`. Returns None when no step
+    finds a row.
     """
-    downstep = find_downstep(index, typed_form, reading)
+    downstep = reading_row(index, typed_form, reading)
     if downstep is not None:
         return PitchMatch(downstep, typed_form, used_fallback=False)
-    for form in fallback_forms(entry, typed_form, reading):
-        downstep = find_downstep(index, form, reading)
+    siblings = fallback_forms(entry, typed_form, reading)
+    for form in siblings:
+        downstep = reading_row(index, form, reading)
         if downstep is not None:
+            return PitchMatch(downstep, form, used_fallback=True)
+    downstep = empty_reading_row(index, typed_form)
+    if downstep is not None:
+        return PitchMatch(downstep, typed_form, used_fallback=False)
+    for form in siblings:
+        downstep = empty_reading_row(index, form)
+        if downstep is None:
+            continue
+        if spelling_owner_count(lookup_indexes, form) == SOLE_OWNER:
             return PitchMatch(downstep, form, used_fallback=True)
     return None
 
 
-def find_downstep(index: PitchIndex, form: str, reading: str) -> int | None:
-    """Return the downstep of the row for one form, or None.
+def reading_row(index: PitchIndex, form: str, reading: str) -> int | None:
+    """Return the downstep of the form's row with the reading, or None.
 
-    A row matches on the form and the reading. For a form with no
-    kanji, a row with an empty reading matches too; it is tried
-    second, so a row with the reading itself comes first.
+    An empty reading never matches here; empty-reading rows are
+    looked up by empty_reading_row.
     """
-    downstep = index.downsteps.get(pitch_key(form, reading))
-    if downstep is not None:
-        return downstep
+    if not reading:
+        return None
+    return index.downsteps.get(pitch_key(form, reading))
+
+
+def empty_reading_row(index: PitchIndex, form: str) -> int | None:
+    """Return the downstep of the form's empty-reading row, or None.
+
+    Only a form without kanji can match: the file gives such rows to
+    words written in kana alone.
+    """
     if contains_kanji(form):
         return None
     return index.downsteps.get(pitch_key(form, EMPTY_READING))
+
+
+def spelling_owner_count(lookup_indexes: LookupIndexes, text: str) -> int:
+    """Return how many JMdict entries have the text as a written form.
+
+    The written-form index maps every kanji text and every kana text
+    to the entries that contain it, each entry once, so the count is
+    the number of distinct entries with the text as either kind.
+    """
+    return len(lookup_indexes.find_written_form(text))
 
 
 def fallback_forms(

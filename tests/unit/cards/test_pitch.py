@@ -16,10 +16,14 @@ from jido.cards.pitch import (
     PitchFormatError,
     PitchIndex,
     PitchMatch,
+    empty_reading_row,
     fallback_forms,
     load_pitch,
     lookup_pitch,
+    reading_row,
+    spelling_owner_count,
 )
+from jido.lookup.index import LookupIndexes, index_by_texts
 from jido.lookup.jmdict import Dictionary, Entry, KanaForm, KanjiForm
 
 BYTE_ORDER_MARK = "﻿"
@@ -62,6 +66,15 @@ def make_entry(
     kanji_forms: tuple[KanjiForm, ...], kana_forms: tuple[KanaForm, ...]
 ) -> Entry:
     return Entry(id="1", kanji=kanji_forms, kana=kana_forms, senses=())
+
+
+def owners(*entries: Entry) -> LookupIndexes:
+    # The lookup indexes of just these entries, so a spelling belongs
+    # to as many entries as list it here.
+    return LookupIndexes(
+        written_form=index_by_texts(entries, include_kanji=True),
+        kana=index_by_texts(entries, include_kanji=False),
+    )
 
 
 def load_error(tmp_path: Path, *rows: str) -> str:
@@ -294,14 +307,14 @@ HASHI = make_entry((kanji("箸", common=True),), (kana("はし", common=True),))
 
 def test_direct_hit(tmp_path: Path) -> None:
     index = index_of(tmp_path, "箸\tはし\t1")
-    assert lookup_pitch(index, HASHI, "箸", "はし") == PitchMatch(
-        downstep=1, source_form="箸", used_fallback=False
-    )
+    assert lookup_pitch(
+        index, HASHI, "箸", "はし", owners(HASHI)
+    ) == PitchMatch(downstep=1, source_form="箸", used_fallback=False)
 
 
 def test_direct_hit_uses_the_first_number(tmp_path: Path) -> None:
     index = index_of(tmp_path, "箸\tはし\t1,0")
-    result = lookup_pitch(index, HASHI, "箸", "はし")
+    result = lookup_pitch(index, HASHI, "箸", "はし", owners(HASHI))
     assert result is not None
     assert result.downstep == 1
 
@@ -309,14 +322,16 @@ def test_direct_hit_uses_the_first_number(tmp_path: Path) -> None:
 def test_direct_hit_needs_the_reading(tmp_path: Path) -> None:
     # A row for another reading of the same expression is no match.
     index = index_of(tmp_path, "箸\tばし\t1")
-    assert lookup_pitch(index, HASHI, "箸", "はし") is None
+    assert lookup_pitch(index, HASHI, "箸", "はし", owners(HASHI)) is None
 
 
 def test_reading_picks_the_row_among_several(tmp_path: Path) -> None:
     hiraku = make_entry((kanji("開く"),), (kana("ひらく"), kana("あく")))
     index = index_of(tmp_path, "開く\tひらく\t2", "開く\tあく\t0")
-    hiraku_result = lookup_pitch(index, hiraku, "開く", "ひらく")
-    aku_result = lookup_pitch(index, hiraku, "開く", "あく")
+    hiraku_result = lookup_pitch(
+        index, hiraku, "開く", "ひらく", owners(hiraku)
+    )
+    aku_result = lookup_pitch(index, hiraku, "開く", "あく", owners(hiraku))
     assert hiraku_result is not None
     assert aku_result is not None
     assert hiraku_result.downstep == 2
@@ -328,7 +343,7 @@ def test_kana_only_word_matches_a_row_with_an_empty_reading(
 ) -> None:
     aa = make_entry((), (kana("ああ"),))
     index = index_of(tmp_path, "ああ\t\t0")
-    assert lookup_pitch(index, aa, "ああ", "ああ") == PitchMatch(
+    assert lookup_pitch(index, aa, "ああ", "ああ", owners(aa)) == PitchMatch(
         downstep=0, source_form="ああ", used_fallback=False
     )
 
@@ -338,7 +353,7 @@ def test_katakana_word_matches_a_row_with_an_empty_reading(
 ) -> None:
     route = make_entry((), (kana("ルート"),))
     index = index_of(tmp_path, "ルート\t\t0")
-    result = lookup_pitch(index, route, "ルート", "ルート")
+    result = lookup_pitch(index, route, "ルート", "ルート", owners(route))
     assert result == PitchMatch(0, "ルート", used_fallback=False)
 
 
@@ -349,7 +364,7 @@ def test_kana_word_prefers_its_reading_row_over_the_empty_one(
     # comes first, whatever the file order.
     word = make_entry((), (kana("かな"),))
     index = index_of(tmp_path, "かな\t\t1", "かな\tかな\t2")
-    result = lookup_pitch(index, word, "かな", "かな")
+    result = lookup_pitch(index, word, "かな", "かな", owners(word))
     assert result is not None
     assert result.downstep == 2
 
@@ -360,7 +375,7 @@ def test_digit_expression_without_kanji_matches_its_reading_row(
     # The file gives readings to some expressions without kanji.
     two = make_entry((), (kana("ふたつ"),))
     index = index_of(tmp_path, "２つ\tふたつ\t(副)0,(名)3")
-    result = lookup_pitch(index, two, "２つ", "ふたつ")
+    result = lookup_pitch(index, two, "２つ", "ふたつ", owners(two))
     assert result == PitchMatch(0, "２つ", used_fallback=False)
 
 
@@ -368,7 +383,7 @@ def test_kanji_word_does_not_match_a_row_with_an_empty_reading(
     tmp_path: Path,
 ) -> None:
     index = index_of(tmp_path, "箸\t\t1")
-    assert lookup_pitch(index, HASHI, "箸", "はし") is None
+    assert lookup_pitch(index, HASHI, "箸", "はし", owners(HASHI)) is None
 
 
 def test_mixed_kanji_and_kana_word_does_not_match_an_empty_reading(
@@ -376,7 +391,9 @@ def test_mixed_kanji_and_kana_word_does_not_match_an_empty_reading(
 ) -> None:
     taberu = make_entry((kanji("食べる"),), (kana("たべる"),))
     index = index_of(tmp_path, "食べる\t\t2")
-    assert lookup_pitch(index, taberu, "食べる", "たべる") is None
+    assert (
+        lookup_pitch(index, taberu, "食べる", "たべる", owners(taberu)) is None
+    )
 
 
 def test_iteration_mark_counts_as_kanji_for_the_empty_reading_rule(
@@ -386,20 +403,20 @@ def test_iteration_mark_counts_as_kanji_for_the_empty_reading_rule(
     # reading on the row.
     word = make_entry((kanji("〆切"),), (kana("しめきり"),))
     index = index_of(tmp_path, "〆切\t\t0")
-    assert lookup_pitch(index, word, "〆切", "しめきり") is None
+    assert lookup_pitch(index, word, "〆切", "しめきり", owners(word)) is None
 
 
 def test_hiragana_reading_finds_a_katakana_row(tmp_path: Path) -> None:
     word = make_entry((kanji("Ａ４判"),), (kana("えーよんばん"),))
     index = index_of(tmp_path, "Ａ４判\tエーよんばん\t0")
-    result = lookup_pitch(index, word, "Ａ４判", "えーよんばん")
+    result = lookup_pitch(index, word, "Ａ４判", "えーよんばん", owners(word))
     assert result == PitchMatch(0, "Ａ４判", used_fallback=False)
 
 
 def test_katakana_reading_finds_a_hiragana_row(tmp_path: Path) -> None:
     word = make_entry((kanji("Ｔ字"),), (kana("ティーじ"),))
     index = index_of(tmp_path, "Ｔ字\tてぃーじ\t0")
-    result = lookup_pitch(index, word, "Ｔ字", "ティーじ")
+    result = lookup_pitch(index, word, "Ｔ字", "ティーじ", owners(word))
     assert result == PitchMatch(0, "Ｔ字", used_fallback=False)
 
 
@@ -407,18 +424,18 @@ def test_typed_form_outside_the_entry_is_still_looked_up(
     tmp_path: Path,
 ) -> None:
     index = index_of(tmp_path, "橋\tはし\t2")
-    result = lookup_pitch(index, HASHI, "橋", "はし")
+    result = lookup_pitch(index, HASHI, "橋", "はし", owners(HASHI))
     assert result == PitchMatch(2, "橋", used_fallback=False)
 
 
 def test_no_row_anywhere_returns_none(tmp_path: Path) -> None:
     index = index_of(tmp_path, "箸\tばし\t1", "端\tはし\t0")
-    assert lookup_pitch(index, HASHI, "箸", "はし") is None
+    assert lookup_pitch(index, HASHI, "箸", "はし", owners(HASHI)) is None
 
 
 def test_empty_index_returns_none(tmp_path: Path) -> None:
     index = load_pitch(write_rows(tmp_path, text=""))
-    assert lookup_pitch(index, HASHI, "箸", "はし") is None
+    assert lookup_pitch(index, HASHI, "箸", "はし", owners(HASHI)) is None
 
 
 # ---------------------------------------------------------------------
@@ -435,7 +452,7 @@ def test_fallback_takes_a_common_sibling_before_an_uncommon_one(
         (kana("こう"),),
     )
     index = index_of(tmp_path, "乙\tこう\t1", "丙\tこう\t2")
-    result = lookup_pitch(index, entry, "甲", "こう")
+    result = lookup_pitch(index, entry, "甲", "こう", owners(entry))
     assert result == PitchMatch(2, "丙", used_fallback=True)
 
 
@@ -447,7 +464,7 @@ def test_fallback_goes_to_uncommon_forms_after_common_ones_fail(
         (kana("こう"),),
     )
     index = index_of(tmp_path, "乙\tこう\t1")
-    result = lookup_pitch(index, entry, "甲", "こう")
+    result = lookup_pitch(index, entry, "甲", "こう", owners(entry))
     assert result == PitchMatch(1, "乙", used_fallback=True)
 
 
@@ -456,7 +473,9 @@ def test_fallback_uses_listed_order_when_no_form_is_common(
 ) -> None:
     # 丙 and 丁 have rows; 丙 is listed first.
     index = index_of(tmp_path, "丁\tこう\t3", "丙\tこう\t2")
-    result = lookup_pitch(index, FOUR_SPELLINGS, "甲", "こう")
+    result = lookup_pitch(
+        index, FOUR_SPELLINGS, "甲", "こう", owners(FOUR_SPELLINGS)
+    )
     assert result == PitchMatch(2, "丙", used_fallback=True)
 
 
@@ -468,7 +487,7 @@ def test_fallback_uses_listed_order_among_common_forms(
         (kana("こう"),),
     )
     index = index_of(tmp_path, "丙\tこう\t2", "乙\tこう\t1")
-    result = lookup_pitch(index, entry, "甲", "こう")
+    result = lookup_pitch(index, entry, "甲", "こう", owners(entry))
     assert result == PitchMatch(1, "乙", used_fallback=True)
 
 
@@ -478,7 +497,7 @@ def test_fallback_needs_the_same_reading(tmp_path: Path) -> None:
         (kanji("甲"), kanji("乙")), (kana("こう"), kana("おつ"))
     )
     index = index_of(tmp_path, "乙\tおつ\t1")
-    assert lookup_pitch(index, entry, "甲", "こう") is None
+    assert lookup_pitch(index, entry, "甲", "こう", owners(entry)) is None
 
 
 def test_fallback_skips_a_sibling_the_reading_does_not_apply_to(
@@ -491,7 +510,7 @@ def test_fallback_skips_a_sibling_the_reading_does_not_apply_to(
         (kana("こう", applies_to=("甲",)), kana("おつ", applies_to=("乙",))),
     )
     index = index_of(tmp_path, "乙\tこう\t1")
-    assert lookup_pitch(index, entry, "甲", "こう") is None
+    assert lookup_pitch(index, entry, "甲", "こう", owners(entry)) is None
 
 
 def test_fallback_takes_a_sibling_named_in_the_applies_to_list(
@@ -502,7 +521,7 @@ def test_fallback_takes_a_sibling_named_in_the_applies_to_list(
         (kana("こう", applies_to=("甲", "丙")),),
     )
     index = index_of(tmp_path, "乙\tこう\t1", "丙\tこう\t2")
-    result = lookup_pitch(index, entry, "甲", "こう")
+    result = lookup_pitch(index, entry, "甲", "こう", owners(entry))
     assert result == PitchMatch(2, "丙", used_fallback=True)
 
 
@@ -510,7 +529,12 @@ def test_fallback_does_not_use_an_empty_reading_row_of_a_kanji_sibling(
     tmp_path: Path,
 ) -> None:
     index = index_of(tmp_path, "乙\t\t1")
-    assert lookup_pitch(index, FOUR_SPELLINGS, "甲", "こう") is None
+    assert (
+        lookup_pitch(
+            index, FOUR_SPELLINGS, "甲", "こう", owners(FOUR_SPELLINGS)
+        )
+        is None
+    )
 
 
 def test_typed_kana_falls_back_to_a_kanji_sibling(tmp_path: Path) -> None:
@@ -519,7 +543,9 @@ def test_typed_kana_falls_back_to_a_kanji_sibling(tmp_path: Path) -> None:
         (kana("おいしい", common=True), kana("オイシイ")),
     )
     index = index_of(tmp_path, "美味しい\tおいしい\t0,3")
-    result = lookup_pitch(index, oishii, "おいしい", "おいしい")
+    result = lookup_pitch(
+        index, oishii, "おいしい", "おいしい", owners(oishii)
+    )
     assert result == PitchMatch(0, "美味しい", used_fallback=True)
 
 
@@ -530,7 +556,7 @@ def test_typed_kanji_falls_back_to_the_kana_form_of_the_reading(
     # form without kanji it matches a row with an empty reading.
     entry = make_entry((kanji("甲"),), (kana("こう"),))
     index = index_of(tmp_path, "こう\t\t1")
-    result = lookup_pitch(index, entry, "甲", "こう")
+    result = lookup_pitch(index, entry, "甲", "こう", owners(entry))
     assert result == PitchMatch(1, "こう", used_fallback=True)
 
 
@@ -540,7 +566,7 @@ def test_kana_form_with_another_spelling_is_not_a_sibling(
     # コウ is a katakana spelling, not the reading こう itself.
     entry = make_entry((kanji("甲"),), (kana("こう"), kana("コウ")))
     index = index_of(tmp_path, "コウ\t\t1")
-    assert lookup_pitch(index, entry, "甲", "こう") is None
+    assert lookup_pitch(index, entry, "甲", "こう", owners(entry)) is None
 
 
 def test_typed_form_row_wins_over_a_common_sibling(tmp_path: Path) -> None:
@@ -550,7 +576,7 @@ def test_typed_form_row_wins_over_a_common_sibling(tmp_path: Path) -> None:
         (kanji("甲"), kanji("乙", common=True)), (kana("こう"),)
     )
     index = index_of(tmp_path, "乙\tこう\t1", "甲\tこう\t2")
-    result = lookup_pitch(index, entry, "甲", "こう")
+    result = lookup_pitch(index, entry, "甲", "こう", owners(entry))
     assert result == PitchMatch(2, "甲", used_fallback=False)
 
 
@@ -560,7 +586,9 @@ def test_fallback_result_names_the_source_and_not_a_new_expression(
     # The result carries the downstep, the source form and the flag
     # only; nothing in it replaces the card's Expression.
     index = index_of(tmp_path, "乙\tこう\t1")
-    result = lookup_pitch(index, FOUR_SPELLINGS, "甲", "こう")
+    result = lookup_pitch(
+        index, FOUR_SPELLINGS, "甲", "こう", owners(FOUR_SPELLINGS)
+    )
     fields = [field.name for field in dataclasses.fields(PitchMatch)]
     assert fields == ["downstep", "source_form", "used_fallback"]
     assert result == PitchMatch(1, "乙", used_fallback=True)
@@ -568,10 +596,207 @@ def test_fallback_result_names_the_source_and_not_a_new_expression(
 
 def test_result_is_immutable(tmp_path: Path) -> None:
     index = index_of(tmp_path, "箸\tはし\t1")
-    result = lookup_pitch(index, HASHI, "箸", "はし")
+    result = lookup_pitch(index, HASHI, "箸", "はし", owners(HASHI))
     assert result is not None
     with pytest.raises(dataclasses.FrozenInstanceError):
         result.downstep = 2  # type: ignore[misc]
+
+
+# ---------------------------------------------------------------------
+# Lookup: the order of the four steps (rule R1u)
+# ---------------------------------------------------------------------
+
+# The これ case: a pronoun entry with kanji forms, and a kana-only
+# interjection entry with the same spelling.
+KORE_PRONOUN = make_entry(
+    (kanji("此れ"), kanji("是")), (kana("これ", common=True),)
+)
+KORE_INTERJECTION = make_entry((), (kana("これ"),))
+KORE_ROWS = ("これ\t\t1", "此れ\tこれ\t0")
+
+
+def test_step_1_typed_reading_row_comes_first(tmp_path: Path) -> None:
+    index = index_of(tmp_path, *KORE_ROWS, "是\tこれ\t2")
+    result = lookup_pitch(
+        index, KORE_PRONOUN, "是", "これ", owners(KORE_PRONOUN)
+    )
+    assert result == PitchMatch(2, "是", used_fallback=False)
+
+
+def test_step_2_sibling_reading_row_beats_the_typed_empty_row(
+    tmp_path: Path,
+) -> None:
+    # The pronoun これ typed in kana takes 此れ's row, not the
+    # empty-reading row that the interjection shares.
+    index = index_of(tmp_path, *KORE_ROWS)
+    both = owners(KORE_PRONOUN, KORE_INTERJECTION)
+    result = lookup_pitch(index, KORE_PRONOUN, "これ", "これ", both)
+    assert result == PitchMatch(0, "此れ", used_fallback=True)
+
+
+def test_step_3_typed_empty_row_when_no_sibling_has_a_reading_row(
+    tmp_path: Path,
+) -> None:
+    # The interjection has no kanji forms, so its own row is used.
+    index = index_of(tmp_path, *KORE_ROWS)
+    both = owners(KORE_PRONOUN, KORE_INTERJECTION)
+    result = lookup_pitch(index, KORE_INTERJECTION, "これ", "これ", both)
+    assert result == PitchMatch(1, "これ", used_fallback=False)
+
+
+def test_step_3_is_used_even_when_the_spelling_has_several_owners(
+    tmp_path: Path,
+) -> None:
+    # The owner count limits step 4 only.
+    index = index_of(tmp_path, "これ\t\t1")
+    both = owners(KORE_PRONOUN, KORE_INTERJECTION)
+    result = lookup_pitch(index, KORE_PRONOUN, "これ", "これ", both)
+    assert result == PitchMatch(1, "これ", used_fallback=False)
+
+
+def test_step_2_uncommon_kanji_row_beats_a_common_kana_empty_row(
+    tmp_path: Path,
+) -> None:
+    # The 於乎 case: the common kana form ああ comes first in the
+    # fallback order, but its row has no reading, so the uncommon
+    # kanji form's row with the reading wins.
+    entry = make_entry(
+        (kanji("嗚呼"), kanji("於乎")), (kana("ああ", common=True),)
+    )
+    index = index_of(tmp_path, "ああ\t\t0", "嗚呼\tああ\t1")
+    result = lookup_pitch(index, entry, "於乎", "ああ", owners(entry))
+    assert result == PitchMatch(1, "嗚呼", used_fallback=True)
+
+
+def test_step_2_takes_a_kana_sibling_row_that_has_the_reading(
+    tmp_path: Path,
+) -> None:
+    # A row with the reading belongs to that reading, so the owner
+    # count does not apply to it.
+    entry = make_entry((kanji("甲"),), (kana("こう"),))
+    other = make_entry((), (kana("こう"),))
+    index = index_of(tmp_path, "こう\tこう\t2")
+    result = lookup_pitch(index, entry, "甲", "こう", owners(entry, other))
+    assert result == PitchMatch(2, "こう", used_fallback=True)
+
+
+def test_step_3_typed_katakana_row_beats_a_kana_sibling(
+    tmp_path: Path,
+) -> None:
+    entry = make_entry((), (kana("おいしい"), kana("オイシイ")))
+    index = index_of(tmp_path, "おいしい\t\t0", "オイシイ\t\t3")
+    result = lookup_pitch(index, entry, "オイシイ", "おいしい", owners(entry))
+    assert result == PitchMatch(3, "オイシイ", used_fallback=False)
+
+
+def test_step_4_uses_a_kana_spelling_with_one_owner(tmp_path: Path) -> None:
+    # The 遇う case: あしらう belongs to this entry alone.
+    entry = make_entry((kanji("遇う"),), (kana("あしらう"),))
+    index = index_of(tmp_path, "あしらう\t\t3")
+    result = lookup_pitch(index, entry, "遇う", "あしらう", owners(entry))
+    assert result == PitchMatch(3, "あしらう", used_fallback=True)
+
+
+def test_step_4_refuses_a_kana_spelling_with_two_owners(
+    tmp_path: Path,
+) -> None:
+    # The 麦酒 case: another entry is also spelled ビール, so the
+    # empty-reading row could be either word's.
+    beer = make_entry((kanji("麦酒"),), (kana("ばくしゅ"), kana("ビール")))
+    other_beer = make_entry((), (kana("ビール"),))
+    index = index_of(tmp_path, "ビール\t\t1")
+    result = lookup_pitch(
+        index, beer, "麦酒", "ビール", owners(beer, other_beer)
+    )
+    assert result is None
+
+
+def test_step_4_counts_an_owner_that_has_the_spelling_as_kanji_text(
+    tmp_path: Path,
+) -> None:
+    # Some entries list kana in their kanji forms; they own it too.
+    entry = make_entry((kanji("甲"),), (kana("こう"),))
+    other = make_entry((kanji("こう"),), (kana("こう"),))
+    index = index_of(tmp_path, "こう\t\t1")
+    assert (
+        lookup_pitch(index, entry, "甲", "こう", owners(entry, other)) is None
+    )
+
+
+def test_step_4_ignores_another_script_of_the_spelling(
+    tmp_path: Path,
+) -> None:
+    # Owners are counted by the exact text, so an entry spelled コウ
+    # does not share こう.
+    entry = make_entry((kanji("甲"),), (kana("こう"),))
+    other = make_entry((), (kana("コウ"),))
+    index = index_of(tmp_path, "こう\t\t1")
+    result = lookup_pitch(index, entry, "甲", "こう", owners(entry, other))
+    assert result == PitchMatch(1, "こう", used_fallback=True)
+
+
+def test_step_4_comes_after_the_typed_empty_row(tmp_path: Path) -> None:
+    entry = make_entry((), (kana("おいしい"), kana("オイシイ")))
+    index = index_of(tmp_path, "おいしい\t\t0")
+    result = lookup_pitch(index, entry, "オイシイ", "おいしい", owners(entry))
+    assert result == PitchMatch(0, "おいしい", used_fallback=True)
+
+
+def test_no_step_finds_a_row(tmp_path: Path) -> None:
+    index = index_of(tmp_path, *KORE_ROWS)
+    assert lookup_pitch(index, HASHI, "箸", "はし", owners(HASHI)) is None
+
+
+def test_reading_row_ignores_empty_reading_rows(tmp_path: Path) -> None:
+    index = index_of(tmp_path, "これ\t\t1")
+    assert reading_row(index, "これ", "これ") is None
+    assert reading_row(index, "これ", "") is None
+
+
+def test_reading_row_normalizes_the_reading(tmp_path: Path) -> None:
+    index = index_of(tmp_path, "Ａ\tエー\t1")
+    assert reading_row(index, "Ａ", "えー") == 1
+
+
+def test_empty_reading_row_needs_a_form_without_kanji(
+    tmp_path: Path,
+) -> None:
+    index = index_of(tmp_path, "これ\t\t1", "此れ\t\t0")
+    assert empty_reading_row(index, "これ") == 1
+    assert empty_reading_row(index, "此れ") is None
+
+
+def test_spelling_owner_count() -> None:
+    indexes = owners(KORE_PRONOUN, KORE_INTERJECTION, HASHI)
+    assert spelling_owner_count(indexes, "これ") == 2
+    assert spelling_owner_count(indexes, "此れ") == 1
+    assert spelling_owner_count(indexes, "はし") == 1
+    assert spelling_owner_count(indexes, "コレ") == 0
+
+
+def test_spelling_owner_count_counts_an_entry_once() -> None:
+    # An entry with the text as both a kanji text and a kana text.
+    entry = make_entry((kanji("ルート"),), (kana("ルート"),))
+    assert spelling_owner_count(owners(entry), "ルート") == 1
+
+
+def test_extract_kore_owners_match_the_full_dictionary(
+    jmdict_extract_indexes: LookupIndexes,
+) -> None:
+    # The extract keeps every entry with these spellings, so its
+    # counts are the full dictionary's (scripts/cut_jmdict_extract.py).
+    counts = {
+        text: spelling_owner_count(jmdict_extract_indexes, text)
+        for text in ("これ", "それ", "ああ", "あしらう", "ビール", "は")
+    }
+    assert counts == {
+        "これ": 2,
+        "それ": 2,
+        "ああ": 3,
+        "あしらう": 1,
+        "ビール": 2,
+        "は": 11,
+    }
 
 
 # ---------------------------------------------------------------------
@@ -632,7 +857,9 @@ def test_extract_gomibako_falls_back_in_listed_order(
     index = index_of(
         tmp_path, "塵箱\tごみばこ\t3,0", "ごみ箱\tごみばこ\t0,2,3"
     )
-    result = lookup_pitch(index, gomibako, "ゴミ箱", "ごみばこ")
+    result = lookup_pitch(
+        index, gomibako, "ゴミ箱", "ごみばこ", owners(gomibako)
+    )
     assert result == PitchMatch(0, "ごみ箱", used_fallback=True)
 
 
@@ -652,7 +879,9 @@ def test_extract_oishii_typed_in_kana_takes_the_kanji_row(
 ) -> None:
     oishii = jmdict_extract.entry(OISHII_ID)
     index = index_of(tmp_path, "美味しい\tおいしい\t0,3")
-    result = lookup_pitch(index, oishii, "おいしい", "おいしい")
+    result = lookup_pitch(
+        index, oishii, "おいしい", "おいしい", owners(oishii)
+    )
     assert result == PitchMatch(0, "美味しい", used_fallback=True)
 
 
@@ -661,7 +890,9 @@ def test_extract_oishii_typed_in_kanji_is_a_direct_hit(
 ) -> None:
     oishii = jmdict_extract.entry(OISHII_ID)
     index = index_of(tmp_path, "美味しい\tおいしい\t0,3")
-    result = lookup_pitch(index, oishii, "美味しい", "おいしい")
+    result = lookup_pitch(
+        index, oishii, "美味しい", "おいしい", owners(oishii)
+    )
     assert result == PitchMatch(0, "美味しい", used_fallback=False)
 
 
@@ -680,4 +911,7 @@ def test_extract_gomibako_without_any_row_returns_none(
 ) -> None:
     gomibako = jmdict_extract.entry(GOMIBAKO_ID)
     index = index_of(tmp_path, "箸\tはし\t1")
-    assert lookup_pitch(index, gomibako, "ゴミ箱", "ごみばこ") is None
+    assert (
+        lookup_pitch(index, gomibako, "ゴミ箱", "ごみばこ", owners(gomibako))
+        is None
+    )

@@ -178,7 +178,7 @@ def compare_note(
     )
     entry = find_entry(comparison, indexes)
     comparison.result = lookup_pitch(
-        pitch, entry, comparison.expression, comparison.reading
+        pitch, entry, comparison.expression, comparison.reading, indexes
     )
     if comparison.result is None:
         return comparison
