@@ -1,0 +1,251 @@
+"""Pitch accent lookup in Kanjium's accents.txt (design doc 7).
+
+The pitch data is Kanjium's accents.txt: a UTF-8 text file with one
+row per line and three tab-separated columns, the expression, the
+reading and the pitch numbers. The reading is empty for a word
+written in kana alone. The pitch column holds one or more numbers
+separated by commas, and a number can carry a part-of-speech label
+in brackets, as in `(副)0,(名)3`. The first number is the downstep
+position (0 heiban, 1 atamadaka, and so on); its label is dropped.
+
+The lookup uses the Expression on the card (the typed form) and the
+chosen reading. When that pair has no row, the entry's other
+written forms with the same reading are tried, common forms first
+and the rest in the entry's listed order (the pitch fallback of
+design doc 7). The card keeps the typed form either way; the result
+names the form that supplied the row, so the log can say so.
+
+Readings are compared in hiragana, because the file writes some
+readings in katakana or in a mix of both (エーよんばん).
+"""
+
+import re
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
+
+from ..kana import contains_kanji, katakana_to_hiragana
+from ..lookup.jmdict import Entry
+from ..lookup.matching import applies_to
+
+# ---------------------------------------------------------------------
+# Data types
+# ---------------------------------------------------------------------
+
+
+class PitchFormatError(ValueError):
+    """The pitch file does not have the shape described above."""
+
+
+# The key of a row: the expression and the reading in hiragana. The
+# reading is the empty string for a word written in kana alone.
+PitchKey = tuple[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class PitchIndex:
+    """The first pitch number of each row, keyed by PitchKey.
+
+    When a key occurs on more than one row, the first row is kept.
+    `row_count` is the number of rows in the file, repeats included.
+    The mapping is read-only.
+    """
+
+    downsteps: Mapping[PitchKey, int]
+    row_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class PitchMatch:
+    """A downstep number found for a card, and where it came from.
+
+    `source_form` is the written form whose row supplied the number:
+    the typed form itself, or a sibling form when `used_fallback` is
+    True. The card always keeps the typed form.
+    """
+
+    downstep: int
+    source_form: str
+    used_fallback: bool
+
+
+# ---------------------------------------------------------------------
+# Loading
+# ---------------------------------------------------------------------
+
+# A byte order mark at the start of the file is accepted.
+FILE_ENCODING = "utf-8-sig"
+
+COLUMN_SEPARATOR = "\t"
+EXPECTED_COLUMNS = 3
+PITCH_SEPARATOR = ","
+LINE_END = "\n"
+
+# Rows are numbered from 1 in error messages, so they match a
+# person's counting and a text editor's line numbers.
+FIRST_ROW_NUMBER = 1
+
+# A pitch number: an optional bracketed label, then ASCII digits.
+# The digits are captured. re.ASCII keeps \d from accepting
+# full-width or other Unicode digits, which int() would accept.
+PITCH_NUMBER = re.compile(r"(?:\([^()]*\))?(\d+)", re.ASCII)
+
+
+def load_pitch(path: Path) -> PitchIndex:
+    """Read a Kanjium accents.txt file and return its index.
+
+    Raises PitchFormatError when a row does not have three columns,
+    has an empty expression, or has a first pitch number that is not
+    a whole number, with or without a bracketed label. The message
+    names the row number (from 1). Raises OSError when the file
+    cannot be read, and UnicodeDecodeError when it is not UTF-8.
+    """
+    downsteps: dict[PitchKey, int] = {}
+    row_count = 0
+    with path.open(encoding=FILE_ENCODING) as pitch_file:
+        for row_number, line in numbered_lines(pitch_file):
+            row_count += 1
+            key, downstep = parse_row(path, row_number, line)
+            # The first row with a key wins, so a repeat is skipped.
+            if key not in downsteps:
+                downsteps[key] = downstep
+    return PitchIndex(
+        downsteps=MappingProxyType(downsteps), row_count=row_count
+    )
+
+
+def numbered_lines(lines: Iterator[str]) -> Iterator[tuple[int, str]]:
+    """Yield each line without its line end, numbered from 1.
+
+    Text mode turns a Windows line end into a plain newline first.
+    """
+    for row_number, line in enumerate(lines, start=FIRST_ROW_NUMBER):
+        yield row_number, line.removesuffix(LINE_END)
+
+
+def parse_row(path: Path, row_number: int, line: str) -> tuple[PitchKey, int]:
+    """Return the key and the first pitch number of one row."""
+    place = f"{path}: row {row_number}"
+    columns = line.split(COLUMN_SEPARATOR)
+    if len(columns) != EXPECTED_COLUMNS:
+        message = (
+            f"{place}: expected {EXPECTED_COLUMNS} tab-separated "
+            f"columns, found {len(columns)}"
+        )
+        raise PitchFormatError(message)
+    expression, reading, pitch_numbers = columns
+    if not expression:
+        message = f"{place}: the expression column is empty"
+        raise PitchFormatError(message)
+    downstep = first_pitch_number(place, pitch_numbers)
+    return pitch_key(expression, reading), downstep
+
+
+def first_pitch_number(place: str, pitch_numbers: str) -> int:
+    """Return the first number of a pitch column, without its label.
+
+    Only the first number is checked, since only it is used.
+    """
+    first, _, _ = pitch_numbers.partition(PITCH_SEPARATOR)
+    match = PITCH_NUMBER.fullmatch(first)
+    if match is None:
+        message = (
+            f"{place}: the first pitch number {first!r} is not a whole number"
+        )
+        raise PitchFormatError(message)
+    return int(match.group(1))
+
+
+def pitch_key(expression: str, reading: str) -> PitchKey:
+    """Return the index key of an expression and a reading.
+
+    The reading is turned into hiragana, so a reading written in
+    katakana or a mix of both finds the same row.
+    """
+    return expression, katakana_to_hiragana(reading)
+
+
+# ---------------------------------------------------------------------
+# Lookup
+# ---------------------------------------------------------------------
+
+# The reading column of a row for a word written in kana alone.
+EMPTY_READING = ""
+
+
+def lookup_pitch(
+    index: PitchIndex, entry: Entry, typed_form: str, reading: str
+) -> PitchMatch | None:
+    """Return the downstep for the typed form and its reading.
+
+    The typed form is tried first. When it has no row, the entry's
+    other written forms that have the same reading are tried in
+    fallback order (see fallback_forms), and the first row found is
+    used. Returns None when no form has a row.
+    """
+    downstep = find_downstep(index, typed_form, reading)
+    if downstep is not None:
+        return PitchMatch(downstep, typed_form, used_fallback=False)
+    for form in fallback_forms(entry, typed_form, reading):
+        downstep = find_downstep(index, form, reading)
+        if downstep is not None:
+            return PitchMatch(downstep, form, used_fallback=True)
+    return None
+
+
+def find_downstep(index: PitchIndex, form: str, reading: str) -> int | None:
+    """Return the downstep of the row for one form, or None.
+
+    A row matches on the form and the reading. For a form with no
+    kanji, a row with an empty reading matches too; it is tried
+    second, so a row with the reading itself comes first.
+    """
+    downstep = index.downsteps.get(pitch_key(form, reading))
+    if downstep is not None:
+        return downstep
+    if contains_kanji(form):
+        return None
+    return index.downsteps.get(pitch_key(form, EMPTY_READING))
+
+
+def fallback_forms(
+    entry: Entry, typed_form: str, reading: str
+) -> tuple[str, ...]:
+    """Return the sibling forms to try, in fallback order.
+
+    A sibling is a written form of the entry, other than the typed
+    form, that has the reading: a kanji form the reading applies to,
+    or a kana form spelled exactly as the reading. Common forms come
+    first, then the rest; within each group the order is the entry's
+    listed order, kanji forms before kana forms.
+    """
+    common: list[str] = []
+    uncommon: list[str] = []
+    for form in entry.kanji:
+        if form.text == typed_form:
+            continue
+        if not kanji_form_has_reading(entry, form.text, reading):
+            continue
+        group = common if form.common else uncommon
+        group.append(form.text)
+    for kana in entry.kana:
+        if kana.text == typed_form or kana.text != reading:
+            continue
+        group = common if kana.common else uncommon
+        group.append(kana.text)
+    return tuple(common + uncommon)
+
+
+def kanji_form_has_reading(
+    entry: Entry, kanji_text: str, reading: str
+) -> bool:
+    """Return True when the reading applies to the kanji form.
+
+    The reading must be one of the entry's kana forms, and its
+    applies-to list must cover the kanji form (design doc 4.2).
+    """
+    return any(
+        kana.text == reading and applies_to(kana.applies_to_kanji, kanji_text)
+        for kana in entry.kana
+    )
