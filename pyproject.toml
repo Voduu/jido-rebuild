@@ -44,7 +44,7 @@ pythonpath = ["tests"]
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not live and not full_dictionary'"
 markers = [
     "live: calls Anthropic or Azure; run by hand",
-    "full_dictionary: checks the full JMdict file in the data folder; run by hand after a JMdict refresh",
+    "full_dictionary: checks the full JMdict, JmdictFurigana, accents.txt and KANJIDIC2 files in the data folder; run by hand after refreshing any of them",
 ]
 xfail_strict = true
 filterwarnings = ["error"]
