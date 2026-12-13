@@ -21,6 +21,19 @@ The fourth runs over JmdictFurigana:
   segments in the other script: ゴミ箱 has the ruby ゴミ and the
   reading ごみばこ).
 
+The fifth and sixth run over Kanjium's accents.txt with the
+dictionary (design doc 7):
+
+- The rowless common forms: entries with a common written form that
+  has no row while another form with the same reading has one. The
+  design states 128; the count is reported under both readings of
+  "written form", kanji texts only and kanji and kana texts.
+- Every row the pitch fallback returns is in the file, read without
+  load_pitch.
+
+measure_pitch_coverage counts the lookups each step of lookup_pitch
+answers, and those that find no row.
+
 Each check returns its offenders, so an empty list means it passed.
 The unit tests run them on made-up data; the integration test runs
 them on the full file.
@@ -31,12 +44,20 @@ from dataclasses import dataclass
 
 from jido.cards.furigana import FuriganaIndex, bracket_format
 from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
-from jido.kana import katakana_to_hiragana, reading_to_kana
+from jido.cards.pitch import (
+    PitchIndex,
+    PitchMatch,
+    empty_reading_row,
+    lookup_pitch,
+    reading_row,
+)
+from jido.kana import contains_kanji, katakana_to_hiragana, reading_to_kana
 from jido.lookup.index import LookupIndexes, build_indexes
-from jido.lookup.jmdict import Dictionary
+from jido.lookup.jmdict import Dictionary, Entry
 from jido.lookup.kana_fallback import find_kana_fallback_matches
 from jido.lookup.matching import (
     Match,
+    applies_to,
     find_matches,
     readings_for,
     senses_for,
@@ -263,3 +284,274 @@ def find_round_trip_offenders(
 def same_in_hiragana(first: str, second: str) -> bool:
     """Return whether the two texts match once both are hiragana."""
     return katakana_to_hiragana(first) == katakana_to_hiragana(second)
+
+
+# ---------------------------------------------------------------------
+# E. The pitch fallback checks (design doc 7)
+# ---------------------------------------------------------------------
+
+# The two definitions of "written form" the design's count of 128
+# can be read with: kanji texts only, or kanji and kana texts.
+KANJI_TEXTS_ONLY = False
+KANJI_AND_KANA_TEXTS = True
+
+
+@dataclass(frozen=True, slots=True)
+class WrittenFormReading:
+    """One written form of an entry together with one of its readings.
+
+    A kanji form is paired with each reading that applies to it. A
+    kana form is paired with itself, since it is its own reading.
+    """
+
+    text: str
+    common: bool
+    reading: str
+
+
+@dataclass(frozen=True, slots=True)
+class FallbackRowOffender:
+    """A fallback result with no row in the file to back it.
+
+    `typed_form` and `reading` are the lookup's input, and
+    `source_form` and `downstep` what lookup_pitch returned.
+    """
+
+    entry_id: str
+    typed_form: str
+    reading: str
+    source_form: str
+    downstep: int
+
+
+@dataclass(frozen=True, slots=True)
+class PitchCoverage:
+    """How many lookups find a row, and at which step of lookup_pitch.
+
+    A pair is a WrittenFormReading with kana texts included, each
+    one looked up as if it were the typed form. The steps are those
+    of lookup_pitch: 1 the typed form's row with the reading, 2 a
+    sibling's row with the reading, 3 the typed form's empty-reading
+    row, 4 a kana sibling's empty-reading row. An entry counts as
+    without a row when none of its pairs finds one.
+    """
+
+    pairs: int
+    step_1_typed_reading_row: int
+    step_2_sibling_reading_row: int
+    step_3_typed_empty_row: int
+    step_4_kana_sibling_empty_row: int
+    pairs_without_row: int
+    entries: int
+    entries_without_row: int
+
+
+def written_form_readings(
+    entry: Entry, include_kana_texts: bool
+) -> list[WrittenFormReading]:
+    """Return the entry's written forms paired with their readings.
+
+    Kanji forms come first in listed order, each with its readings
+    in listed order; kana forms follow when `include_kana_texts` is
+    True.
+    """
+    pairs = [
+        WrittenFormReading(form.text, form.common, kana.text)
+        for form in entry.kanji
+        for kana in entry.kana
+        if applies_to(kana.applies_to_kanji, form.text)
+    ]
+    if include_kana_texts:
+        pairs.extend(
+            WrittenFormReading(kana.text, kana.common, kana.text)
+            for kana in entry.kana
+        )
+    return pairs
+
+
+def find_rowless_common_form_entries(
+    dictionary: Dictionary, index: PitchIndex, include_kana_texts: bool
+) -> list[str]:
+    """Return the ids of entries whose common form lacks a row.
+
+    An entry is listed when one of its common written forms has no
+    row for one of its readings, while another written form with
+    the same reading has one. Rows match as in lookup_pitch (a form
+    without kanji also matches an empty reading). Ids come in the
+    dictionary's order.
+    """
+    entry_ids = []
+    for entry in dictionary.entries:
+        pairs = written_form_readings(entry, include_kana_texts)
+        if any(is_rowless_common_pair(index, pair, pairs) for pair in pairs):
+            entry_ids.append(entry.id)
+    return entry_ids
+
+
+def is_rowless_common_pair(
+    index: PitchIndex,
+    pair: WrittenFormReading,
+    pairs: list[WrittenFormReading],
+) -> bool:
+    """Return whether a common pair lacks a row a sibling has."""
+    if not pair.common:
+        return False
+    if has_row(index, pair.text, pair.reading):
+        return False
+    return any(
+        other.text != pair.text
+        and other.reading == pair.reading
+        and has_row(index, other.text, other.reading)
+        for other in pairs
+    )
+
+
+def has_row(index: PitchIndex, form: str, reading: str) -> bool:
+    """Return whether the form has a row with the reading or empty.
+
+    An empty-reading row counts only for a form without kanji, as in
+    lookup_pitch.
+    """
+    return (
+        reading_row(index, form, reading) is not None
+        or empty_reading_row(index, form) is not None
+    )
+
+
+def first_numbers_by_row(rows: list[str]) -> dict[tuple[str, str], int]:
+    """Return the first pitch number of each raw row, keyed as written.
+
+    This reads the file on its own, without load_pitch, so the
+    fallback check does not test the loader against itself. The key
+    is the expression and the reading exactly as the file has them;
+    the first row of a key wins. A bracketed label is dropped.
+    """
+    numbers: dict[tuple[str, str], int] = {}
+    for row in rows:
+        expression, reading, pitch_numbers = row.split("\t")
+        first = pitch_numbers.split(",")[0]
+        digits = first.rpartition(")")[2]
+        numbers.setdefault((expression, reading), int(digits))
+    return numbers
+
+
+def find_fallback_row_offenders(
+    dictionary: Dictionary,
+    index: PitchIndex,
+    rows: list[str],
+    lookup_indexes: LookupIndexes,
+) -> list[FallbackRowOffender]:
+    """Return the fallback results that no raw row supports.
+
+    Every written form pair (kana texts included) is looked up as
+    the typed form. For a result that used the fallback, the file
+    must hold a row for the source form whose reading is the pair's
+    reading (in either script), or empty when the source form has no
+    kanji, and whose first number is the result's downstep.
+    """
+    numbers = first_numbers_by_row(rows)
+    supported = supported_rows(numbers)
+    offenders = []
+    for entry in dictionary.entries:
+        for pair in written_form_readings(entry, KANJI_AND_KANA_TEXTS):
+            result = lookup_pitch(
+                index, entry, pair.text, pair.reading, lookup_indexes
+            )
+            if result is None or not result.used_fallback:
+                continue
+            if not is_supported(supported, result, pair.reading):
+                offenders.append(
+                    FallbackRowOffender(
+                        entry.id,
+                        pair.text,
+                        pair.reading,
+                        result.source_form,
+                        result.downstep,
+                    )
+                )
+    return offenders
+
+
+def supported_rows(
+    numbers: dict[tuple[str, str], int],
+) -> dict[tuple[str, str], set[int]]:
+    """Return the first numbers of the rows, keyed in hiragana.
+
+    Several raw readings can turn into one hiragana key, so each key
+    holds every first number found for it.
+    """
+    supported: dict[tuple[str, str], set[int]] = {}
+    for (expression, reading), number in numbers.items():
+        key = (expression, katakana_to_hiragana(reading))
+        supported.setdefault(key, set()).add(number)
+    return supported
+
+
+def is_supported(
+    supported: dict[tuple[str, str], set[int]],
+    result: PitchMatch,
+    reading: str,
+) -> bool:
+    """Return whether a raw row backs the fallback result."""
+    source = result.source_form
+    keys = [(source, katakana_to_hiragana(reading))]
+    if not contains_kanji(source):
+        keys.append((source, ""))
+    return any(result.downstep in supported.get(key, set()) for key in keys)
+
+
+# The steps of lookup_pitch, numbered as in its docstring.
+TYPED_READING_STEP = 1
+SIBLING_READING_STEP = 2
+TYPED_EMPTY_STEP = 3
+KANA_SIBLING_EMPTY_STEP = 4
+
+
+def measure_pitch_coverage(
+    dictionary: Dictionary, index: PitchIndex, lookup_indexes: LookupIndexes
+) -> PitchCoverage:
+    """Return how many pairs each lookup step answers, and the rest."""
+    steps: Counter[int] = Counter()
+    without_row = 0
+    entries_without_row = 0
+    for entry in dictionary.entries:
+        entry_found = False
+        for pair in written_form_readings(entry, KANJI_AND_KANA_TEXTS):
+            result = lookup_pitch(
+                index, entry, pair.text, pair.reading, lookup_indexes
+            )
+            if result is None:
+                without_row += 1
+                continue
+            entry_found = True
+            steps[lookup_step(index, result, pair.reading)] += 1
+        if not entry_found:
+            entries_without_row += 1
+    return PitchCoverage(
+        pairs=sum(steps.values()) + without_row,
+        step_1_typed_reading_row=steps[TYPED_READING_STEP],
+        step_2_sibling_reading_row=steps[SIBLING_READING_STEP],
+        step_3_typed_empty_row=steps[TYPED_EMPTY_STEP],
+        step_4_kana_sibling_empty_row=steps[KANA_SIBLING_EMPTY_STEP],
+        pairs_without_row=without_row,
+        entries=len(dictionary.entries),
+        entries_without_row=entries_without_row,
+    )
+
+
+def lookup_step(index: PitchIndex, result: PitchMatch, reading: str) -> int:
+    """Return the step of lookup_pitch that gave the result.
+
+    The steps with a reading come first, so a source form that has a
+    row with the reading was found by step 1 or 2; otherwise its
+    empty-reading row was used, by step 3 or 4. `used_fallback`
+    tells the typed form from a sibling.
+    """
+    row = reading_row(index, result.source_form, reading)
+    if result.used_fallback:
+        if row is not None:
+            return SIBLING_READING_STEP
+        return KANA_SIBLING_EMPTY_STEP
+    if row is not None:
+        return TYPED_READING_STEP
+    return TYPED_EMPTY_STEP

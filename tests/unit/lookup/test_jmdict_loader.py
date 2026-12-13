@@ -24,8 +24,8 @@ from jido.lookup.jmdict import (
     load_jmdict,
 )
 
-EXTRACT_ENTRY_COUNT = 29
-EXTRACT_FIRST_ID = "1005010"
+EXTRACT_ENTRY_COUNT = 50
+EXTRACT_FIRST_ID = "1000300"
 EXTRACT_LAST_ID = "2846006"
 
 NOBORU_ID = "1352570"  # 上る, 登る, 昇る / のぼる
@@ -125,7 +125,7 @@ def test_extract_version_and_dict_date(jmdict_extract: Dictionary) -> None:
     assert jmdict_extract.dict_date == "2026-11-23"
 
 
-def test_extract_has_29_entries(jmdict_extract: Dictionary) -> None:
+def test_extract_has_50_entries(jmdict_extract: Dictionary) -> None:
     assert len(jmdict_extract.entries) == EXTRACT_ENTRY_COUNT
 
 

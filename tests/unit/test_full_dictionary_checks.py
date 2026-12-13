@@ -4,21 +4,33 @@ import json
 from pathlib import Path
 
 from support.full_dictionary_checks import (
+    KANJI_AND_KANA_TEXTS,
+    KANJI_TEXTS_ONLY,
+    FallbackRowOffender,
     HiddenSenseOffender,
+    PitchCoverage,
     RoundTripOffender,
     SeparatorOffender,
     UnclassifiedCode,
+    WrittenFormReading,
+    find_fallback_row_offenders,
     find_hidden_sense_offenders,
     find_round_trip_offenders,
+    find_rowless_common_form_entries,
     find_separator_offenders,
     find_unclassified_codes,
+    first_numbers_by_row,
     is_classified,
+    measure_pitch_coverage,
     same_in_hiragana,
+    written_form_readings,
 )
 from support.made_up_jmdict import entry, reading, sense
 
 from jido.cards.furigana import FuriganaIndex, load_furigana
 from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
+from jido.cards.pitch import PitchIndex, load_pitch
+from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
 from jido.resolution.decisions import SENSE_SEPARATOR
 
@@ -459,3 +471,263 @@ def test_same_in_hiragana() -> None:
     assert not same_in_hiragana("たべる", "たべれ")
     # Kanji is not converted, so it never matches its reading.
     assert not same_in_hiragana("漢", "かん")
+
+
+# ---------------------------------------------------------------------
+# E. The pitch fallback checks
+# ---------------------------------------------------------------------
+
+
+def indexes_of(dictionary: Dictionary) -> LookupIndexes:
+    return build_indexes(dictionary)
+
+
+def load_pitch_rows(tmp_path: Path, rows: list[str]) -> PitchIndex:
+    path = tmp_path / "accents.txt"
+    path.write_text("".join(row + "\n" for row in rows), encoding="utf-8")
+    return load_pitch(path)
+
+
+def common_first_form(raw_entry: dict) -> dict:
+    # entry() marks every form alike; this makes only the first
+    # kanji form common, as ゴミ箱 is in the real entry.
+    for form in raw_entry["kanji"]:
+        form["common"] = False
+    raw_entry["kanji"][0]["common"] = True
+    return raw_entry
+
+
+def pitch_entries() -> list[dict]:
+    return [
+        # The ゴミ箱 shape: the common form has no row, a sibling does.
+        common_first_form(
+            entry("100", ["ゴミ箱", "ごみ箱"], ["ごみばこ"], [sense(["bin"])])
+        ),
+        # Common kana form without a row, kanji sibling with one.
+        entry("200", ["美味しい"], ["おいしい"], [sense(["tasty"])], True),
+        # The common form has its own row: not counted.
+        entry("300", ["箸"], ["はし"], [sense(["chopsticks"])], True),
+        # No form has a row at all: not counted.
+        entry("400", ["甲", "乙"], ["こう"], [sense(["first"])], True),
+    ]
+
+
+PITCH_ROWS = [
+    "ごみ箱\tごみばこ\t0,2,3",
+    "美味しい\tおいしい\t0,3",
+    "箸\tはし\t1",
+]
+
+
+def test_written_form_readings_follow_applies_to(tmp_path: Path) -> None:
+    dictionary = load(
+        tmp_path,
+        [
+            entry(
+                "100",
+                ["上る", "登る"],
+                ["のぼる", reading("あがる", ["上る"])],
+                [sense(["to go up"])],
+            )
+        ],
+    )
+    the_entry = dictionary.entry("100")
+    assert written_form_readings(the_entry, KANJI_TEXTS_ONLY) == [
+        WrittenFormReading("上る", False, "のぼる"),
+        WrittenFormReading("上る", False, "あがる"),
+        WrittenFormReading("登る", False, "のぼる"),
+    ]
+    assert written_form_readings(the_entry, KANJI_AND_KANA_TEXTS)[3:] == [
+        WrittenFormReading("のぼる", False, "のぼる"),
+        WrittenFormReading("あがる", False, "あがる"),
+    ]
+
+
+def test_rowless_common_forms_with_kanji_texts_only(tmp_path: Path) -> None:
+    dictionary = load(tmp_path, pitch_entries())
+    index = load_pitch_rows(tmp_path, PITCH_ROWS)
+    found = find_rowless_common_form_entries(
+        dictionary, index, KANJI_TEXTS_ONLY
+    )
+    assert found == ["100"]
+
+
+def test_rowless_common_forms_with_kana_texts(tmp_path: Path) -> None:
+    # The common kana forms おいしい and はし have no row of their
+    # own, while their kanji forms do. Every common word written in
+    # kanji is counted this way, which is why this reading of
+    # "written form" gives a far larger number on the real files.
+    dictionary = load(tmp_path, pitch_entries())
+    index = load_pitch_rows(tmp_path, PITCH_ROWS)
+    found = find_rowless_common_form_entries(
+        dictionary, index, KANJI_AND_KANA_TEXTS
+    )
+    assert found == ["100", "200", "300"]
+
+
+def test_rowless_common_forms_ignore_an_uncommon_rowless_form(
+    tmp_path: Path,
+) -> None:
+    # ごみ箱 lacks a row and ゴミ箱 has one, but ごみ箱 is uncommon.
+    dictionary = load(tmp_path, pitch_entries()[:1])
+    index = load_pitch_rows(tmp_path, ["ゴミ箱\tごみばこ\t3"])
+    assert (
+        find_rowless_common_form_entries(dictionary, index, KANJI_TEXTS_ONLY)
+        == []
+    )
+
+
+def test_first_numbers_by_row_reads_labels_and_keeps_the_first() -> None:
+    rows = [
+        "２つ\tふたつ\t(副)0,(名)3",
+        "語\tご\t2",
+        "語\tご\t1",
+        "Ａ\tエー\t1",
+    ]
+    assert first_numbers_by_row(rows) == {
+        ("２つ", "ふたつ"): 0,
+        ("語", "ご"): 2,
+        ("Ａ", "エー"): 1,
+    }
+
+
+def test_fallback_row_check_passes_real_rows(tmp_path: Path) -> None:
+    dictionary = load(tmp_path, pitch_entries())
+    index = load_pitch_rows(tmp_path, PITCH_ROWS)
+    assert (
+        find_fallback_row_offenders(
+            dictionary, index, PITCH_ROWS, indexes_of(dictionary)
+        )
+        == []
+    )
+
+
+def test_fallback_row_check_finds_a_row_missing_from_the_file(
+    tmp_path: Path,
+) -> None:
+    # The index has the ごみ箱 row; the raw rows given to the check
+    # do not, as if the loader had invented it.
+    dictionary = load(tmp_path, pitch_entries()[:1])
+    index = load_pitch_rows(tmp_path, PITCH_ROWS[:1])
+    assert find_fallback_row_offenders(
+        dictionary, index, [], indexes_of(dictionary)
+    ) == [
+        FallbackRowOffender("100", "ゴミ箱", "ごみばこ", "ごみ箱", 0),
+        FallbackRowOffender("100", "ごみばこ", "ごみばこ", "ごみ箱", 0),
+    ]
+
+
+def test_fallback_row_check_finds_a_wrong_number(tmp_path: Path) -> None:
+    dictionary = load(tmp_path, pitch_entries()[:1])
+    index = load_pitch_rows(tmp_path, PITCH_ROWS[:1])
+    offenders = find_fallback_row_offenders(
+        dictionary, index, ["ごみ箱\tごみばこ\t2,0"], indexes_of(dictionary)
+    )
+    assert [offender.typed_form for offender in offenders] == [
+        "ゴミ箱",
+        "ごみばこ",
+    ]
+
+
+def test_fallback_row_check_accepts_a_katakana_reading_row(
+    tmp_path: Path,
+) -> None:
+    dictionary = load(
+        tmp_path,
+        [
+            common_first_form(
+                entry("100", ["Ａ判", "Ａ版"], ["えーばん"], [sense(["a"])])
+            )
+        ],
+    )
+    rows = ["Ａ版\tエーばん\t1"]
+    index = load_pitch_rows(tmp_path, rows)
+    assert (
+        find_fallback_row_offenders(
+            dictionary, index, rows, indexes_of(dictionary)
+        )
+        == []
+    )
+
+
+def test_pitch_coverage_counts(tmp_path: Path) -> None:
+    dictionary = load(tmp_path, pitch_entries())
+    index = load_pitch_rows(tmp_path, PITCH_ROWS)
+    # Pairs: 100 has ゴミ箱 (step 2), ごみ箱 (step 1), ごみばこ
+    # (step 2); 200 has 美味しい (step 1), おいしい (step 2); 300 has
+    # 箸 (step 1), はし (step 2); 400 has 甲, 乙, こう (none).
+    coverage = measure_pitch_coverage(
+        dictionary, index, indexes_of(dictionary)
+    )
+    assert coverage == PitchCoverage(
+        pairs=10,
+        step_1_typed_reading_row=3,
+        step_2_sibling_reading_row=4,
+        step_3_typed_empty_row=0,
+        step_4_kana_sibling_empty_row=0,
+        pairs_without_row=3,
+        entries=4,
+        entries_without_row=1,
+    )
+
+
+def empty_row_entries() -> list[dict]:
+    return [
+        # A kana-only word with its own empty-reading row: step 3.
+        entry("500", [], ["ああ"], [sense(["like that"])]),
+        # こう belongs to this entry alone: 甲 takes its empty-reading
+        # row (step 4), and こう typed takes it as its own (step 3).
+        entry("600", ["甲"], ["こう"], [sense(["first"])]),
+        # おつ belongs to two entries: 乙 gets no row (step 4 refused),
+        # while both entries' おつ typed in kana take it (step 3).
+        entry("700", ["乙"], ["おつ"], [sense(["second"])]),
+        entry("701", [], ["おつ"], [sense(["chic"])]),
+    ]
+
+
+EMPTY_ROWS = ["ああ\t\t0", "こう\t\t1", "おつ\t\t2"]
+
+
+def test_pitch_coverage_counts_the_empty_reading_steps(
+    tmp_path: Path,
+) -> None:
+    dictionary = load(tmp_path, empty_row_entries())
+    index = load_pitch_rows(tmp_path, EMPTY_ROWS)
+    coverage = measure_pitch_coverage(
+        dictionary, index, indexes_of(dictionary)
+    )
+    # Pairs: ああ (step 3); 甲 (step 4), こう (step 3); 乙 (none),
+    # おつ (step 3); 701's おつ (step 3).
+    assert coverage == PitchCoverage(
+        pairs=6,
+        step_1_typed_reading_row=0,
+        step_2_sibling_reading_row=0,
+        step_3_typed_empty_row=4,
+        step_4_kana_sibling_empty_row=1,
+        pairs_without_row=1,
+        entries=4,
+        entries_without_row=0,
+    )
+
+
+def test_fallback_row_check_accepts_a_step_4_row(tmp_path: Path) -> None:
+    dictionary = load(tmp_path, empty_row_entries())
+    index = load_pitch_rows(tmp_path, EMPTY_ROWS)
+    offenders = find_fallback_row_offenders(
+        dictionary, index, EMPTY_ROWS, indexes_of(dictionary)
+    )
+    assert offenders == []
+
+
+def test_rowless_common_forms_count_an_empty_reading_row(
+    tmp_path: Path,
+) -> None:
+    # The common form 乙 has no row; its kana form おつ has an empty-
+    # reading row, which counts as a row for the kana-text reading.
+    raw = entry("700", ["乙"], ["おつ"], [sense(["second"])], True)
+    dictionary = load(tmp_path, [raw])
+    index = load_pitch_rows(tmp_path, ["おつ\t\t2"])
+    found = find_rowless_common_form_entries(
+        dictionary, index, KANJI_AND_KANA_TEXTS
+    )
+    assert found == ["700"]

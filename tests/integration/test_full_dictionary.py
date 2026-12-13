@@ -9,9 +9,10 @@ Run this after every JMdict or JmdictFurigana refresh (design doc
 The module is marked `full_dictionary`, so a plain `pytest` leaves it
 out (the marker is excluded in pyproject.toml's addopts).
 
-The files are $JIDO_DATA_DIR/jmdict-eng-3.6.2.json and
-$JIDO_DATA_DIR/JmdictFurigana.json, with the data folder at the
-repository root as the default, whatever folder pytest runs from.
+The files are $JIDO_DATA_DIR/jmdict-eng-3.6.2.json,
+$JIDO_DATA_DIR/JmdictFurigana.json and $JIDO_DATA_DIR/accents.txt,
+with the data folder at the repository root as the default, whatever
+folder pytest runs from.
 They are never committed; when one is missing, the fixture that
 loads it skips the tests that use it.
 """
@@ -22,13 +23,20 @@ from pathlib import Path
 
 import pytest
 from support.full_dictionary_checks import (
+    KANJI_AND_KANA_TEXTS,
+    KANJI_TEXTS_ONLY,
+    find_fallback_row_offenders,
     find_hidden_sense_offenders,
     find_round_trip_offenders,
+    find_rowless_common_form_entries,
     find_separator_offenders,
     find_unclassified_codes,
+    measure_pitch_coverage,
 )
 
 from jido.cards.furigana import FuriganaIndex, load_furigana
+from jido.cards.pitch import PitchIndex, load_pitch
+from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
 
 pytestmark = pytest.mark.full_dictionary
@@ -39,6 +47,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
 DICTIONARY_FILE_NAME = "jmdict-eng-3.6.2.json"
 FURIGANA_FILE_NAME = "JmdictFurigana.json"
+ACCENTS_FILE_NAME = "accents.txt"
+ACCENTS_ENCODING = "utf-8-sig"
+
+# Design doc 7: entries with a common written form that has no pitch
+# row while another form with the same reading has one.
+DESIGN_ROWLESS_COMMON_COUNT = 128
+# ゴミ箱 is the design's example of such an entry.
+GOMIBAKO_ID = "1005010"
 
 # How many offenders a failure message shows.
 OFFENDERS_SHOWN = 20
@@ -56,6 +72,10 @@ def dictionary_path() -> Path:
 
 def furigana_path() -> Path:
     return data_dir() / FURIGANA_FILE_NAME
+
+
+def accents_path() -> Path:
+    return data_dir() / ACCENTS_FILE_NAME
 
 
 @pytest.fixture(scope="module")
@@ -81,6 +101,31 @@ def full_furigana() -> FuriganaIndex:
             f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
         )
     return load_furigana(path)
+
+
+@pytest.fixture(scope="module")
+def full_indexes(full_dictionary: Dictionary) -> LookupIndexes:
+    return build_indexes(full_dictionary)
+
+
+@pytest.fixture(scope="module")
+def full_pitch() -> PitchIndex:
+    # Skipped like full_dictionary when the file is missing.
+    path = accents_path()
+    if not path.is_file():
+        pytest.skip(
+            f"Kanjium's accents.txt is not at {path} "
+            f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
+        )
+    return load_pitch(path)
+
+
+@pytest.fixture(scope="module")
+def accents_rows(full_pitch: PitchIndex) -> list[str]:
+    # The raw rows, read without load_pitch; full_pitch has already
+    # skipped the tests when the file is missing.
+    text = accents_path().read_text(encoding=ACCENTS_ENCODING)
+    return text.splitlines()
 
 
 def failure_message(check: str, offenders: Sequence[object]) -> str:
@@ -117,3 +162,54 @@ def test_every_furigana_row_round_trips(full_furigana: FuriganaIndex) -> None:
     # the result must be the row's reading (both in hiragana).
     offenders = find_round_trip_offenders(full_furigana)
     assert not offenders, failure_message("round-trip check", offenders)
+
+
+def test_rowless_common_form_counts(
+    full_dictionary: Dictionary, full_pitch: PitchIndex
+) -> None:
+    # Reports both readings of "written form" next to the design's
+    # figure (run with -s to see them). The count is not pinned, so
+    # a refresh does not fail the run; ゴミ箱 must be among them.
+    kanji_only = find_rowless_common_form_entries(
+        full_dictionary, full_pitch, KANJI_TEXTS_ONLY
+    )
+    kanji_and_kana = find_rowless_common_form_entries(
+        full_dictionary, full_pitch, KANJI_AND_KANA_TEXTS
+    )
+    print(
+        f"\nrowless common forms (design: {DESIGN_ROWLESS_COMMON_COUNT}): "
+        f"kanji texts only {len(kanji_only)}, "
+        f"kanji and kana texts {len(kanji_and_kana)}"
+    )
+    assert GOMIBAKO_ID in kanji_only
+    assert GOMIBAKO_ID in kanji_and_kana
+
+
+def test_every_fallback_row_is_in_the_file(
+    full_dictionary: Dictionary,
+    full_pitch: PitchIndex,
+    accents_rows: list[str],
+    full_indexes: LookupIndexes,
+) -> None:
+    offenders = find_fallback_row_offenders(
+        full_dictionary, full_pitch, accents_rows, full_indexes
+    )
+    assert not offenders, failure_message("fallback row check", offenders)
+
+
+def test_pitch_coverage(
+    full_dictionary: Dictionary,
+    full_pitch: PitchIndex,
+    full_indexes: LookupIndexes,
+) -> None:
+    # Reports how many lookups each step of lookup_pitch answers (run
+    # with -s to see it). Every step must answer some pairs.
+    coverage = measure_pitch_coverage(
+        full_dictionary, full_pitch, full_indexes
+    )
+    print(f"\n{coverage}")
+    assert coverage.step_1_typed_reading_row > 0
+    assert coverage.step_2_sibling_reading_row > 0
+    assert coverage.step_3_typed_empty_row > 0
+    assert coverage.step_4_kana_sibling_empty_row > 0
+    assert coverage.entries_without_row < coverage.entries

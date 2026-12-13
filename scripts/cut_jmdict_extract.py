@@ -84,6 +84,16 @@ WORDS: tuple[str, ...] = (
     "どうし",  # kana fallback with several matches (12 entries)
     "のぼる",  # kana input: no first-lookup match, kana fallback (4.2)
     "友好的",  # adj-na typed without な; stem of 友好的な (4.2)
+    # Pitch lookup (design doc 7, rule R1u). Every entry that has one
+    # of these spellings is kept, so the extract gives the same count
+    # of entries per spelling as the full file, which step 4 of the
+    # lookup checks.
+    "これ",  # pronoun (此れ row) and interjection (empty-reading row)
+    "それ",  # pronoun (其れ row) and interjection (empty-reading row)
+    "ああ",  # 於乎 read ああ takes the 嗚呼 row, not the ああ row
+    "あしらう",  # one owner: 遇う takes the empty-reading row (step 4)
+    "ビール",  # two owners: 麦酒 gets no row from ビール
+    "は",  # eleven owners: 羽 read は gets no row from は
 )
 
 # Words that must have no entry at all. The no-match example has no
