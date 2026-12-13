@@ -20,6 +20,7 @@ from jido.cards.pitch import (
     fallback_forms,
     load_pitch,
     lookup_pitch,
+    reading_kana_forms,
     reading_row,
     spelling_owner_count,
 )
@@ -569,6 +570,53 @@ def test_kana_form_with_another_spelling_is_not_a_sibling(
     assert lookup_pitch(index, entry, "甲", "こう", owners(entry)) is None
 
 
+def test_fallback_hiragana_reading_finds_a_katakana_entry_sibling(
+    tmp_path: Path,
+) -> None:
+    # The entry lists the reading as コウ; the hiragana reading こう
+    # still applies to 乙, so 乙's row is found.
+    entry = make_entry((kanji("甲"), kanji("乙")), (kana("コウ"),))
+    index = index_of(tmp_path, "乙\tこう\t1")
+    result = lookup_pitch(index, entry, "甲", "こう", owners(entry))
+    assert result == PitchMatch(1, "乙", used_fallback=True)
+
+
+def test_fallback_katakana_reading_finds_a_hiragana_entry_sibling(
+    tmp_path: Path,
+) -> None:
+    entry = make_entry((kanji("甲"), kanji("乙")), (kana("こう"),))
+    index = index_of(tmp_path, "乙\tこう\t1")
+    result = lookup_pitch(index, entry, "甲", "コウ", owners(entry))
+    assert result == PitchMatch(1, "乙", used_fallback=True)
+
+
+def test_fallback_script_insensitive_reading_keeps_the_applies_to_list(
+    tmp_path: Path,
+) -> None:
+    # Comparing in hiragana does not widen the applies-to rule: コウ
+    # applies to 甲 only, so 乙 is still not a sibling.
+    entry = make_entry(
+        (kanji("甲"), kanji("乙")),
+        (kana("コウ", applies_to=("甲",)), kana("おつ", applies_to=("乙",))),
+    )
+    index = index_of(tmp_path, "乙\tこう\t1")
+    assert lookup_pitch(index, entry, "甲", "こう", owners(entry)) is None
+
+
+def test_fallback_exact_reading_form_decides_the_applies_to_list(
+    tmp_path: Path,
+) -> None:
+    # こう is spelled exactly as the reading and applies to 甲 only;
+    # コウ, which applies to every kanji form, is another spelling,
+    # so its list does not make 乙 a sibling.
+    entry = make_entry(
+        (kanji("甲"), kanji("乙")),
+        (kana("こう", applies_to=("甲",)), kana("コウ")),
+    )
+    index = index_of(tmp_path, "乙\tこう\t1")
+    assert lookup_pitch(index, entry, "甲", "こう", owners(entry)) is None
+
+
 def test_typed_form_row_wins_over_a_common_sibling(tmp_path: Path) -> None:
     # The fallback runs only when the typed form has no row, so the
     # typed form is never replaced by a sibling that also has one.
@@ -836,6 +884,61 @@ def test_fallback_forms_for_a_typed_kana_form() -> None:
 def test_fallback_forms_for_a_reading_the_entry_lacks() -> None:
     # A reading that is none of the entry's kana forms gives no form.
     assert fallback_forms(FOUR_SPELLINGS, "甲", "おつ") == ()
+
+
+def test_fallback_forms_hiragana_reading_katakana_entry() -> None:
+    entry = make_entry((kanji("甲"), kanji("乙")), (kana("コウ"),))
+    assert fallback_forms(entry, "甲", "こう") == ("乙", "コウ")
+
+
+def test_fallback_forms_katakana_reading_hiragana_entry() -> None:
+    entry = make_entry((kanji("甲"), kanji("乙")), (kana("こう"),))
+    assert fallback_forms(entry, "甲", "コウ") == ("乙", "こう")
+
+
+def test_fallback_forms_other_script_reading_with_a_typed_kana_form() -> None:
+    # The entry lists コウ alone and the card was typed as コウ, so the
+    # typed form is left out even though it is the reading.
+    entry = make_entry((kanji("甲"),), (kana("コウ"),))
+    assert fallback_forms(entry, "コウ", "こう") == ("甲",)
+
+
+def test_fallback_forms_other_script_kana_form_keeps_its_commonness() -> None:
+    entry = make_entry(
+        (kanji("甲"), kanji("乙")), (kana("コウ", common=True),)
+    )
+    assert fallback_forms(entry, "甲", "こう") == ("コウ", "乙")
+
+
+def test_reading_kana_forms_exact_spelling_only_when_present() -> None:
+    entry = make_entry((), (kana("こう"), kana("コウ")))
+    assert reading_kana_forms(entry, "こう") == (kana("こう"),)
+    assert reading_kana_forms(entry, "コウ") == (kana("コウ"),)
+
+
+def test_reading_kana_forms_other_script_when_no_exact_spelling() -> None:
+    entry = make_entry((), (kana("コウ"), kana("おつ")))
+    assert reading_kana_forms(entry, "こう") == (kana("コウ"),)
+
+
+def test_reading_kana_forms_mixed_script_reading() -> None:
+    # The reading mixes both scripts, as some card readings do.
+    entry = make_entry((), (kana("えーよんばん"),))
+    assert reading_kana_forms(entry, "エーよんばん") == (kana("えーよんばん"),)
+
+
+def test_reading_kana_forms_keeps_every_other_script_match_in_order() -> None:
+    # Two forms that both match in hiragana (a hiragana and a
+    # katakana spelling of a mixed reading) are kept in listed order.
+    entry = make_entry((), (kana("ゴミばこ"), kana("ごみバコ")))
+    assert reading_kana_forms(entry, "ごみばこ") == (
+        kana("ゴミばこ"),
+        kana("ごみバコ"),
+    )
+
+
+def test_reading_kana_forms_for_a_reading_the_entry_lacks() -> None:
+    assert reading_kana_forms(FOUR_SPELLINGS, "おつ") == ()
 
 
 def test_fallback_forms_for_a_kana_only_entry() -> None:

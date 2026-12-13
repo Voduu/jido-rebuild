@@ -29,7 +29,7 @@ from types import MappingProxyType
 
 from ..kana import contains_kanji, katakana_to_hiragana
 from ..lookup.index import LookupIndexes
-from ..lookup.jmdict import Entry
+from ..lookup.jmdict import Entry, KanaForm
 from ..lookup.matching import applies_to
 
 # ---------------------------------------------------------------------
@@ -199,9 +199,10 @@ def lookup_pitch(
     2. the rows with the reading of the entry's other written forms,
        in fallback order (see fallback_forms);
     3. the typed form's empty-reading row, when it has no kanji;
-    4. the empty-reading rows of the entry's kana forms spelled as
-       the reading, only for a spelling that belongs to exactly one
-       JMdict entry (see spelling_owner_count).
+    4. the empty-reading rows of the entry's kana forms that are
+       the reading (see reading_kana_forms), only for a spelling that
+       belongs to exactly one JMdict entry (see
+       spelling_owner_count).
 
     Steps 2 and 4 set `used_fallback`. Returns None when no step
     finds a row.
@@ -265,36 +266,57 @@ def fallback_forms(
 
     A sibling is a written form of the entry, other than the typed
     form, that has the reading: a kanji form the reading applies to,
-    or a kana form spelled exactly as the reading. Common forms come
-    first, then the rest; within each group the order is the entry's
-    listed order, kanji forms before kana forms.
+    or a kana form that is the reading (see reading_kana_forms).
+    Common forms come first, then the rest; within each group the
+    order is the entry's listed order, kanji forms before kana forms.
     """
+    reading_forms = reading_kana_forms(entry, reading)
     common: list[str] = []
     uncommon: list[str] = []
     for form in entry.kanji:
         if form.text == typed_form:
             continue
-        if not kanji_form_has_reading(entry, form.text, reading):
+        if not kanji_form_has_reading(reading_forms, form.text):
             continue
         group = common if form.common else uncommon
         group.append(form.text)
-    for kana in entry.kana:
-        if kana.text == typed_form or kana.text != reading:
+    for kana in reading_forms:
+        if kana.text == typed_form:
             continue
         group = common if kana.common else uncommon
         group.append(kana.text)
     return tuple(common + uncommon)
 
 
+def reading_kana_forms(entry: Entry, reading: str) -> tuple[KanaForm, ...]:
+    """Return the entry's kana forms that are the reading, in order.
+
+    A kana form spelled exactly as the reading is the reading. Only
+    when no kana form is spelled so are the forms that match it once
+    both are hiragana used, so a reading こう finds an entry that
+    lists コウ alone, while an entry that lists both こう and コウ
+    keeps コウ as another spelling and not the reading.
+    """
+    exact = tuple(kana for kana in entry.kana if kana.text == reading)
+    if exact:
+        return exact
+    reading_in_hiragana = katakana_to_hiragana(reading)
+    return tuple(
+        kana
+        for kana in entry.kana
+        if katakana_to_hiragana(kana.text) == reading_in_hiragana
+    )
+
+
 def kanji_form_has_reading(
-    entry: Entry, kanji_text: str, reading: str
+    reading_forms: tuple[KanaForm, ...], kanji_text: str
 ) -> bool:
     """Return True when the reading applies to the kanji form.
 
-    The reading must be one of the entry's kana forms, and its
-    applies-to list must cover the kanji form (design doc 4.2).
+    `reading_forms` are the entry's kana forms that are the reading
+    (from reading_kana_forms); one of their applies-to lists must
+    cover the kanji form (design doc 4.2).
     """
     return any(
-        kana.text == reading and applies_to(kana.applies_to_kanji, kanji_text)
-        for kana in entry.kana
+        applies_to(kana.applies_to_kanji, kanji_text) for kana in reading_forms
     )
