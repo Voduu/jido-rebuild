@@ -71,8 +71,7 @@ def made_up_entries() -> list[dict]:
             ["のぼる", reading("あがる", ["上る"])],
             [sense(["to ascend"], ["v5r"])],
         ),
-        # A kanji entry with no `uk` sense: kana input reaches it only
-        # through the kana fallback.
+        # A kanji entry with no `uk` sense: kana input finds no match.
         entry(
             "500", ["勉強"], ["べんきょう"], [sense(["study"], ["n", "vs"])]
         ),
@@ -504,8 +503,6 @@ def test_is_jido_made(audio: str, expected: bool) -> None:
         ("食べる", "AS_TYPED"),
         ("コーヒー", "AS_TYPED"),
         ("勉強する", "SUFFIX"),
-        ("べんきょう", "KANA_FALLBACK"),
-        ("べんきょうする", "SUFFIX_KANA_FALLBACK"),
     ],
 )
 def test_lookup_step(indexes: LookupIndexes, typed: str, step: str) -> None:

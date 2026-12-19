@@ -45,7 +45,7 @@ from jido.kana import katakana_to_hiragana, reading_to_kana
 from jido.lookup.chain import find_word_matches
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import load_jmdict
-from jido.lookup.matching import Match, MatchType, readings_for
+from jido.lookup.matching import Match, readings_for
 from jido.lookup.readings import offered_readings
 from jido.resolution.decisions import GLOSS_SEPARATOR
 from jido.resolution.duplicates import (
@@ -516,8 +516,6 @@ class LookupStep(Enum):
 
     AS_TYPED = "as typed"
     SUFFIX = "suffix (stem without する/な)"
-    KANA_FALLBACK = "kana fallback"
-    SUFFIX_KANA_FALLBACK = "kana fallback on the stem"
 
 
 class ReadingClass(Enum):
@@ -546,14 +544,7 @@ def lookup_step(plain: str, matches: Sequence[Match]) -> LookupStep:
     gives the stem as typed form, so the typed form differs from the
     input exactly when a suffix was removed (suffix.py).
     """
-    first = matches[0]
-    suffix_removed = first.typed_form != plain
-    is_fallback = first.match_type is MatchType.KANA_FALLBACK
-    if is_fallback and suffix_removed:
-        return LookupStep.SUFFIX_KANA_FALLBACK
-    if is_fallback:
-        return LookupStep.KANA_FALLBACK
-    if suffix_removed:
+    if matches[0].typed_form != plain:
         return LookupStep.SUFFIX
     return LookupStep.AS_TYPED
 

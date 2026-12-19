@@ -63,7 +63,6 @@ from jido.cards.pitch_diagram import split_morae
 from jido.kana import contains_kanji, katakana_to_hiragana, reading_to_kana
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, Entry
-from jido.lookup.kana_fallback import find_kana_fallback_matches
 from jido.lookup.matching import (
     Match,
     applies_to,
@@ -153,10 +152,9 @@ def find_hidden_sense_offenders(
     """Return the senses that only hidden or dropped readings reach.
 
     Every match the lookup can produce is checked: each kanji and
-    kana text of the dictionary is given to the first lookup and to
-    the kana fallback, the real functions the chain calls. The suffix
-    steps call the same two functions on a stem, so they produce no
-    other kind of match.
+    kana text of the dictionary is given to the first lookup, the
+    real function the chain calls. The suffix step calls the same
+    function on a stem, so it produces no other kind of match.
     """
     offenders = []
     for match in all_reachable_matches(build_indexes(dictionary)):
@@ -168,19 +166,15 @@ def all_reachable_matches(indexes: LookupIndexes) -> list[Match]:
     """Return one match per entry, typed text and match type.
 
     Every kanji and kana text of the dictionary is given to the
-    first lookup (find_matches) and to the kana fallback. This is
-    not the chain itself: the chain's keep_matches_to_show filter
-    is not applied, and both steps run for every text, where the
-    chain stops at the first step that finds a match. So the list
-    can hold matches the chain never returns. The suffix steps are
-    not run; a stem only matches when it is one of these texts.
+    first lookup (find_matches). This is not the chain itself: the
+    chain's keep_matches_to_show filter is not applied, so the list
+    can hold matches the chain never returns. The suffix step is not
+    run; a stem only matches when it is one of these texts.
     """
     seen = set()
     matches = []
     for text in indexes.written_form:
-        found = find_matches(text, indexes)
-        found += find_kana_fallback_matches(text, indexes)
-        for match in found:
+        for match in find_matches(text, indexes):
             key = (match.entry.id, match.typed_form, match.match_type)
             if key not in seen:
                 seen.add(key)

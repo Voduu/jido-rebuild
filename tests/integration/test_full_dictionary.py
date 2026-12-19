@@ -37,8 +37,10 @@ from support.full_dictionary_checks import (
 
 from jido.cards.furigana import FuriganaIndex, load_furigana
 from jido.cards.pitch import PitchIndex, load_pitch
+from jido.lookup.chain import find_word_matches
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
+from jido.lookup.matching import MatchType
 
 pytestmark = pytest.mark.full_dictionary
 
@@ -233,3 +235,37 @@ def test_no_returned_downstep_exceeds_the_mora_count(
         full_dictionary, full_pitch, full_indexes
     )
     assert not offenders, failure_message("downstep range check", offenders)
+
+
+# ---------------------------------------------------------------------
+# Kana input on the real file (design doc 4.2)
+# ---------------------------------------------------------------------
+
+ROUTE_ENTRY_COUNT = 3  # three kana-only entries read ルート
+
+
+@pytest.mark.parametrize(
+    "typed", ["にごす", "どうし", "のぼる", "べんきょうする", "けんかする"]
+)
+def test_kana_for_a_kanji_word_gives_no_match(
+    full_indexes: LookupIndexes, typed: str
+) -> None:
+    # Every entry with this reading (or stem reading) has kanji
+    # forms and no uk sense, so the word goes to the no-match list.
+    assert find_word_matches(typed, full_indexes) == ()
+
+
+@pytest.mark.parametrize("typed", ["おいしい", "ありがとう"])
+def test_usually_kana_word_still_matches(
+    full_indexes: LookupIndexes, typed: str
+) -> None:
+    # 美味しい and 有難う each carry a uk sense.
+    (match,) = find_word_matches(typed, full_indexes)
+    assert match.match_type is MatchType.USUALLY_KANA
+    assert match.typed_form == typed
+
+
+def test_kana_only_entries_still_match(full_indexes: LookupIndexes) -> None:
+    matches = find_word_matches("ルート", full_indexes)
+    assert len(matches) == ROUTE_ENTRY_COUNT
+    assert {m.match_type for m in matches} == {MatchType.KANA_ONLY_ENTRY}

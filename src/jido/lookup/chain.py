@@ -4,9 +4,11 @@ The steps run in order, and the first step that returns a match with
 something to show ends the chain:
 
 1. the typed string as typed (the first lookup);
-2. the suffix fallback: the stem without する or な;
-3. the kana fallback on the typed string;
-4. the kana fallback on the stem.
+2. the suffix fallback: the stem without する or な.
+
+Kana input that neither step matches, such as the reading of an
+entry written with kanji and no `uk` sense (にごす for 濁す), gives
+no match, so the word goes to the no-match list as typed.
 
 After each step, a match is kept only when it has something to show:
 offered_readings (readings.py), the function the reading and entry
@@ -25,11 +27,10 @@ functions are unchanged by the filter; it lives here only.
 from collections.abc import Callable
 
 from .index import LookupIndexes
-from .kana_fallback import find_kana_fallback_matches
 from .matching import Match, find_matches
 from .ordering import order_matches
 from .readings import offered_readings
-from .suffix import find_suffix_kana_matches, find_suffix_matches
+from .suffix import find_suffix_matches
 
 LookupStep = Callable[[str, LookupIndexes], tuple[Match, ...]]
 
@@ -40,12 +41,7 @@ def lookup_steps() -> tuple[LookupStep, ...]:
     The names are looked up when this is called, not at import, so
     a test can replace one step.
     """
-    return (
-        find_matches,
-        find_suffix_matches,
-        find_kana_fallback_matches,
-        find_suffix_kana_matches,
-    )
+    return (find_matches, find_suffix_matches)
 
 
 def has_something_to_show(match: Match) -> bool:

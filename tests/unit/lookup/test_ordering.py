@@ -8,7 +8,6 @@ import pytest
 
 from jido.lookup.index import LookupIndexes
 from jido.lookup.jmdict import Entry, KanaForm, KanjiForm, Sense
-from jido.lookup.kana_fallback import find_kana_fallback_matches
 from jido.lookup.matching import Match, MatchType, find_matches
 from jido.lookup.ordering import (
     is_common_entry,
@@ -40,6 +39,20 @@ DOUSHI_IDS_ORDERED = [
 
 def ids(matches: tuple[Match, ...]) -> list[str]:
     return [match.entry.id for match in matches]
+
+
+def doushi_matches(indexes: LookupIndexes) -> tuple[Match, ...]:
+    """Return a kana-input match for each どうし entry, in file order.
+
+    No lookup step returns these: every どうし entry has kanji forms
+    and no uk sense, so the chain finds no match. The order reads
+    only the entry and the typed form, so the matches are built
+    directly to keep a real example with twelve entries.
+    """
+    return tuple(
+        Match(entry, "どうし", MatchType.USUALLY_KANA)
+        for entry in indexes.find_kana("どうし")
+    )
 
 
 @pytest.fixture
@@ -115,14 +128,14 @@ def test_ue_ru_entries_are_both_common(indexes: LookupIndexes) -> None:
 
 
 def test_doushi_ordered_puts_doushi_second(indexes: LookupIndexes) -> None:
-    ordered = order_matches(find_kana_fallback_matches("どうし", indexes))
+    ordered = order_matches(doushi_matches(indexes))
     assert len(ordered) == len(DOUSHI_IDS_ORDERED)
     assert ordered[1].entry.id == DOUSHI_ID
     assert ordered[1].entry.kanji[0].text == "同士"
 
 
 def test_doushi_full_order(indexes: LookupIndexes) -> None:
-    ordered = order_matches(find_kana_fallback_matches("どうし", indexes))
+    ordered = order_matches(doushi_matches(indexes))
     assert ids(ordered) == DOUSHI_IDS_ORDERED
 
 
@@ -130,7 +143,7 @@ def test_doushi_kana_input_is_never_first_listed(
     indexes: LookupIndexes,
 ) -> None:
     # Every どうし entry has kanji forms, so only "common" decides.
-    for found in find_kana_fallback_matches("どうし", indexes):
+    for found in doushi_matches(indexes):
         assert is_first_listed_form(found) is False
 
 
@@ -174,7 +187,7 @@ def test_first_kanji_text_is_first_listed() -> None:
 
 def test_kana_typed_for_kanji_entry_is_not_first_listed() -> None:
     entry = make_entry("1", ["甲"], ["こう"])
-    found = match(entry, "こう", MatchType.KANA_FALLBACK)
+    found = match(entry, "こう", MatchType.USUALLY_KANA)
     assert not is_first_listed_form(found)
 
 

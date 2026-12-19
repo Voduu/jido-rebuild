@@ -4,7 +4,7 @@ These call resolve() directly with hand-built Choices. The full
 loop through a scripted front end is in test_driver.py.
 
 Words from the pinned extract: 登る, 昇る, 上る, ご来光, 開く, 今日,
-明日, どうし, 勉強する, 美味しい, ルート, 世界文化遺産. Made-up files
+明日, それ, 勉強する, 美味しい, ルート, 世界文化遺産. Made-up files
 (tests/support/made_up_jmdict) cover a word with an entry decision
 followed by a reading decision, which the extract lacks.
 """
@@ -39,19 +39,9 @@ HIRAKU_ID = 1202440
 AKU_ID = 1586270
 BENKYOU_ID = 1512670
 OISHII_ID = 1486650
-DOUSHI_IDS = [
-    1451380,  # 動詞
-    1452400,  # 同士
-    1452410,  # 同志
-    1452440,  # 同氏
-    1898260,  # 同市
-    1452450,  # 同紙
-    1452460,  # 同視
-    1452470,  # 同誌
-    1770590,  # 道士
-    1770950,  # 導師
-    1898250,  # 瞳子
-    2831068,  # 瞠視
+SORE_IDS = [
+    1006970,  # 其れ, 其: uk
+    2216210,  # それ, それっ: kana only
 ]
 
 # Made-up ids.
@@ -260,17 +250,17 @@ def test_ashita_with_asu_offers_both_senses(indexes: LookupIndexes) -> None:
     assert sense_numbers(decision) == [1, 2]
 
 
-def test_doushi_offers_twelve_entries(indexes: LookupIndexes) -> None:
-    decision = decision_of(resolve("どうし", Choices(), indexes))
+def test_sore_offers_two_entries(indexes: LookupIndexes) -> None:
+    decision = decision_of(resolve("それ", Choices(), indexes))
     assert decision.kind is DecisionKind.ENTRY
-    assert decision.option_values() == DOUSHI_IDS
+    assert decision.option_values() == SORE_IDS
     second = decision.options[1]
     assert second == EntryOption(
-        entry_id=1452400,
-        written_forms=("同士",),
-        readings=("どうし",),  # どし is not the typed kana
-        first_gloss="fellow",
-        common=True,
+        entry_id=2216210,
+        written_forms=(),
+        readings=("それ",),  # それっ is not the typed kana
+        first_gloss="there!",
+        common=False,
     )
 
 
@@ -287,6 +277,15 @@ def test_benkyou_suru_gives_the_stem(indexes: LookupIndexes) -> None:
 def test_word_with_no_match(indexes: LookupIndexes) -> None:
     result = resolve("世界文化遺産", Choices(), indexes)
     assert result == ResolveResult.no_match("世界文化遺産")
+
+
+@pytest.mark.parametrize("word", ["にごす", "どうし", "べんきょうする"])
+def test_kana_for_a_kanji_word_is_a_no_match(
+    indexes: LookupIndexes, word: str
+) -> None:
+    # Each entry with this reading has kanji forms and no uk sense,
+    # so the word goes to the no-match list as typed.
+    assert resolve(word, Choices(), indexes) == ResolveResult.no_match(word)
 
 
 def test_oishii_typed_in_kana_keeps_the_kana(indexes: LookupIndexes) -> None:

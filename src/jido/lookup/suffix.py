@@ -6,10 +6,6 @@ rules. A stem match counts only when the entry has the matching
 part-of-speech code on a listed sense: a `vs` code for する and
 `adj-na` for な.
 
-find_suffix_kana_matches is the kana fallback for the stem (see
-kana_fallback.py): a kana stem is looked up in the kana index, with
-the same part-of-speech check.
-
 This module never looks up the full typed string. The caller does
 that first, and chains the steps (chain.py).
 """
@@ -18,7 +14,6 @@ from collections.abc import Callable
 
 from .index import LookupIndexes
 from .jmdict import Sense
-from .kana_fallback import find_kana_fallback_matches
 from .matching import Match, find_matches, readings_for, senses_for
 
 SURU_SUFFIX = "する"
@@ -87,26 +82,6 @@ def find_suffix_matches(
         return ()
     stem, suffix = split
     return keep_matches_with_suffix_code(find_matches(stem, indexes), suffix)
-
-
-def find_suffix_kana_matches(
-    typed: str, indexes: LookupIndexes
-) -> tuple[Match, ...]:
-    """Return the kana-fallback matches of the stem that carry the code.
-
-    When the typed string ends in する or な and the stem is kana
-    only, every entry that lists the stem as a reading is a candidate
-    (a KANA_FALLBACK match with the stem as typed form). A candidate
-    is kept when a sense listed for the stem has the code the suffix
-    requires, the same check as in find_suffix_matches. Any other
-    input gives no matches.
-    """
-    split = split_suffix(typed)
-    if split is None:
-        return ()
-    stem, suffix = split
-    candidates = find_kana_fallback_matches(stem, indexes)
-    return keep_matches_with_suffix_code(candidates, suffix)
 
 
 def keep_matches_with_suffix_code(

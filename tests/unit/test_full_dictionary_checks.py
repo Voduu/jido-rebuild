@@ -36,6 +36,7 @@ from jido.cards.notes import NO_LABEL_CODES, PART_OF_SPEECH_LABELS
 from jido.cards.pitch import PitchIndex, PitchMatch, load_pitch
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
+from jido.lookup.matching import MatchType, find_matches
 from jido.resolution.decisions import SENSE_SEPARATOR
 
 
@@ -201,17 +202,21 @@ def test_twin_rule_typing_the_variant_reaches_its_sense(
     tmp_path: Path,
 ) -> None:
     # Kana input offers only the typed reading, so typing ヒラく
-    # reaches sense 2; only the kanji input hides it.
+    # reaches sense 2; only the kanji input hides it. Sense 2 carries
+    # uk, so the first lookup matches the typed ヒラく.
     planted = entry(
         "930",
         ["開く"],
         ["ひらく", "ヒラく"],
         [
             sense(["to open"], ["v5k"], kana=["ひらく"]),
-            sense(["to bloom"], ["v5k"], kana=["ヒラく"]),
+            sense(["to bloom"], ["v5k"], kana=["ヒラく"], misc=["uk"]),
         ],
     )
-    offenders = find_hidden_sense_offenders(load(tmp_path, [planted]))
+    dictionary = load(tmp_path, [planted])
+    (variant,) = find_matches("ヒラく", build_indexes(dictionary))
+    assert variant.match_type is MatchType.USUALLY_KANA
+    offenders = find_hidden_sense_offenders(dictionary)
     assert {o.typed_form for o in offenders} == {"開く"}
 
 

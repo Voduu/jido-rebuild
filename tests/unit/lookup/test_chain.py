@@ -20,7 +20,6 @@ from jido.lookup.chain import (
 )
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, KanaForm, load_jmdict
-from jido.lookup.kana_fallback import find_kana_fallback_matches
 from jido.lookup.matching import (
     Match,
     MatchType,
@@ -30,15 +29,13 @@ from jido.lookup.matching import (
 )
 from jido.lookup.ordering import order_matches
 from jido.lookup.readings import offered_readings
-from jido.lookup.suffix import find_suffix_kana_matches, find_suffix_matches
+from jido.lookup.suffix import find_suffix_matches
 
 NOBORU_ID = "1352570"  # 上る, 登る, 昇る / のぼる
 AGARU_ID = "1352290"  # 上がる, 上る, 騰がる, 上ル / あがる
 BENKYOU_ID = "1512670"  # 勉強: n, vs
 YUUKOUTEKI_ID = "1540120"  # 友好的: adj-na
 OISHII_ID = "1486650"  # 美味しい / おいしい: uk
-DOUSHI_ID = "1452400"  # 同士
-DOUSHI_ENTRY_COUNT = 12
 
 # Made-up stand-ins for entries the extract lacks.
 KENKA_IDS = ["1257040", "1630770", "2190740"]  # 喧嘩, 献花, 鹸化
@@ -46,11 +43,7 @@ KEGEN_ID = "1200380"  # 怪訝
 OMONA_ID = "2272810"  # 主な / おもな: adj-pn
 OMO_ID = "1324940"  # 主 / おも: adj-na
 
-LATER_STEP_NAMES = [
-    "find_suffix_matches",
-    "find_kana_fallback_matches",
-    "find_suffix_kana_matches",
-]
+LATER_STEP_NAMES = ["find_suffix_matches"]
 
 
 def ids(matches: tuple[Match, ...]) -> list[str]:
@@ -185,12 +178,7 @@ def made_up(tmp_path: Path) -> LookupIndexes:
 
 
 def test_steps_run_in_the_designed_order() -> None:
-    assert lookup_steps() == (
-        find_matches,
-        find_suffix_matches,
-        find_kana_fallback_matches,
-        find_suffix_kana_matches,
-    )
+    assert lookup_steps() == (find_matches, find_suffix_matches)
 
 
 # ---------------------------------------------------------------------
@@ -215,7 +203,6 @@ def test_word_found_as_typed_runs_no_later_step(
 def test_usually_kana_word_is_found_as_typed(
     indexes: LookupIndexes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # おいしい would also match the kana fallback, which never runs.
     block_steps(monkeypatch, LATER_STEP_NAMES)
     (match,) = find_word_matches("おいしい", indexes)
     assert match.entry.id == OISHII_ID
@@ -227,13 +214,7 @@ def test_usually_kana_word_is_found_as_typed(
 # ---------------------------------------------------------------------
 
 
-def test_benkyou_suru_is_found_at_step_2(
-    indexes: LookupIndexes, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    block_steps(
-        monkeypatch,
-        ["find_kana_fallback_matches", "find_suffix_kana_matches"],
-    )
+def test_benkyou_suru_is_found_at_step_2(indexes: LookupIndexes) -> None:
     (match,) = find_word_matches("勉強する", indexes)
     assert match.entry.id == BENKYOU_ID
     assert match.typed_form == "勉強"
@@ -247,79 +228,124 @@ def test_yuukouteki_na_is_found_at_step_2(indexes: LookupIndexes) -> None:
 
 
 # ---------------------------------------------------------------------
-# Step 3: kana fallback on the typed word
+# Kana input that the first lookup does not match
 # ---------------------------------------------------------------------
 
-
-def test_noboru_kana_is_found_at_step_3(indexes: LookupIndexes) -> None:
-    (match,) = find_word_matches("のぼる", indexes)
-    assert match.entry.id == NOBORU_ID
-    assert match.match_type is MatchType.KANA_FALLBACK
-    assert match.typed_form == "のぼる"
+NIGOSU_ID = "1415930"  # 濁す / にごす: kanji, no uk sense
+KORE_IDS = ["1628530", "2216120"]  # 此れ (uk), and これ (kana only)
+ROUTE_IDS = ["1143680", "2845986", "2846006"]  # three kana-only ルート
 
 
-def test_doushi_is_found_at_step_3_and_ordered(
-    indexes: LookupIndexes,
+def test_nigosu_in_kana_gives_no_match(indexes: LookupIndexes) -> None:
+    # 濁す has kanji forms and no uk sense, so its kana reading
+    # matches nothing, and the word goes to the no-match list.
+    assert [entry.id for entry in indexes.find_kana("にごす")] == [NIGOSU_ID]
+    assert find_word_matches("にごす", indexes) == ()
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "にごす",  # 濁す
+        "うそをつく",  # 嘘をつく
+        "のぼる",  # 上る, 登る
+        "べんきょう",  # 勉強
+        "どうし",  # 12 entries, every one with kanji and no uk sense
+        "アガる",  # a katakana reading of 上がる
+    ],
+)
+def test_kana_reading_of_a_kanji_entry_gives_no_match(
+    indexes: LookupIndexes, typed: str
 ) -> None:
-    matches = find_word_matches("どうし", indexes)
-    assert len(matches) == DOUSHI_ENTRY_COUNT
-    assert matches[1].entry.id == DOUSHI_ID
-    assert set(types(matches)) == {MatchType.KANA_FALLBACK}
+    assert indexes.find_kana(typed)
+    assert find_word_matches(typed, indexes) == ()
 
 
-def test_omona_is_found_at_step_3_as_the_whole_word(
+def test_kana_reading_of_a_kanji_entry_gives_no_match_made_up(
     made_up: LookupIndexes,
 ) -> None:
-    (match,) = find_word_matches("おもな", made_up)
-    assert match.entry.id == OMONA_ID
-    assert match.typed_form == "おもな"
-    assert match.match_type is MatchType.KANA_FALLBACK
+    # けんか, けげん and おもな each belong to entries with kanji
+    # forms and no uk sense.
+    for typed in ["けんか", "けげん", "おもな", "こう"]:
+        assert find_word_matches(typed, made_up) == ()
 
 
-def test_omona_never_reaches_step_4(
-    made_up: LookupIndexes, monkeypatch: pytest.MonkeyPatch
+def test_oishii_still_matches_its_usually_kana_entry(
+    indexes: LookupIndexes,
 ) -> None:
-    # Step 4 alone would find 主 (おも, adj-na).
-    assert ids(find_suffix_kana_matches("おもな", made_up)) == [OMO_ID]
-    block_steps(monkeypatch, ["find_suffix_kana_matches"])
-    assert ids(find_word_matches("おもな", made_up)) == [OMONA_ID]
+    (match,) = find_word_matches("おいしい", indexes)
+    assert match.entry.id == OISHII_ID
+    assert match.match_type is MatchType.USUALLY_KANA
+    assert match.typed_form == "おいしい"
 
 
-# ---------------------------------------------------------------------
-# Step 4: kana fallback on the stem
-# ---------------------------------------------------------------------
+def test_route_still_matches_its_kana_only_entries(
+    indexes: LookupIndexes,
+) -> None:
+    matches = find_word_matches("ルート", indexes)
+    assert sorted(ids(matches)) == sorted(ROUTE_IDS)
+    assert set(types(matches)) == {MatchType.KANA_ONLY_ENTRY}
 
 
-def test_kenka_suru_is_found_at_step_4(made_up: LookupIndexes) -> None:
-    assert find_matches("けんかする", made_up) == ()
-    assert find_suffix_matches("けんかする", made_up) == ()
-    assert find_kana_fallback_matches("けんかする", made_up) == ()
-    matches = find_word_matches("けんかする", made_up)
-    assert ids(matches) == KENKA_IDS
-    assert set(types(matches)) == {MatchType.KANA_FALLBACK}
-    assert {match.typed_form for match in matches} == {"けんか"}
+def test_kore_matches_a_usually_kana_and_a_kana_only_entry(
+    indexes: LookupIndexes,
+) -> None:
+    matches = find_word_matches("これ", indexes)
+    assert sorted(ids(matches)) == sorted(KORE_IDS)
+    assert set(types(matches)) == {
+        MatchType.USUALLY_KANA,
+        MatchType.KANA_ONLY_ENTRY,
+    }
 
 
-def test_step_4_matches_are_ordered(tmp_path: Path) -> None:
-    # The common entry is last in the file and first after ordering.
-    entries = kenka_entries()
-    built = build(tmp_path, entries[1:] + entries[:1])
-    matches = find_word_matches("けんかする", built)
-    assert ids(matches) == [KENKA_IDS[0], KENKA_IDS[1], KENKA_IDS[2]]
+def test_kana_only_entry_matches_in_a_made_up_file(tmp_path: Path) -> None:
+    built = build(
+        tmp_path,
+        [entry("9600001", [], ["ありがとう"], [sense(["int"], "thanks")])],
+    )
+    (match,) = find_word_matches("ありがとう", built)
+    assert match.entry.id == "9600001"
+    assert match.match_type is MatchType.KANA_ONLY_ENTRY
 
 
-def test_kegen_na_is_found_at_step_4(made_up: LookupIndexes) -> None:
-    (match,) = find_word_matches("けげんな", made_up)
-    assert match.entry.id == KEGEN_ID
-    assert match.typed_form == "けげん"
+@pytest.mark.parametrize("typed", ["べんきょうする", "べんきょうな"])
+def test_kana_stem_of_a_kanji_entry_gives_no_match(
+    indexes: LookupIndexes, typed: str
+) -> None:
+    # 勉強 has a vs code, but its kana stem べんきょう matches
+    # nothing in the first lookup, so the suffix fallback finds
+    # nothing either.
+    assert find_word_matches(typed, indexes) == ()
 
 
-def test_benkyou_kana_suru_is_found_at_step_4(indexes: LookupIndexes) -> None:
-    # べんきょう is a reading of 勉強, which has no uk sense.
-    (match,) = find_word_matches("べんきょうする", indexes)
-    assert match.entry.id == BENKYOU_ID
-    assert match.match_type is MatchType.KANA_FALLBACK
-    assert match.typed_form == "べんきょう"
+@pytest.mark.parametrize("typed", ["けんかする", "けげんな", "おもな"])
+def test_kana_stem_of_a_kanji_entry_gives_no_match_made_up(
+    made_up: LookupIndexes, typed: str
+) -> None:
+    # The stems けんか (vs), けげん and おも (adj-na) belong to
+    # entries with kanji forms and no uk sense.
+    assert find_word_matches(typed, made_up) == ()
+
+
+def test_kana_stem_of_a_usually_kana_entry_matches(tmp_path: Path) -> None:
+    usually_kana = {**sense(["n", "vs"], "a check"), "misc": ["uk"]}
+    built = build(
+        tmp_path, [entry("9600002", ["甲"], ["こう"], [usually_kana])]
+    )
+    (match,) = find_word_matches("こうする", built)
+    assert match.entry.id == "9600002"
+    assert match.typed_form == "こう"
+    assert match.match_type is MatchType.USUALLY_KANA
+
+
+def test_kana_stem_of_a_kana_only_entry_matches(tmp_path: Path) -> None:
+    built = build(
+        tmp_path, [entry("9600003", [], ["コピー"], [sense(["n", "vs"])])]
+    )
+    (match,) = find_word_matches("コピーする", built)
+    assert match.entry.id == "9600003"
+    assert match.typed_form == "コピー"
+    assert match.match_type is MatchType.KANA_ONLY_ENTRY
 
 
 # ---------------------------------------------------------------------
@@ -334,7 +360,7 @@ def test_benkyou_kana_suru_is_found_at_step_4(indexes: LookupIndexes) -> None:
         "世界文化遺産する",
         "ぬぬぬ",
         "学校する",  # stem lacks vs, and is not kana
-        "がっこうする",  # kana stem lacks vs
+        "がっこうする",  # kana stem of a kanji entry, which also lacks vs
         "勉強な",  # stem lacks adj-na
         "",
     ],
@@ -490,29 +516,16 @@ def test_kori_step_1_alone_finds_only_an_empty_usually_kana_match(
     assert has_something_to_show(match) is False
 
 
-def test_kori_offers_every_entry_through_the_kana_fallback(
-    kori: LookupIndexes,
-) -> None:
-    matches = find_word_matches("こり", kori)
-    assert ids(matches) == [KORI_ID, *KORI_OTHER_IDS]
-    assert set(types(matches)) == {MatchType.KANA_FALLBACK}
+def test_kori_gives_no_match(kori: LookupIndexes) -> None:
+    # Step 1's only match has nothing to show and is dropped. The
+    # other こり entries have kanji forms and no uk sense, so no
+    # step matches them.
+    assert find_word_matches("こり", kori) == ()
 
 
-def test_kori_entry_lists_its_non_uk_sense_through_the_fallback(
-    kori: LookupIndexes,
-) -> None:
-    matches = find_word_matches("こり", kori)
-    kori_match = matches[0]
-    glosses = [sense.glosses[0] for sense in senses_for(kori_match, "こり")]
-    assert glosses == ["muscle stiffness"]
-
-
-def test_kori_alone_reaches_the_fallback(tmp_path: Path) -> None:
-    # With no other entry, the fallback still offers the entry.
+def test_kori_alone_gives_no_match(tmp_path: Path) -> None:
     built = build(tmp_path, [kori_entry()])
-    (match,) = find_word_matches("こり", built)
-    assert match.entry.id == KORI_ID
-    assert match.match_type is MatchType.KANA_FALLBACK
+    assert find_word_matches("こり", built) == ()
 
 
 def test_shikori_keeps_its_usually_kana_match(
@@ -541,13 +554,6 @@ def test_other_spellings_of_the_entry_still_match(tmp_path: Path) -> None:
     for typed in ["田んぼ", "田圃", "田畝"]:
         (match,) = find_word_matches(typed, built)
         assert match.entry.id == TANBO_ID
-
-
-def test_kana_reading_of_the_entry_still_matches(tmp_path: Path) -> None:
-    built = build(tmp_path, [tanbo_entry()])
-    (match,) = find_word_matches("たんぼ", built)
-    assert match.entry.id == TANBO_ID
-    assert match.match_type is MatchType.KANA_FALLBACK
 
 
 def test_only_the_empty_match_of_a_step_is_dropped(
@@ -580,36 +586,20 @@ def test_readings_with_no_sense_for_the_spelling_are_dropped(
     assert find_word_matches("書", built) == ()
 
 
-def test_kana_fallback_match_with_no_sense_is_dropped(
-    tmp_path: Path,
-) -> None:
-    # Every sense of 9400001 applies to another reading, so the
-    # fallback match for かき lists nothing and only 9400002 stays.
-    no_sense = restricted_entry(
-        "9400001",
-        ["牡蠣"],
-        [("かき", ["*"]), ("ぼれい", ["*"])],
-        [restricted_sense("oyster shell", ["ぼれい"])],
-    )
-    other = entry("9400002", ["柿"], ["かき"], [sense(["n"], "persimmon")])
-    built = build(tmp_path, [no_sense, other])
-    assert ids(find_kana_fallback_matches("かき", built)) == [
-        "9400001",
-        "9400002",
-    ]
-    assert ids(find_word_matches("かき", built)) == ["9400002"]
-
-
 def test_word_whose_every_match_is_empty_gives_empty_tuple(
     tmp_path: Path,
 ) -> None:
+    # The only uk sense of 9400001 applies to ぼれい, so the
+    # usually-kana match for かき lists nothing and is dropped.
     no_sense = restricted_entry(
         "9400001",
         ["牡蠣"],
         [("かき", ["*"]), ("ぼれい", ["*"])],
-        [restricted_sense("oyster shell", ["ぼれい"])],
+        [restricted_sense("oyster shell", ["ぼれい"], misc=["uk"])],
     )
     built = build(tmp_path, [no_sense])
+    (match,) = find_matches("かき", built)
+    assert match.match_type is MatchType.USUALLY_KANA
     assert find_word_matches("かき", built) == ()
 
 
@@ -629,7 +619,7 @@ def test_usually_kana_match_with_a_uk_sense_is_kept(
 
 
 @pytest.mark.parametrize(
-    "typed", ["上る", "友好的", "おいしい", "どうし", "のぼる"]
+    "typed", ["上る", "友好的", "おいしい", "ルート", "これ"]
 )
 def test_normal_matches_are_unchanged_by_the_filter(
     indexes: LookupIndexes, typed: str
@@ -650,8 +640,9 @@ def test_suffix_matches_are_unchanged_by_the_filter(
     assert keep_matches_to_show(matches) == matches
 
 
-def test_filter_keeps_the_order_of_the_step(kori: LookupIndexes) -> None:
-    matches = find_kana_fallback_matches("こり", kori)
+def test_filter_keeps_the_order_of_the_step(indexes: LookupIndexes) -> None:
+    matches = find_matches("ルート", indexes)
+    assert len(matches) == len(ROUTE_IDS)
     assert keep_matches_to_show(matches) == matches
     assert keep_matches_to_show(matches[::-1]) == matches[::-1]
 

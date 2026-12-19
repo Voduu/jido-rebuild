@@ -2,7 +2,8 @@
 
 The written-form index maps every kanji text and every kana text to
 the entries that contain it (design doc 4.2). The kana index maps
-every kana text to all entries that contain it, for the kana fallback.
+every kana text to all entries that contain it; the first lookup
+uses it for kana input.
 
 Matching is exact: a query is a lookup of the typed string in the
 index (design doc 4.2). No Unicode normalization or other folding is
