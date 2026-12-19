@@ -40,7 +40,7 @@ result can be reviewed.
   through a pull request that passes CI.
 - Branch names use a prefix and lowercase words joined by hyphens:
   `feature/`, `fix/`, `chore/` or `docs/`. One branch per concept.
-- Commit messages are short imperative sentences ("Add kana fallback").
+- Commit messages are short imperative sentences ("Add suffix fallback").
   One commit holds one reviewed task. Do not commit or push unless the
   prompt asks for it.
 - Before a pull request is opened, Devonte runs `/clear` and then
