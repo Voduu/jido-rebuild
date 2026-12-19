@@ -11,7 +11,6 @@ import pytest
 from support.made_up_jmdict import build, entry, reading, sense
 
 from jido.lookup.index import LookupIndexes
-from jido.lookup.kana_fallback import find_kana_fallback_matches
 from jido.lookup.matching import Match, find_matches, readings_for
 from jido.lookup.readings import is_katakana_variant, offered_readings
 
@@ -101,13 +100,25 @@ def test_route_stays_because_it_has_no_hiragana_twin(
 
 
 def test_typed_katakana_variant_is_kept_for_kana_input(
-    jmdict_extract_indexes: LookupIndexes,
+    tmp_path: Path,
 ) -> None:
     # Kana input offers only the typed reading. Its twin is not
-    # offered, so hiding it would leave nothing to choose.
-    matches = find_kana_fallback_matches("アガる", jmdict_extract_indexes)
-    assert [match.entry.id for match in matches] == [AGARU_ID]
-    assert texts(matches[0]) == ["アガる"]
+    # offered, so hiding it would leave nothing to choose. The entry
+    # is shaped like 上がる with a uk sense, so the first lookup
+    # matches the typed katakana reading.
+    indexes = build(
+        tmp_path,
+        [
+            entry(
+                "1",
+                ["上がる"],
+                ["あがる", "アガる"],
+                [sense(["to rise"], ["v5r"], misc=["uk"])],
+            )
+        ],
+    )
+    (match,) = find_matches("アガる", indexes)
+    assert texts(match) == ["アガる"]
 
 
 def test_other_readings_keep_their_order(

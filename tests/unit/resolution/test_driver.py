@@ -48,7 +48,7 @@ NOBORU_ID = 1352570
 AGARU_ID = 1352290
 HIRAKU_ID = 1202440
 AKU_ID = 1586270
-DOUSHI_ID = 1452400  # 同士, the second of 12 entries
+KORE_KANA_ONLY_ID = 2216120  # これ, the second of 2 entries
 
 KOU_ID = 9200001  # 甲: こう and かぶと
 KINOE_ID = 9200002  # 甲: きのえ
@@ -204,15 +204,17 @@ def test_ashita_with_ashita(indexes: LookupIndexes) -> None:
     assert resolved_of(result).meaning == "tomorrow"
 
 
-def test_doushi_twelve_entries(indexes: LookupIndexes) -> None:
-    result, front_end = run("どうし", indexes, [choose(ENTRY, DOUSHI_ID)])
+def test_kore_two_entries(indexes: LookupIndexes) -> None:
+    result, front_end = run(
+        "これ", indexes, [choose(ENTRY, KORE_KANA_ONLY_ID)]
+    )
     assert kinds(front_end) == [ENTRY]
-    assert len(front_end.asked[0].options) == 12
-    assert front_end.asked[0].option_values()[1] == DOUSHI_ID
+    assert len(front_end.asked[0].options) == 2
+    assert front_end.asked[0].option_values()[1] == KORE_KANA_ONLY_ID
     resolved = resolved_of(result)
-    assert resolved.user_input == "どうし"
-    assert resolved.reading == "どうし"
-    assert resolved.entry_id == DOUSHI_ID
+    assert resolved.user_input == "これ"
+    assert resolved.reading == "これ"
+    assert resolved.entry_id == KORE_KANA_ONLY_ID
 
 
 def test_benkyou_suru_gives_the_stem(indexes: LookupIndexes) -> None:
@@ -226,6 +228,15 @@ def test_no_match(indexes: LookupIndexes) -> None:
     result, front_end = run("世界文化遺産", indexes, [])
     assert front_end.asked == []
     assert result == ResolveResult.no_match("世界文化遺産")
+
+
+def test_kana_for_a_kanji_word_asks_nothing_and_is_a_no_match(
+    indexes: LookupIndexes,
+) -> None:
+    # 濁す has kanji forms and no uk sense, so にごす matches nothing.
+    result, front_end = run("にごす", indexes, [])
+    assert front_end.asked == []
+    assert result == ResolveResult.no_match("にごす")
 
 
 # ---------------------------------------------------------------------

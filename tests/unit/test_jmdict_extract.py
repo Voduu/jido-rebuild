@@ -28,7 +28,7 @@ EXPECTED_TOP_LEVEL_KEYS = {
 }
 REQUIRED_ENTRY_KEYS = ("id", "kanji", "kana", "sense")
 
-# どうし matches 12 entries in the full file (design doc 4.2).
+# どうし is a reading of 12 entries in the full file (design doc 4.2).
 DOUSHI_ENTRY_COUNT = 12
 
 # The pin tests swap the real entry count for this small one, so the
@@ -159,7 +159,7 @@ def test_suffix_forms_are_in_not_present(typed: str) -> None:
 
 
 def test_doushi_keeps_all_twelve_entries(extract: dict) -> None:
-    # The kana fallback example needs every entry with this reading.
+    # The index and ordering tests use every entry with this reading.
     assert len(ids_matching(extract, "どうし")) == DOUSHI_ENTRY_COUNT
 
 

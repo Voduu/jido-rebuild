@@ -79,10 +79,13 @@ WORDS: tuple[str, ...] = (
     "おいしい",  # usually-kana word typed in kana (美味しい entry)
     "ゴミ箱",  # missing from Kanjium, pitch from the ごみ箱 row
     "ごみ箱",  # the spelling that supplies ゴミ箱's pitch
-    "にごす",  # kana fallback with one match (濁す)
-    "うそをつく",  # kana fallback with one match (嘘をつく)
-    "どうし",  # kana fallback with several matches (12 entries)
-    "のぼる",  # kana input: no first-lookup match, kana fallback (4.2)
+    # Kana input that finds no match: each entry has kanji forms and
+    # no uk sense (4.2). どうし is also the 12-entry homophone case
+    # that the index and ordering tests use.
+    "にごす",  # kana input, no match (濁す)
+    "うそをつく",  # kana input, no match (嘘をつく)
+    "どうし",  # kana input, no match; 12 entries share the reading
+    "のぼる",  # kana input, no match (上る, 登る)
     "友好的",  # adj-na typed without な; stem of 友好的な (4.2)
     # Pitch lookup (design doc 7, rule R1u). Every entry that has one
     # of these spellings is kept, so the extract gives the same count
