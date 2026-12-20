@@ -1,11 +1,8 @@
 """Checks that run over a whole loaded dictionary file.
 
-The first three guard assumptions that a JMdict refresh (design doc
+The first two guard assumptions that a JMdict refresh (design doc
 4.5) could break:
 
-- No gloss contains SENSE_SEPARATOR. The duplicate check splits a
-  stored Meaning on it, so a gloss holding it would read as two
-  senses.
 - Hiding readings hides no sense. offered_readings drops readings
   with no sense and hides katakana variant readings; every sense the
   raw readings reach must still be reachable through a kept reading.
@@ -13,7 +10,7 @@ The first three guard assumptions that a JMdict refresh (design doc
   Notes label (PART_OF_SPEECH_LABELS) or is listed as having none on
   purpose (NO_LABEL_CODES). A new code needs a decision.
 
-The fourth runs over JmdictFurigana:
+The third runs over JmdictFurigana:
 
 - Every row round-trips. The bracket string that bracket_format
   builds from a row's segments, read back by reading_to_kana, gives
@@ -21,7 +18,7 @@ The fourth runs over JmdictFurigana:
   segments in the other script: ゴミ箱 has the ruby ゴミ and the
   reading ごみばこ).
 
-The fifth and sixth run over Kanjium's accents.txt with the
+The fourth and fifth run over Kanjium's accents.txt with the
 dictionary (design doc 7):
 
 - The rowless common forms: entries with a common written form that
@@ -32,7 +29,7 @@ dictionary (design doc 7):
 - Every row the pitch fallback returns is in the file, read without
   load_pitch.
 
-The seventh runs over the same pairs:
+The sixth runs over the same pairs:
 
 - No match lookup_pitch returns has a downstep above the mora count
   of its reading. The file has one such row (言論機関 げんろんきかん
@@ -71,16 +68,6 @@ from jido.lookup.matching import (
     senses_for,
 )
 from jido.lookup.readings import offered_readings
-from jido.resolution.decisions import SENSE_SEPARATOR
-
-
-@dataclass(frozen=True, slots=True)
-class SeparatorOffender:
-    """A gloss that contains SENSE_SEPARATOR."""
-
-    entry_id: str
-    sense_number: int
-    gloss: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,25 +111,7 @@ class RoundTripOffender:
 
 
 # ---------------------------------------------------------------------
-# A. The separator check
-# ---------------------------------------------------------------------
-
-
-def find_separator_offenders(
-    dictionary: Dictionary,
-) -> list[SeparatorOffender]:
-    """Return every gloss that contains SENSE_SEPARATOR."""
-    return [
-        SeparatorOffender(entry.id, sense.number, gloss)
-        for entry in dictionary.entries
-        for sense in entry.senses
-        for gloss in sense.glosses
-        if SENSE_SEPARATOR in gloss
-    ]
-
-
-# ---------------------------------------------------------------------
-# B. The twin-rule check
+# A. The twin-rule check
 # ---------------------------------------------------------------------
 
 
@@ -222,7 +191,7 @@ def readings_reaching(
 
 
 # ---------------------------------------------------------------------
-# C. The part-of-speech classification check
+# B. The part-of-speech classification check
 # ---------------------------------------------------------------------
 
 
@@ -258,7 +227,7 @@ def most_senses_first(item: tuple[str, int]) -> tuple[int, str]:
 
 
 # ---------------------------------------------------------------------
-# D. The furigana round-trip check
+# C. The furigana round-trip check
 # ---------------------------------------------------------------------
 
 
@@ -290,7 +259,7 @@ def same_in_hiragana(first: str, second: str) -> bool:
 
 
 # ---------------------------------------------------------------------
-# E. The pitch fallback checks (design doc 7)
+# D. The pitch fallback checks (design doc 7)
 # ---------------------------------------------------------------------
 
 # The two definitions of "written form": kanji texts only (design
@@ -563,7 +532,7 @@ def lookup_step(index: PitchIndex, result: PitchMatch, reading: str) -> int:
 
 
 # ---------------------------------------------------------------------
-# F. The downstep range check (design doc 7)
+# E. The downstep range check (design doc 7)
 # ---------------------------------------------------------------------
 
 

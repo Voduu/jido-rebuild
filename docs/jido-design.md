@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 20 · 2026-12-18 · Basis for the rebuild of Jido (自動)
+Draft 21 · 2026-12-19 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -8,6 +8,15 @@ Status tags used throughout:
 - **Open**: unresolved.
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes in Draft 21
+
+- A card holds one sense (4.3, 4.4, 5.1, 6.13). Multi-sense cards, the follow-up prompt that asked which sense the sentence is generated from, `allow_multiple`, `sense_for_sentence`, and `sentence_meaning` are removed, and the resolved object carries `sense_number` in place of `sense_numbers`. A second sense of a word is a second card (4.6), and each card gets its own sentence.
+- "Enter my own meaning" is removed (4.3, 4.4, 5.1, 10, 13.1). A meaning the dictionary does not give is edited in Anki afterward, and the add-on's sentence action (10, item 8) regenerates the sentence from the edited Meaning.
+- Skip is offered at the entry, reading, and sense prompts (4.3). A skipped word creates no card, and the log lists it under "Skipped" with the stage (12.2). The duplicate prompt keeps skip as its default (4.6), and a skip at the pitch prompt makes the card with no pitch (4.3).
+- The duplicate check reads a stored Meaning as a whole, and the split on " / " is removed (4.6). A Meaning counts as a JMdict sense only when it equals a sense's text, and any other Meaning is free text under the 4.6 rule.
+- The entry prompt stays (4.3). The figures measured on 2026-12-19 are kept as history: 421 of 3,096 matched textbook words (13.6%) and 297 of 2,337 matched export notes (12.7%) belong to two or more entries. For the 71 export notes that could be tied to an entry, the first entry in display order was the right one 64 times and a later one 7 times. The inputs were data/temp/Genki.txt and Quartet.txt (3,439 words) and the 2,463-note export.
+- The "add a new sense to the existing card" action is not planned, because a second sense is a second card (4.6, 15, item 8).
 
 ## Changes in Draft 20
 
@@ -349,15 +358,13 @@ Devonte builds word lists by taking a textbook screenshot and having an LLM extr
 1. **Entry and reading choice** when the typed form belongs to several entries or an entry has several readings (for example 開く: ひらく and あく). Each choice shows its readings.
 2. **Sense choice.** Senses with part of speech "Wikipedia definition" are excluded (carried from the reference; check against JMdict-simplified data in slice 1). Senses are filtered as in 4.2.
 3. **Duplicate prompt** after the sense choice, when the word matches an existing note (section 4.6).
-4. **Pitch downstep (built)** when the four-step lookup in section 7 finds no row for the reading. The request carries the Expression on the card (4.2), the chosen reading, and the highest allowed number (the mora count of the reading). The answer is a whole number from 0 to that maximum, or skip. The prompt comes after the other choices (entry, reading, sense, duplicate, sentence sense), and a word skipped as a duplicate is not asked.
+4. **Pitch downstep (built)** when the four-step lookup in section 7 finds no row for the reading. The request carries the Expression on the card (4.2), the chosen reading, and the highest allowed number (the mora count of the reading). The answer is a whole number from 0 to that maximum, or skip. The prompt comes after the other choices (entry, reading, sense, duplicate), and a word skipped as a duplicate is not asked.
 5. **Continue prompt** every `continue_every` words (default 25) in file import.
 
-**Skip and own meaning (Decided in principle).** The reading prompt and the sense prompt offer two more choices: skip this word, and "none of these fit, enter my own meaning". The prompt layout is in section 13.1.
-- A skipped word creates no card, and the log records it with the stage where it was skipped (section 12).
-- An entered meaning becomes the card's Meaning field, and sentence generation targets it. The part-of-speech notes are empty because no dictionary sense was chosen. For the duplicate check, the typed meaning text acts as the sense identity.
-- **Decided:** a word with no dictionary entry at all (世界文化遺産, 吉田ルート) has no manual path. The import never asks for a meaning or a reading for it. The word goes to the no-match list, and the add-on's sentence action (section 10, item 8) completes a hand-made note. Imports stay hands-off, because a file can hold many such words and a prompt for each would remove the time the tool saves. The skip and own-meaning choices above appear only at prompts that already exist for a matched word.
-
-**Multi-sense cards (Decided).** The user can select several senses for one card, and the Meaning field holds the selected senses joined. When more than one sense is selected, a follow-up prompt asks which sense the sentence is generated from, and the sentence prompt receives only the glosses of that sense. A card with one sense shows no follow-up. The extra step is acceptable because multi-sense cards are expected to be rare. The glosses of a single sense can still differ in nuance (the 付録 card used the last gloss of its one sense), and that drift belongs to the prompt rewrite (6.11).
+**Skip (Decided 2026-12-19).** The entry prompt, the reading prompt, and the sense prompt offer skip. The prompt layout is in section 13.1.
+- A skipped word creates no card, and the log lists it under "Skipped" with the stage where it was skipped (section 12).
+- A meaning the dictionary does not give is edited in Anki afterward, and the add-on's sentence action (section 10, item 8) regenerates the sentence from the edited Meaning.
+- **Decided:** a word with no dictionary entry at all (世界文化遺産, 吉田ルート) has no manual path. The import never asks for a meaning or a reading for it. The word goes to the no-match list, and the add-on's sentence action (section 10, item 8) completes a hand-made note. Imports stay hands-off, because a file can hold many such words and a prompt for each would remove the time the tool saves. The skip choice above appears only at prompts that already exist for a matched word.
 
 **Skipped pitch.** A skip at the pitch prompt makes the card with Pitch Type 0 and an empty Pitch Accent field, and the log marks the pitch step `–` (12.1). The skip is not stored, so the same word asks again on a later run.
 
@@ -379,25 +386,23 @@ POST /resolve
     "decision": { "kind": "sense",
                   "options": [ { "number": 1,
                                  "glosses": ["to ascend", "to go up"] }, ... ],
-                  "allow_multiple": true,
-                  "extras": ["skip", "own_meaning"] } }
+                  "extras": ["skip"] } }
 ```
 
-`status` is one of `needs_decision`, `resolved`, `no_match`, and `skipped`. The decision `kind` is one of `entry`, `reading`, `sense`, `sense_for_sentence`, `duplicate`, and `pitch`. A decision may also carry an optional `suggested` field that names the option the LLM picked. Only subtitle import fills it (13.2), and the CLI accepts it without asking, except for a word the LLM marked unsure, which arrives with no `suggested` value and gets the normal prompt. A front end that shows prompts may highlight the option. A front end that ignores the field behaves as before. `regenerating_note_id` carries the note under regeneration, so the duplicate check ignores it (4.6). The CLI runs the same loop in the same process.
+`status` is one of `needs_decision`, `resolved`, `no_match`, and `skipped`. The decision `kind` is one of `entry`, `reading`, `sense`, `duplicate`, and `pitch`. A decision may also carry an optional `suggested` field that names the option the LLM picked. Only subtitle import fills it (13.2), and the CLI accepts it without asking, except for a word the LLM marked unsure, which arrives with no `suggested` value and gets the normal prompt. A front end that shows prompts may highlight the option. A front end that ignores the field behaves as before. `regenerating_note_id` carries the note under regeneration, so the duplicate check ignores it (4.6). The CLI runs the same loop in the same process.
 
 **Pitch choice.** The choices object carries `downstep`: the number entered at the pitch prompt, or `"skip"`. Unlike a skip at the other prompts, a pitch skip does not end the word (4.3).
 
 **Invalid answers (Decided 2026-12-13).** An invalid answer at any prompt is asked again until the answer is valid or the user skips. No input at a prompt fails the word or the run. The driver asks again through the front end's rejection call. Choices that reach the core directly (for example from the add-on) raise an error, since a client should have validated them.
 
-A `resolved` response carries the object that goes to the generate call (illustration). It holds the values that the reference's `Card` object holds when resolve hands it to the worker pool, with the Expression on the card in place of the reference's Jisho slug, plus the entry ID and the chosen sentence sense:
+A `resolved` response carries the object that goes to the generate call (illustration). It holds the values that the reference's `Card` object holds when resolve hands it to the worker pool, with the Expression on the card in place of the reference's Jisho slug, plus the entry ID and the chosen sense number:
 
 ```
 "resolved": {
   "user_input": "登る",
   "entry_id": 1352570,          "reading": "のぼる",
   "meaning": "to ascend; to go up; to climb",
-  "sentence_meaning": "to ascend; to go up; to climb",
-  "sense_numbers": [1],
+  "sense_number": 1,
   "notes": "五段動詞／自動詞",    "pitch_type": 1,
   "pitch_svg": "<svg ...>",     "pitch_manual": false,
   "manual_downstep": null
@@ -408,7 +413,7 @@ A `resolved` response carries the object that goes to the generate call (illustr
 
 `manual_downstep` is the number entered at the pitch prompt, an int, or null when the pitch was skipped or the prompt was not asked. A payload without the key reads as null. **Decided 2026-12-13:** the card-data step holds `notes`, `pitch_type`, `pitch_svg`, and `pitch_manual` in a separate CardData object, and the API layer assembles this resolved object from the Resolved object and CardData.
 
-The add-on holds the object between the two calls and sends it unchanged to generate, so generate receives the Expression in `user_input`. Generate returns the furigana Reading, the sentence and its translation, the audio, and the kanji block. `entry_id` lets the server read the entry's written forms for the target check (6.9). A meaning the user entered travels as text, so the object holds finished values and the server does no second lookup of senses. Pitch is resolved before generation, as in the reference. In the CLI the object passes in memory, as in the reference.
+The add-on holds the object between the two calls and sends it unchanged to generate, so generate receives the Expression in `user_input`. Generate returns the furigana Reading, the sentence and its translation, the audio, and the kanji block. `entry_id` lets the server read the entry's written forms for the target check (6.9). The object holds finished values, so the server does no second lookup of senses. Pitch is resolved before generation, as in the reference. In the CLI the object passes in memory, as in the reference.
 
 ### 4.5 Lookup source (Decided: local JMdict-simplified)
 
@@ -427,13 +432,13 @@ The lookup uses the JMdict-simplified JSON release (scriptin/jmdict-simplified),
 ### 4.6 Duplicate handling (Decided)
 
 - **When.** The check runs after the reading choice and the sense choice, before the pitch prompt and before any Anthropic or Azure call, so a duplicate costs no API usage.
-- **Identity.** A duplicate has the same expression, the same reading, and the same sense, with the existing note's Expression and Meaning read as field text (5.1). A different reading or a different sense is a new card, never a duplicate (for example 開く as ひらく and as あく). The sense comparison works where the existing note's Meaning is a JMdict sense (notes made by Jido and old notes after conversion). For a note whose Meaning is free text, a match on expression and reading raises the prompt with that note's meaning shown, and Devonte decides. Old notes that were never converted can slip past the check, and that is accepted.
+- **Identity.** A duplicate has the same expression, the same reading, and the same sense, with the existing note's Expression and Meaning read as field text (5.1). A different reading or a different sense is a new card, never a duplicate (for example 開く as ひらく and as あく). The sense comparison works where the existing note's Meaning is a JMdict sense (notes made by Jido and old notes after conversion). The check reads a stored Meaning as a whole, and it counts as a JMdict sense only when it equals the text of a sense, its glosses joined by `; ` (Decided 2026-12-19). For a note whose Meaning is free text, a match on expression and reading raises the prompt with that note's meaning shown, and Devonte decides. Old notes that were never converted can slip past the check, and that is accepted.
 - **Action.** On a match, the prompt shows the existing card's meaning and offers skip or continue. The default is skip.
 - **Batches.** Nothing is skipped silently. Each duplicate in a file import raises the same prompt.
 - **Checked against.** The deck mirror in the database (section 11), which holds every note of the configured note types in any state. **Decided (Draft 15):** also the words earlier in the same run, so a word that appears twice in one file raises the duplicate prompt the second time. Notes added in Anki since the last sync are not in the mirror, and "Sync known words now" (10, item 3) refreshes it.
 - **Free-text meanings and regeneration (Decided 2026-11-27).** When the existing note's Meaning (its field text, 5.1) is free text, the check cannot tell whether it is the same sense, so an expression and reading match always raises the prompt, with the existing meaning shown and skip as the default. When a JMdict-sense meaning differs from the sense chosen, no prompt appears and a second card is created. A note being regenerated is never counted as its own duplicate: the check compares notes by `note_id` and ignores the note under regeneration.
 - **Script of the Expression (Decided 2026-12-18).** The check compares Expression text, so a deck note that stores a word in kana and a list that writes it in kanji (そこ and 底), or the reverse, are not matched, and this is accepted.
-- **Open:** an "add a new sense to the existing card" action. It needs to edit an existing note, so it exists only in the add-on.
+- **Second sense (Decided 2026-12-19).** A second sense of a word is a second card, and each card gets its own sentence. An "add a new sense to the existing card" action is not planned.
 - **genanki GUIDs.** genanki derives the default note GUID from all fields. A word run again through the CLI therefore imports into Anki as a new note, not an update, because its sentence differs. Regeneration in the add-on edits notes in place and is not affected. This check is the guard against repeats.
 
 ---
@@ -445,7 +450,7 @@ The lookup uses the JMdict-simplified JSON release (scriptin/jmdict-simplified),
 | Field | Content | Source |
 |---|---|---|
 | Expression | `user_input` (4.4): the word as typed, minus a stripped する or な | User, JMdict |
-| Meaning | The glosses of each selected sense joined by `; `, the senses joined by ` / `, or the meaning the user entered | JMdict, user |
+| Meaning | The glosses of the chosen sense joined by `; ` | JMdict |
 | Reading | Reading with furigana after each kanji, for example `漢[かん]字[じ]`, segments separated by spaces | JmdictFurigana, plain kana when no data |
 | Sentence | Japanese sentence with the target in a colored span | Claude |
 | Sentence Meaning | English translation with the target in a colored span | Claude |
@@ -459,7 +464,7 @@ Color by pitch type: 0 `rgb(177, 156, 217)`, 1 `rgb(141, 211, 111)`, 2 `rgb(255,
 
 The genanki model ID is 1098463829.
 
-**HTML escaping (Decided 2026-11-30).** Anki fields hold HTML. Text that comes from outside the model is HTML-escaped before it goes into a field: a typed meaning, JMdict glosses (62 contain `&`, such as R&D, and 3 contain `<` or `>`), and a subtitle line (13.2). A subtitle line also has its formatting codes (SRT `<i>` tags, ASS `{\an8}` codes) removed first. The model's sentences get no validation beyond the span and target checks of 6.9, because hundreds of cards have produced no malformed HTML. A malformed card found later gets a failing test first (Appendix A).
+**HTML escaping (Decided 2026-11-30).** Anki fields hold HTML. Text that comes from outside the model is HTML-escaped before it goes into a field: JMdict glosses (62 contain `&`, such as R&D, and 3 contain `<` or `>`), and a subtitle line (13.2). A subtitle line also has its formatting codes (SRT `<i>` tags, ASS `{\an8}` codes) removed first. The model's sentences get no validation beyond the span and target checks of 6.9, because hundreds of cards have produced no malformed HTML. A malformed card found later gets a failing test first (Appendix A).
 
 **Expression and Meaning escaping (Decided 2026-12-13).** The Expression and the Meaning fields are HTML-escaped for `&`, `<`, and `>`. Quote marks stay as typed, since they need no escaping between tags. No JMdict written form contains `&`, `<`, `>`, or a quote mark (measured over 500,216 forms), so ordinary cards are unchanged. The lookups use the raw typed text.
 
@@ -649,7 +654,7 @@ Devonte reports that the current sentences often do not help him, and the prompt
 
 Test findings from the model runs are in 6.13.
 
-Open for the rewrite: whether the sense question for multi-sense cards (4.3) and the unknown-word loop (6.6) are enough for the sense and vocabulary problems, and how the prompt should handle glosses of one sense that differ in nuance (the 付録 case).
+Open for the rewrite: whether the one-sense input (6.13) is enough for the sense mismatch (全般), whether the unknown-word loop (6.6) is enough for the vocabulary problems, and how the prompt should handle glosses of one sense that differ in nuance (the 付録 case).
 
 ### 6.12 Proxy test of the loop (2026-11-26)
 
@@ -667,7 +672,7 @@ A first test before the real prompt: a different model wrote one sentence for ea
 
 The output format, the sentence requirements, and the pitch formatting are unchanged.
 
-**Meaning in the app (Decided).** Generation receives exactly one sense, the one chosen at the sense prompt (4.3), as a flat list of its glosses joined by "; ", as the reference does. A card with several selected senses sends only the sense chosen at the follow-up prompt. The v3 line "can list several senses, most common first, use the first listed sense" describes input the app never sends, so the v3 results below used a different Meaning format from the app's.
+**Meaning in the app (Decided).** Generation receives exactly one sense, the one chosen at the sense prompt (4.3), as a flat list of its glosses joined by "; ", as the reference does. The v3 line "can list several senses, most common first, use the first listed sense" describes input the app never sends, so the v3 results below used a different Meaning format from the app's.
 
 **Prompt v4 (Accepted 2026-11-27).** v3 with these changes:
 1. The Meaning line becomes: "The Meaning lists the English glosses of one dictionary sense, separated by semicolons. They are alternative wordings of the same sense. Use that sense. Write the English as a natural translation of the sentence in context, not as the gloss text."
@@ -886,8 +891,8 @@ The server keeps no session between the calls. The duplicate check ignores the n
 
 **Dialogs and menus (Decided 2026-11-30).** The mockups were drawn in the design chat.
 - **One window.** A run uses one question window that is reused for every question. Its contents change from word to word (entry, reading, sense, duplicate, pitch), and the window shows the word and a counter.
-- **Highlight, then Enter.** A choice is highlighted first, and Enter accepts what is highlighted. Keys 1 to 9 highlight an option, and pressing the same key again removes the highlight. Options numbered 10 and above are chosen with the arrow keys, Space, or the mouse. There are no timers. `S` skips the word and `M` opens the own-meaning field. The window also has buttons for Skip and Own meaning.
-- **Single and multiple choice.** Only the sense prompt allows several choices (4.3). The entry, reading, and sense-for-sentence prompts take one.
+- **Highlight, then Enter.** A choice is highlighted first, and Enter accepts what is highlighted. Keys 1 to 9 highlight an option, and pressing the same key again removes the highlight. Options numbered 10 and above are chosen with the arrow keys, Space, or the mouse. There are no timers. `S` skips the word. The window also has a Skip button.
+- **Single choice.** Every prompt takes one choice (4.3).
 - **Pitch prompt.** A text field that takes a number from 0 to the mora count (4.3), with a Skip button. The prompt shows two links built from the card's Expression: `https://www.gavo.t.u-tokyo.ac.jp/ojad/search/index/word:<Expression>` (OJAD) and `https://bunpro.jp/vocabs/<Expression>` (Bunpro). The prompt appears only when Kanjium and its fallback have no data (7). Other dictionaries were considered, and Wiktionary was declined.
 - **Duplicate prompt.** Shows the existing card's meaning. Enter means Skip.
 - **Progress display.** A non-modal window that shows the count of words resolved and generated. Anki stays usable while it is open, and closing it does not stop the run.
@@ -1203,7 +1208,7 @@ Kana-only words count as complete, and furigana is recorded as not applicable in
 
 **Cards not created.** No card exists.
 - **No match found:** one bare word per line, as typed (a する or な suffix stays), indented four spaces, with no marks, so the block can be copied into an input file (4.1).
-- **Skipped:** words skipped at a prompt or as duplicates, with the reason in parentheses after the word: skipped at the reading prompt, skipped at the sense prompt, or duplicate (existing card kept).
+- **Skipped:** words skipped at a prompt or as duplicates, with the reason in parentheses after the word: skipped at the entry prompt, skipped at the reading prompt, skipped at the sense prompt, or duplicate (existing card kept).
 
 Counts are per entry, so the groups add up to "Words processed". **Repeats** are listed on their own line below the groups with the count of entries, for example `Repeats: ご来光 (2), その他に (3)`. Entries with identical text merge into one line. A word that never produced a card stays in the no-match list, even when a differently spelled word was created later. No retry action and no linking between differently spelled words are planned, because the local lookup resolves alternate forms on the first attempt.
 
@@ -1315,7 +1320,7 @@ The add-on dialogs are in section 10, and the subtitle import defaults are in 13
 
 **Screen.** The output uses the `rich` library for color, rules and tables, and the `prompt_toolkit` library for line editing, word history and the bottom line. The core never calls `input()` (4.4), so the screen layer holds all of this. Output piped to a file, or with `NO_COLOR` set, is plain text, and the log file is always plain text.
 - **Word header.** A word that needs no prompt prints one line, `✓ 4/100  食べる (たべる)  to eat; to live on`. A word that asks a question gets a rule with the word and the counter, `━━ 開く (7/100) ━━━━`. The counter appears only in an import. A word that fails at lookup prints `✗ No match found` at once. The generation workers print nothing.
-- **Prompts.** Each prompt ends with its choices on one line: numbers, `s` to skip, `m` for your own meaning at the sense prompt, and several senses as `1,2`. A single entry, reading or sense is accepted without a question, and every word ends with a line that shows the entry, reading and sense chosen.
+- **Prompts.** Each prompt ends with its choices on one line: numbers and `s` to skip. A single entry, reading or sense is accepted without a question, and every word ends with a line that shows the entry, reading and sense chosen.
 - **Marks.** ✓ done (green), ✎ entered by you and – skipped (yellow and dim), ✗ failed (red), and `!` for the duplicate warning. The marks carry the meaning, so the output stays readable without color.
 - **Bottom line.** A line fixed at the bottom of the terminal, redrawn about twice a second from counters that the workers update, so nothing prints into the line being typed. It shows only while a prompt waits.
 
@@ -1359,7 +1364,7 @@ Real words with the exact accepted card output, one per behavior:
 - A kanji and kana mixed alternate form (ご来光).
 - A word with several readings (開く).
 - Restrictions by reading (4.2): 今日 with きょう omits the sense that applies only to こんにち, and 明日 with あした omits the sense that applies only to あす.
-- A word with several senses, including a multi-sense card.
+- A word with several senses.
 - A word missing from Kanjium under the spelling of its Expression, resolved by the fallback (ゴミ箱).
 - A kana-only word, where furigana is not applicable (ルート).
 - A word typed with a する or な suffix, where the stem matches an entry with the right part-of-speech code and the card shows the stem (勉強する gives 勉強).
@@ -1376,7 +1381,7 @@ Tests use the small pinned extract of the JMdict file (4.5).
 - 遇う read あしらう takes its pitch through the kana sibling rule (step 4 in section 7).
 - 麦酒 read ビール finds no row, so the pitch prompt appears. A skip gives type 0 and an empty Pitch Accent field.
 - 可愛がる has no furigana row.
-- 開く with both readings, and with all senses chosen (the Notes label line 五段動詞／他動詞／自動詞).
+- 開く with both readings. 開く with sense 1 (五段動詞／他動詞／自動詞) and 勉強 with sense 4 (する動詞／他動詞／自動詞), each checking the Notes label line and the kanji block.
 - 食べる and 数える: the Notes field and the kanji block.
 - ゴミ箱: the Reading field, and the plain-kana reading ゴミばこ.
 - The pitch decision: the range is 0 to the mora count, and a bad number is asked again.
@@ -1527,7 +1532,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 20: 23 items are resolved. 3 are checked during the build (27, 28, 34). 11 wait for later or are optional (1, 2, 6, 8, 9, 10, 11, 17, 18, 32, 37). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 21: 24 items are resolved. 3 are checked during the build (27, 28, 34). 10 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
@@ -1536,7 +1541,7 @@ Status as of Draft 20: 23 items are resolved. 3 are checked during the build (27
 5. **[Resolved]** Resolved in Draft 8: saved choices are dropped (11.1).
 6. **[Later]** Style examples and the other prompt items (6.10), revisited after slice 3. The vocabulary rule is done (6.13).
 7. **[Resolved]** Resolved in Draft 9: the cleaning rules for the old Front fields are decided (10, item 2). The parity test (14.4) confirms the field mapping. Changed in Draft 11: the cleaning runs once through Find and Replace and has no add-on code (10, item 2).
-8. **[Later]** An "add a new sense to the existing card" action in the add-on.
+8. **[Resolved]** Resolved in Draft 21: an "add a new sense to the existing card" action is not planned, because a second sense of a word is a second card (4.6).
 9. **[Later]** A shared secret on the endpoints, lower priority while the server is reachable on the home network only (11.5).
 10. **[Later]** Self-hosted Anki sync server as an optional later route.
 11. **[Later]** Bringing the mining deck and the Animal Crossing deck into the known set later. A deck is one line in `known_word_decks`, and a new note type also needs a `note_types` entry (6.5, 10).

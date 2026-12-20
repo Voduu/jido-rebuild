@@ -30,7 +30,6 @@ from support.full_dictionary_checks import (
     find_out_of_range_downsteps,
     find_round_trip_offenders,
     find_rowless_common_form_entries,
-    find_separator_offenders,
     find_unclassified_codes,
     measure_pitch_coverage,
 )
@@ -140,13 +139,6 @@ def failure_message(check: str, offenders: Sequence[object]) -> str:
     )
     heading = f"{check}: {len(offenders)} offenders, first {OFFENDERS_SHOWN}:"
     return f"{heading}\n{shown}"
-
-
-def test_no_gloss_contains_the_sense_separator(
-    full_dictionary: Dictionary,
-) -> None:
-    offenders = find_separator_offenders(full_dictionary)
-    assert not offenders, failure_message("separator check", offenders)
 
 
 def test_hidden_readings_hide_no_sense(full_dictionary: Dictionary) -> None:

@@ -15,11 +15,12 @@ them out; run them by hand:
 
 and they are skipped when a file is missing.
 
-The two multi-sense cases (開く with all senses, 勉強 with senses 1
-and 2) resolve on the pinned extract and run in every pytest run,
-CI included. Their kanji block needs only KANJIDIC2, which loads in
-a fraction of a second, so that part runs without the marker and is
-skipped when the file is missing (as in CI).
+The two label-line cases (開く sense 1 and 勉強 sense 4, one sense
+whose codes give three labels) resolve on the pinned extract and
+run in every pytest run, CI included. Their kanji block needs only
+KANJIDIC2, which loads in a fraction of a second, so that part runs
+without the marker and is skipped when the file is missing (as in
+CI).
 """
 
 import os
@@ -79,7 +80,6 @@ PITCH_SKIPPED = StepOutcome("–", "no data found, skipped")
 ENTRY = DecisionKind.ENTRY
 READING = DecisionKind.READING
 SENSE = DecisionKind.SENSE
-SENTENCE_SENSE = DecisionKind.SENSE_FOR_SENTENCE
 
 # The Pitch Accent fields of ゴミ箱 and 青春, checked in Anki.
 GOMIBAKO_SVG = (
@@ -259,7 +259,7 @@ GOLDENS = [
         word="ルート",
         answers=(
             Answer.choose(ENTRY, 1143680),
-            Answer.choose(SENSE, (1,)),
+            Answer.choose(SENSE, 1),
         ),
         reading="ルート",
         reading_field="ルート",
@@ -276,7 +276,7 @@ GOLDENS = [
     ),
     Golden(
         word="おいしい",
-        answers=(Answer.choose(SENSE, (1,)),),
+        answers=(Answer.choose(SENSE, 1),),
         reading="おいしい",
         reading_field="おいしい",
         reading_kana="おいしい",
@@ -308,7 +308,7 @@ GOLDENS = [
     ),
     Golden(
         word="食べる",
-        answers=(Answer.choose(SENSE, (1,)),),
+        answers=(Answer.choose(SENSE, 1),),
         reading="たべる",
         reading_field="食[た]べる",
         reading_kana="たべる",
@@ -324,7 +324,7 @@ GOLDENS = [
     ),
     Golden(
         word="数える",
-        answers=(Answer.choose(SENSE, (1,)),),
+        answers=(Answer.choose(SENSE, 1),),
         reading="かぞえる",
         reading_field="数[かぞ]える",
         reading_kana="かぞえる",
@@ -342,7 +342,7 @@ GOLDENS = [
         word="開く",
         answers=(
             Answer.choose(ENTRY, 1202440),
-            Answer.choose(SENSE, (1,)),
+            Answer.choose(SENSE, 1),
         ),
         reading="ひらく",
         reading_field="開[ひら]く",
@@ -361,7 +361,7 @@ GOLDENS = [
         word="開く",
         answers=(
             Answer.choose(ENTRY, 1586270),
-            Answer.choose(SENSE, (1,)),
+            Answer.choose(SENSE, 1),
         ),
         reading="あく",
         reading_field="開[あ]く",
@@ -380,7 +380,7 @@ GOLDENS = [
         word="これ",
         answers=(
             Answer.choose(ENTRY, 1628530),
-            Answer.choose(SENSE, (1,)),
+            Answer.choose(SENSE, 1),
         ),
         reading="これ",
         reading_field="これ",
@@ -416,7 +416,7 @@ GOLDENS = [
         # The あしらう entry; the あう entry (1198180) is listed first.
         answers=(
             Answer.choose(ENTRY, 1000300),
-            Answer.choose(SENSE, (1,)),
+            Answer.choose(SENSE, 1),
         ),
         reading="あしらう",
         reading_field="遇[あしら]う",
@@ -449,7 +449,7 @@ GOLDENS = [
     ),
     Golden(
         word="可愛がる",
-        answers=(Answer.choose(SENSE, (1,)),),
+        answers=(Answer.choose(SENSE, 1),),
         reading="かわいがる",
         reading_field="かわいがる",
         reading_kana="かわいがる",
@@ -765,19 +765,17 @@ def test_golden_ids_match_the_table() -> None:
 
 
 # ---------------------------------------------------------------------
-# Multi-sense cases on the pinned extract (run in CI)
+# One sense with several labels, on the pinned extract (run in CI)
 # ---------------------------------------------------------------------
 
-HIRAKU_ALL_SENSES = tuple(range(1, 17))
+# 開く sense 1 is v5k, vi and vt; 勉強 sense 4 is n, vs, vt and vi.
+HIRAKU_SENSE = 1
+BENKYOU_SENSE = 4
 HIRAKU_ANSWERS = (
     Answer.choose(ENTRY, 1202440),
-    Answer.choose(SENSE, HIRAKU_ALL_SENSES),
-    Answer.choose(SENTENCE_SENSE, 1),
+    Answer.choose(SENSE, HIRAKU_SENSE),
 )
-BENKYOU_ANSWERS = (
-    Answer.choose(SENSE, (1, 2)),
-    Answer.choose(SENTENCE_SENSE, 1),
-)
+BENKYOU_ANSWERS = (Answer.choose(SENSE, BENKYOU_SENSE),)
 
 HIRAKU_LABELS = "五段動詞／他動詞／自動詞"
 BENKYOU_LABELS = "する動詞／他動詞／自動詞"
@@ -811,14 +809,14 @@ def extract_card(
     return build_card_data(resolved, sources, MAX_MEANINGS)
 
 
-def test_hiraku_all_senses_resolve(
+def test_hiraku_sense_one_resolve(
     jmdict_extract_indexes: LookupIndexes,
 ) -> None:
     resolved = resolve_scripted("開く", jmdict_extract_indexes, HIRAKU_ANSWERS)
-    assert resolved.sense_numbers == HIRAKU_ALL_SENSES
+    assert resolved.sense_number == HIRAKU_SENSE
 
 
-def test_hiraku_all_senses_label_line(
+def test_hiraku_sense_one_label_line(
     jmdict_extract: Dictionary, jmdict_extract_indexes: LookupIndexes
 ) -> None:
     # No kanji data, so Notes holds the label line alone.
@@ -828,27 +826,28 @@ def test_hiraku_all_senses_label_line(
     assert card.notes == POS_OPEN + HIRAKU_LABELS + DIV_END
 
 
-def test_benkyou_two_senses_resolve(
+def test_benkyou_sense_four_resolve(
     jmdict_extract_indexes: LookupIndexes,
 ) -> None:
     resolved = resolve_scripted(
         "勉強", jmdict_extract_indexes, BENKYOU_ANSWERS
     )
     assert resolved.entry_id == 1512670
-    assert resolved.sense_numbers == (1, 2)
+    assert resolved.sense_number == BENKYOU_SENSE
 
 
-def test_benkyou_two_senses_label_line(
+def test_benkyou_sense_four_label_line(
     jmdict_extract: Dictionary, jmdict_extract_indexes: LookupIndexes
 ) -> None:
-    # Sense 1 is vt and sense 2 vi; each label appears once.
+    # The one sense is vs, vt and vi: one label for each code, n has
+    # none.
     card = extract_card(
         "勉強", BENKYOU_ANSWERS, jmdict_extract, jmdict_extract_indexes
     )
     assert card.notes == POS_OPEN + BENKYOU_LABELS + DIV_END
 
 
-def test_hiraku_all_senses_notes_with_real_block(
+def test_hiraku_sense_one_notes_with_real_block(
     jmdict_extract: Dictionary,
     jmdict_extract_indexes: LookupIndexes,
     real_kanjidic: Kanjidic,
@@ -863,7 +862,7 @@ def test_hiraku_all_senses_notes_with_real_block(
     assert card.notes == notes(HIRAKU_LABELS, HIRAKU_KANJI_LINES)
 
 
-def test_benkyou_two_senses_notes_with_real_block(
+def test_benkyou_sense_four_notes_with_real_block(
     jmdict_extract: Dictionary,
     jmdict_extract_indexes: LookupIndexes,
     real_kanjidic: Kanjidic,

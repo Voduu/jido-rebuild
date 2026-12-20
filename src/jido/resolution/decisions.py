@@ -21,18 +21,8 @@ from typing import Any
 
 JsonObject = dict[str, Any]
 
-# A sense choice is one or more sense numbers. A sentence sense is
-# one number.
-SenseNumbers = tuple[int, ...]
-
 # The separator between the glosses of one sense (design doc 5.1).
 GLOSS_SEPARATOR = "; "
-
-# The separator between the senses of a multi-sense card. It replaces
-# "; " between senses (decided in task 10), so a Meaning field can be
-# split back into its senses: no gloss of JMdict 3.6.2 contains " / ",
-# while 871 senses have a gloss that contains "; ".
-SENSE_SEPARATOR = " / "
 
 
 class InvalidChoicesError(ValueError):
@@ -61,13 +51,11 @@ class DecisionKind(Enum):
     READING = "reading"
     SENSE = "sense"
     DUPLICATE = "duplicate"
-    SENSE_FOR_SENTENCE = "sense_for_sentence"
     PITCH = "pitch"
 
 
 # The fixed order of the decisions for one word. The duplicate check
-# comes right after the sense choice, so a word the user skips there
-# costs no sentence-sense question. The pitch decision comes last
+# comes right after the sense choice. The pitch decision comes last
 # (design doc 4.3): it depends only on the reading, and a word
 # skipped as a duplicate never reaches it.
 DECISION_ORDER: tuple[DecisionKind, ...] = (
@@ -75,7 +63,6 @@ DECISION_ORDER: tuple[DecisionKind, ...] = (
     DecisionKind.READING,
     DecisionKind.SENSE,
     DecisionKind.DUPLICATE,
-    DecisionKind.SENSE_FOR_SENTENCE,
     DecisionKind.PITCH,
 )
 
@@ -126,6 +113,10 @@ class Status(Enum):
 # reading's mora count, which depends on the word.
 LOWEST_DOWNSTEP = 0
 
+# JMdict numbers the senses of an entry from 1. The shared code does
+# not import the lookup package, so the number is repeated here.
+LOWEST_SENSE_NUMBER = 1
+
 
 # ---------------------------------------------------------------------
 # Choices
@@ -140,7 +131,7 @@ class Choices:
     made automatically (one entry, one reading, one sense) is worked
     out again on every call, so it never appears here.
 
-    The sense choice is `senses`: one or more sense numbers.
+    The sense choice is `sense`: one sense number.
     `duplicate` holds "continue" once the user chose to make the card
     despite a duplicate. `downstep` holds the downstep the user
     entered at the pitch prompt, or PitchChoice.SKIP when the user
@@ -151,9 +142,8 @@ class Choices:
 
     entry_id: int | None = None
     reading: str | None = None
-    senses: SenseNumbers | None = None
+    sense: int | None = None
     duplicate: DuplicateChoice | None = None
-    sentence_sense: int | None = None
     downstep: DownstepChoice | None = None
     skipped_at: DecisionKind | None = None
 
@@ -164,12 +154,12 @@ class Choices:
         if kind is DecisionKind.READING:
             return self.reading
         if kind is DecisionKind.SENSE:
-            return self.senses
+            return self.sense
         if kind is DecisionKind.DUPLICATE:
             return self.duplicate
         if kind is DecisionKind.PITCH:
             return self.downstep
-        return self.sentence_sense
+        raise unknown_kind_error(kind)
 
     def has_user_choice(self) -> bool:
         """Return True when the user made at least one choice.
@@ -187,12 +177,12 @@ class Choices:
         if kind is DecisionKind.READING:
             return replace(self, reading=None)
         if kind is DecisionKind.SENSE:
-            return replace(self, senses=None)
+            return replace(self, sense=None)
         if kind is DecisionKind.DUPLICATE:
             return replace(self, duplicate=None)
         if kind is DecisionKind.PITCH:
             return replace(self, downstep=None)
-        return replace(self, sentence_sense=None)
+        raise unknown_kind_error(kind)
 
     def to_dict(self) -> JsonObject:
         """Return the choices as a JSON object.
@@ -205,12 +195,10 @@ class Choices:
             result["entry_id"] = self.entry_id
         if self.reading is not None:
             result["reading"] = self.reading
-        if self.senses is not None:
-            result["senses"] = list(self.senses)
+        if self.sense is not None:
+            result["sense"] = self.sense
         if self.duplicate is not None:
             result["duplicate"] = self.duplicate.value
-        if self.sentence_sense is not None:
-            result["sentence_sense"] = self.sentence_sense
         if self.downstep is not None:
             result["downstep"] = downstep_to_json(self.downstep)
         if self.skipped_at is not None:
@@ -233,12 +221,20 @@ class Choices:
         return cls(
             entry_id=optional_number(data, "entry_id"),
             reading=optional_text(data, "reading"),
-            senses=optional_numbers(data, "senses"),
+            sense=optional_number(data, "sense"),
             duplicate=optional_member(data, "duplicate", DuplicateChoice),
-            sentence_sense=optional_number(data, "sentence_sense"),
             downstep=optional_downstep(data, "downstep"),
             skipped_at=optional_member(data, "skipped_at", DecisionKind),
         )
+
+
+def unknown_kind_error(kind: DecisionKind) -> ValueError:
+    """Return the error for a decision kind Choices does not handle.
+
+    Every kind is handled by name, so this is reached only when a
+    kind is added to DecisionKind without a branch in Choices.
+    """
+    return ValueError(f"Choices has no choice for the kind {kind!r}")
 
 
 # ---------------------------------------------------------------------
@@ -247,15 +243,14 @@ class Choices:
 
 
 # The keys Choices.to_dict() can write. from_dict() refuses any other
-# key, so a misspelled choice ("sense" for "senses") is an error
+# key, so a misspelled choice ("senses" for "sense") is an error
 # instead of a choice that is silently lost.
 CHOICES_KEYS = frozenset(
     {
         "entry_id",
         "reading",
-        "senses",
+        "sense",
         "duplicate",
-        "sentence_sense",
         "downstep",
         "skipped_at",
     }
@@ -264,15 +259,16 @@ CHOICES_KEYS = frozenset(
 
 # The keys Resolved.to_dict() writes. from_dict() refuses any other
 # key, as for CHOICES_KEYS: the add-on sends the object back, and a
-# key it should not hold (the removed "own_meaning") is an error.
+# key it should not hold is an error. Keys an older payload held
+# ("own_meaning", "sentence_meaning", "sense_numbers") are refused
+# like any other unknown key.
 RESOLVED_KEYS = frozenset(
     {
         "user_input",
         "entry_id",
         "reading",
         "meaning",
-        "sentence_meaning",
-        "sense_numbers",
+        "sense_number",
         "manual_downstep",
     }
 )
@@ -334,25 +330,6 @@ def required[Value](value: Value | None, key: str) -> Value:
 def required_text(data: JsonObject, key: str) -> str:
     """Return the text under the key, or raise when it is absent."""
     return required(optional_text(data, key), key)
-
-
-def optional_numbers(data: JsonObject, key: str) -> SenseNumbers | None:
-    """Return the list of numbers under the key as a tuple, or None.
-
-    Only a JSON list is accepted: a text such as "12" would otherwise
-    become ("1", "2").
-    """
-    value = data.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, list):
-        message = f"{key!r} must be a list of numbers, not {value!r}"
-        raise InvalidChoicesError(message)
-    for item in value:
-        if not is_number(item):
-            message = f"{key!r} must hold numbers, not {item!r}"
-            raise InvalidChoicesError(message)
-    return tuple(value)
 
 
 def optional_downstep(data: JsonObject, key: str) -> DownstepChoice | None:
@@ -468,7 +445,7 @@ class ReadingOption:
 
 @dataclass(frozen=True, slots=True)
 class SenseOption:
-    """One sense at the sense or sentence-sense prompt.
+    """One sense at the sense prompt.
 
     `number` is the dictionary's sense number, so a filtered list
     can skip numbers.
@@ -591,13 +568,12 @@ OPTION_TYPE_FOR_KIND: dict[DecisionKind, type[Option]] = {
     DecisionKind.READING: ReadingOption,
     DecisionKind.SENSE: SenseOption,
     DecisionKind.DUPLICATE: DuplicateOption,
-    DecisionKind.SENSE_FOR_SENTENCE: SenseOption,
     DecisionKind.PITCH: PitchOption,
 }
 
 # The value a `suggested` field can hold: an entry id or a sense
-# number, a reading, or several sense numbers.
-Suggestion = int | str | SenseNumbers
+# number, or a reading.
+Suggestion = int | str
 
 
 # ---------------------------------------------------------------------
@@ -615,7 +591,6 @@ class Decision:
 
     kind: DecisionKind
     options: tuple[Option, ...]
-    allow_multiple: bool
     extras: tuple[Extra, ...]
     suggested: Suggestion | None = None
 
@@ -628,11 +603,10 @@ class Decision:
         result: JsonObject = {
             "kind": self.kind.value,
             "options": [option.to_dict() for option in self.options],
-            "allow_multiple": self.allow_multiple,
             "extras": [extra.value for extra in self.extras],
         }
         if self.suggested is not None:
-            result["suggested"] = suggestion_to_json(self.suggested)
+            result["suggested"] = self.suggested
         return result
 
     @classmethod
@@ -646,7 +620,6 @@ class Decision:
             options=tuple(
                 option_type.from_dict(option) for option in data["options"]
             ),
-            allow_multiple=data["allow_multiple"],
             extras=tuple(Extra(extra) for extra in data["extras"]),
             suggested=(
                 None if suggested is None else suggestion_from_json(suggested)
@@ -654,30 +627,16 @@ class Decision:
         )
 
 
-def suggestion_to_json(suggested: Suggestion) -> object:
-    """Return a suggestion as JSON: a tuple becomes a list."""
-    if isinstance(suggested, tuple):
-        return list(suggested)
-    return suggested
-
-
 def suggestion_from_json(suggested: object) -> Suggestion:
-    """Return a suggestion read from JSON: a list becomes a tuple.
+    """Return a suggestion read from JSON.
 
-    A suggestion is a number (not a boolean, which would read as 1),
-    a text, or a list of numbers. Anything else raises
-    InvalidChoicesError.
+    A suggestion is a number (not a boolean, which would read as 1)
+    or a text. Anything else raises InvalidChoicesError.
     """
-    if isinstance(suggested, list):
-        for item in suggested:
-            if not is_number(item):
-                message = f"a suggestion list must hold numbers, not {item!r}"
-                raise InvalidChoicesError(message)
-        return tuple(suggested)
     is_bool = isinstance(suggested, bool)
     if not is_bool and isinstance(suggested, (int, str)):
         return suggested
-    message = f"a suggestion must be a number, a text or a list: {suggested!r}"
+    message = f"a suggestion must be a number or a text: {suggested!r}"
     raise InvalidChoicesError(message)
 
 
@@ -691,11 +650,9 @@ class Resolved:
     """The finished resolution of one word (design doc 4.4).
 
     `user_input` is the typed form, or the stem when a する or な was
-    stripped. `meaning` holds the selected senses in dictionary
-    order, each sense's glosses joined by "; " and the senses joined
-    by " / " (SENSE_SEPARATOR).
-    `sentence_meaning` holds the glosses of the sentence sense.
-    `sense_numbers` always holds at least one sense number.
+    stripped. `meaning` holds the glosses of the chosen sense joined
+    by "; "; the sentence is generated from it. `sense_number` is
+    the dictionary number of the chosen sense.
     `manual_downstep` is the downstep the user entered at the pitch
     prompt. It is None when the prompt was not asked (a pitch row was
     found, or no pitch check was given) and when the user skipped
@@ -710,8 +667,7 @@ class Resolved:
     entry_id: int
     reading: str
     meaning: str
-    sentence_meaning: str
-    sense_numbers: SenseNumbers
+    sense_number: int
     manual_downstep: int | None = None
 
     def to_dict(self) -> JsonObject:
@@ -721,8 +677,7 @@ class Resolved:
             "entry_id": self.entry_id,
             "reading": self.reading,
             "meaning": self.meaning,
-            "sentence_meaning": self.sentence_meaning,
-            "sense_numbers": list(self.sense_numbers),
+            "sense_number": self.sense_number,
             "manual_downstep": self.manual_downstep,
         }
 
@@ -733,24 +688,19 @@ class Resolved:
         The object comes back from a client (the add-on sends it to
         /generate), so every value is checked with the readers that
         Choices.from_dict uses. A missing key, null, or a value of the
-        wrong type, an unknown key, or an empty `sense_numbers` raises
-        InvalidResolvedError. `manual_downstep` is the exception: it
-        may be null or absent (no manual downstep), and a negative
-        number is refused. Its upper bound depends on the reading's
-        mora count, which build_card_data checks.
+        wrong type, an unknown key, or a `sense_number` below
+        LOWEST_SENSE_NUMBER raises InvalidResolvedError.
+        `manual_downstep` is the exception: it may be null or absent
+        (no manual downstep), and a negative number is refused. Its
+        upper bound depends on the reading's mora count, which
+        build_card_data checks, as it checks that the sense number is
+        a sense of the entry.
         """
         if not isinstance(data, dict):
             message = f"the resolved value must be an object, not {data!r}"
             raise InvalidResolvedError(message)
         try:
             reject_unknown_keys(data, RESOLVED_KEYS)
-            sense_numbers = required(
-                optional_numbers(data, "sense_numbers"), "sense_numbers"
-            )
-            if not sense_numbers:
-                # A resolved word always has at least one sense.
-                message = "'sense_numbers' must hold at least one sense number"
-                raise InvalidResolvedError(message)
             return cls(
                 user_input=required_text(data, "user_input"),
                 entry_id=required(
@@ -758,8 +708,7 @@ class Resolved:
                 ),
                 reading=required_text(data, "reading"),
                 meaning=required_text(data, "meaning"),
-                sentence_meaning=required_text(data, "sentence_meaning"),
-                sense_numbers=sense_numbers,
+                sense_number=checked_sense_number(data),
                 manual_downstep=checked_manual_downstep(data),
             )
         except InvalidResolvedError:
@@ -767,6 +716,22 @@ class Resolved:
         except InvalidChoicesError as error:
             # The readers raise the base class; name the payload.
             raise InvalidResolvedError(str(error)) from error
+
+
+def checked_sense_number(data: JsonObject) -> int:
+    """Return the sense number of a resolved object.
+
+    A missing number, or one below LOWEST_SENSE_NUMBER, raises
+    InvalidResolvedError.
+    """
+    number = required(optional_number(data, "sense_number"), "sense_number")
+    if number < LOWEST_SENSE_NUMBER:
+        message = (
+            f"'sense_number' must be {LOWEST_SENSE_NUMBER} or more, "
+            f"not {number}"
+        )
+        raise InvalidResolvedError(message)
+    return number
 
 
 def checked_manual_downstep(data: JsonObject) -> int | None:

@@ -6,12 +6,11 @@ reading or a different sense makes a new card. The expression and the
 reading are compared exactly. The sense is compared through the
 Meaning field:
 
-- A Meaning made of JMdict senses is split on SENSE_SEPARATOR, and
-  each part that equals the full text of a sense of the chosen entry
-  (its glosses joined by "; ") is that sense.
-- A Meaning with any other part is free text. The check cannot tell
-  which sense it holds, so an expression and reading match always
-  raises the prompt, and the user decides.
+- A Meaning that equals the full text of a sense of the chosen
+  entry (its glosses joined by "; ") is that sense.
+- Any other Meaning is free text. The check cannot tell which sense
+  it holds, so an expression and reading match always raises the
+  prompt, and the user decides.
 
 The notes come from a DeckLookup: the deck mirror (slice 6; a stub in
 the tests until then) and the cards made earlier in this run.
@@ -25,9 +24,7 @@ from typing import Protocol
 from ..lookup.jmdict import Sense
 from .decisions import (
     GLOSS_SEPARATOR,
-    SENSE_SEPARATOR,
     Resolved,
-    SenseNumbers,
 )
 
 SenseNumberSet = frozenset[int]
@@ -149,33 +146,28 @@ def find_duplicates(
     lookup: DeckLookup,
     regenerating_note_id: int | None,
     *,
-    selected_senses: SenseNumbers,
+    selected_sense: int,
 ) -> tuple[ExistingNote, ...]:
     """Return the existing notes that should raise the prompt.
 
-    The new card is given by `selected_senses`, the numbers of its
-    senses; giving none raises ValueError. `entry_senses` are all the
-    senses of the chosen entry. The note whose id is
-    `regenerating_note_id` is never its own duplicate and is left
-    out.
+    The new card is given by `selected_sense`, the number of its
+    sense. `entry_senses` are all the senses of the chosen entry. The
+    note whose id is `regenerating_note_id` is never its own
+    duplicate and is left out.
 
-    A note is a duplicate when its Meaning shares a sense with the
-    new card, or when its Meaning is free text.
+    A note is a duplicate when its Meaning holds the new card's
+    sense, or when its Meaning is free text.
 
-    The new card's senses come from their numbers, not from its
-    joined Meaning, so a gloss that contains SENSE_SEPARATOR does not
-    break the check. An existing note keeps only its text, so its
-    Meaning is still split on SENSE_SEPARATOR.
+    The new card's sense comes from its number. An existing note
+    keeps only its Meaning text, which senses_in_meaning compares
+    with the sense texts.
     """
-    if not selected_senses:
-        message = "give at least one selected sense"
-        raise ValueError(message)
     candidates = [
         note
         for note in lookup.matching(expression, reading)
         if note.note_id is None or note.note_id != regenerating_note_id
     ]
-    selected = senses_sharing_text(selected_senses, entry_senses)
+    selected = senses_sharing_text(selected_sense, entry_senses)
     return tuple(
         note
         for note in candidates
@@ -184,30 +176,27 @@ def find_duplicates(
 
 
 def senses_sharing_text(
-    selected_senses: SenseNumbers, entry_senses: Sequence[Sense]
+    selected_sense: int, entry_senses: Sequence[Sense]
 ) -> SenseNumberSet:
-    """Return the selected senses and the senses with the same text.
+    """Return the selected sense and the senses with the same text.
 
-    The new card's sense texts are built from the selected numbers.
-    A sense whose full text equals one of them counts as selected
-    too, as senses_in_meaning counts a stored text as each sense
-    that has it. A number that is not a sense of the entry raises
-    ValueError.
+    The new card's sense text is built from the selected number. A
+    sense whose full text equals it counts as selected too, as
+    senses_in_meaning counts a stored text as each sense that has
+    it. A number that is not a sense of the entry raises ValueError.
     """
     text_by_number = {
         sense.number: GLOSS_SEPARATOR.join(sense.glosses)
         for sense in entry_senses
     }
-    selected_texts = set()
-    for number in selected_senses:
-        if number not in text_by_number:
-            message = f"sense {number} is not a sense of the entry"
-            raise ValueError(message)
-        selected_texts.add(text_by_number[number])
+    if selected_sense not in text_by_number:
+        message = f"sense {selected_sense} is not a sense of the entry"
+        raise ValueError(message)
+    selected_text = text_by_number[selected_sense]
     return frozenset(
         number
         for number, text in text_by_number.items()
-        if text in selected_texts
+        if text == selected_text
     )
 
 
@@ -249,21 +238,18 @@ def stored_meaning(note: ExistingNote) -> str:
 def senses_in_meaning(
     meaning: str, entry_senses: Sequence[Sense]
 ) -> SenseNumberSet | None:
-    """Return the senses a Meaning is made of, or None for free text.
+    """Return the senses a Meaning holds, or None for free text.
 
-    The Meaning is split on SENSE_SEPARATOR, and each part must equal
-    the full text of a sense of the entry. A part equal to the text
-    of several senses counts as each of them. One part that is not a
-    sense text makes the whole Meaning free text.
+    The whole Meaning is compared with the full text of each sense of
+    the entry (its glosses joined by GLOSS_SEPARATOR). A Meaning equal
+    to the text of several senses counts as each of them. A Meaning
+    that equals no sense text is free text.
     """
-    numbers_by_text: dict[str, set[int]] = {}
-    for sense in entry_senses:
-        text = GLOSS_SEPARATOR.join(sense.glosses)
-        numbers_by_text.setdefault(text, set()).add(sense.number)
-    found: set[int] = set()
-    for part in meaning.split(SENSE_SEPARATOR):
-        numbers = numbers_by_text.get(part)
-        if numbers is None:
-            return None
-        found.update(numbers)
-    return frozenset(found)
+    found = frozenset(
+        sense.number
+        for sense in entry_senses
+        if GLOSS_SEPARATOR.join(sense.glosses) == meaning
+    )
+    if not found:
+        return None
+    return found

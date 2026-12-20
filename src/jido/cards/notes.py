@@ -1,7 +1,7 @@
 """Part-of-speech labels for the Notes field (design doc 5.1).
 
 The Notes field starts with the part-of-speech labels of the chosen
-senses in Japanese, joined by a full-width slash (一段動詞／他動詞).
+sense in Japanese, joined by a full-width slash (一段動詞／他動詞).
 The kanji info block that follows them (section 9) is built
 elsewhere.
 
@@ -12,7 +12,7 @@ lookup stores on each sense. A code without a label is left out of
 the field.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from types import MappingProxyType
 
 from ..lookup.jmdict import Sense
@@ -160,19 +160,16 @@ NO_LABEL_CODES: frozenset[str] = frozenset(
 )
 
 
-def labels_for_senses(senses: Iterable[Sense]) -> str:
-    """Return the Notes labels of the chosen senses, joined by ／.
+def labels_for_sense(sense: Sense) -> str:
+    """Return the Notes labels of the chosen sense, joined by ／.
 
-    The labels of every code of every sense are collected; a code
-    without a label is skipped. Each label appears once, in the
-    order of LABEL_ORDER, so neither the order of the senses nor
-    the order of the codes matters. No senses, or no labeled codes,
-    give an empty string; a card with its own meaning passes no
-    senses.
+    The labels of the sense's codes are collected; a code without a
+    label is skipped. Each label appears once, in the order of
+    LABEL_ORDER, so the order of the codes does not matter. A sense
+    with no labeled code gives an empty string.
     """
     labels = {
         PART_OF_SPEECH_LABELS[code]
-        for sense in senses
         for code in sense.part_of_speech
         if code in PART_OF_SPEECH_LABELS
     }

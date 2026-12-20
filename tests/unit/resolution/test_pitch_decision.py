@@ -52,7 +52,6 @@ ENTRY = DecisionKind.ENTRY
 READING = DecisionKind.READING
 SENSE = DecisionKind.SENSE
 DUPLICATE = DecisionKind.DUPLICATE
-SENTENCE = DecisionKind.SENSE_FOR_SENTENCE
 PITCH = DecisionKind.PITCH
 
 NOBORU_ID = 1352570
@@ -116,7 +115,6 @@ def pitch_decision(
     return Decision(
         kind=PITCH,
         options=(option or noboru_option(),),
-        allow_multiple=False,
         extras=extras,
     )
 
@@ -214,13 +212,12 @@ def test_request_carries_the_word_and_the_range(
     assert option.max_downstep == NOBORU_MORAE
 
 
-def test_request_is_single_choice_with_skip(indexes: LookupIndexes) -> None:
+def test_request_offers_skip(indexes: LookupIndexes) -> None:
     # No user choice was made for 登る (everything was automatic),
     # so back is not offered.
     decision = decision_of(
         resolve("登る", Choices(), indexes, EMPTY_DECK, None, noboru_missing())
     )
-    assert decision.allow_multiple is False
     assert decision.extras == (Extra.SKIP,)
     assert decision.suggested is None
 
@@ -321,23 +318,24 @@ def test_raised_after_continue_at_the_duplicate(
     assert resolved_of(result).manual_downstep == 2
 
 
-def test_raised_after_the_sentence_sense(indexes: LookupIndexes) -> None:
-    # 上る: entry, senses 1 and 3, sentence sense, then pitch.
+def test_raised_after_the_entry_and_sense_choices(
+    indexes: LookupIndexes,
+) -> None:
+    # 上る: entry, sense 3, then pitch.
     check = StubPitchCheck({("上る", "のぼる"): NOBORU_MORAE})
     result, front_end = run(
         "上る",
         indexes,
         [
             choose(ENTRY, NOBORU_ID),
-            choose(SENSE, (1, 3)),
-            choose(SENTENCE, 3),
+            choose(SENSE, 3),
             choose(PITCH, 1),
         ],
         check,
     )
-    assert kinds(front_end) == [ENTRY, SENSE, SENTENCE, PITCH]
+    assert kinds(front_end) == [ENTRY, SENSE, PITCH]
     resolved = resolved_of(result)
-    assert resolved.sense_numbers == (1, 3)
+    assert resolved.sense_number == 3
     assert resolved.manual_downstep == 1
 
 
@@ -512,7 +510,7 @@ class RecordingFrontEnd:
         ),
         pytest.param(Answer.back(), "'back' is not offered", id="extra-back"),
         pytest.param(
-            choose(SENSE, (2,)), "the decision is 'pitch'", id="other-kind"
+            choose(SENSE, 2), "the decision is 'pitch'", id="other-kind"
         ),
     ],
 )
@@ -829,7 +827,7 @@ def test_skip_marker_for_an_earlier_kind_at_the_pitch_is_refused(
         (Choices(downstep=0), 0),
         (Choices(downstep=PitchChoice.SKIP), PitchChoice.SKIP),
         (Choices(), None),
-        (Choices(sentence_sense=2), None),
+        (Choices(sense=2), None),
     ],
 )
 def test_choice_for_pitch(choices: Choices, expected: object) -> None:
@@ -845,15 +843,13 @@ def test_pitch_choice_counts_as_a_user_choice(choices: Choices) -> None:
 
 
 def test_without_pitch_removes_only_the_downstep() -> None:
-    choices = Choices(reading="ビール", sentence_sense=2, downstep=1)
-    assert choices.without(PITCH) == Choices(
-        reading="ビール", sentence_sense=2
-    )
+    choices = Choices(reading="ビール", sense=2, downstep=1)
+    assert choices.without(PITCH) == Choices(reading="ビール", sense=2)
 
 
 def test_go_back_removes_the_downstep_first() -> None:
-    choices = Choices(entry_id=1, sentence_sense=2, downstep=1)
-    assert go_back(choices) == Choices(entry_id=1, sentence_sense=2)
+    choices = Choices(entry_id=1, sense=2, downstep=1)
+    assert go_back(choices) == Choices(entry_id=1, sense=2)
 
 
 def test_go_back_removes_the_pitch_skip() -> None:
@@ -944,7 +940,6 @@ def test_pitch_decision_to_dict() -> None:
         "options": [
             {"typed_form": "麦酒", "reading": "ビール", "max_downstep": 3}
         ],
-        "allow_multiple": False,
         "extras": ["skip", "back"],
     }
 
@@ -975,7 +970,6 @@ def test_needs_decision_result_for_pitch_to_dict(
             "options": [
                 {"typed_form": "登る", "reading": "のぼる", "max_downstep": 3}
             ],
-            "allow_multiple": False,
             "extras": ["skip"],
         },
     }
@@ -992,8 +986,7 @@ def beer_resolved(manual_downstep: int | None) -> Resolved:
         entry_id=BEER_ID,
         reading="ビール",
         meaning="beer",
-        sentence_meaning="beer",
-        sense_numbers=(1,),
+        sense_number=1,
         manual_downstep=manual_downstep,
     )
 
@@ -1004,8 +997,7 @@ def test_resolved_manual_downstep_defaults_to_none() -> None:
         entry_id=BEER_ID,
         reading="ビール",
         meaning="beer",
-        sentence_meaning="beer",
-        sense_numbers=(1,),
+        sense_number=1,
     )
     assert resolved.manual_downstep is None
 

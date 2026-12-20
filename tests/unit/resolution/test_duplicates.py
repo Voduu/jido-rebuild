@@ -21,7 +21,7 @@ import pytest
 from support.stub_deck_mirror import EMPTY_DECK, StubDeckMirror
 
 from jido.lookup.jmdict import Dictionary, Sense
-from jido.resolution.decisions import Resolved, SenseNumbers
+from jido.resolution.decisions import Resolved
 from jido.resolution.duplicates import (
     CombinedLookup,
     ExistingNote,
@@ -62,14 +62,14 @@ def deck_note(note_id: int, meaning: str) -> ExistingNote:
 
 
 def check(
-    new: SenseNumbers,
+    new: int,
     senses: Sequence[Sense],
     notes: list[ExistingNote],
     regenerating_note_id: int | None = None,
 ) -> list[int | None]:
     """Return the note ids find_duplicates gives for 上る / のぼる.
 
-    `new` is the new card's selected sense numbers.
+    `new` is the new card's selected sense number.
     """
     found = find_duplicates(
         "上る",
@@ -77,7 +77,7 @@ def check(
         senses,
         StubDeckMirror(notes),
         regenerating_note_id,
-        selected_senses=new,
+        selected_sense=new,
     )
     return [note.note_id for note in found]
 
@@ -92,13 +92,9 @@ def check(
     [
         (SENSE_1, {1}),
         (SENSE_4, {4}),
-        (f"{SENSE_2} / {SENSE_4}", {2, 4}),
-        (f"{SENSE_4} / {SENSE_2}", {2, 4}),  # order does not matter
-        (f"{SENSE_1} / {SENSE_2} / {SENSE_3}", {1, 2, 3}),
-        (f"{SENSE_1} / {SENSE_1}", {1}),
     ],
 )
-def test_meaning_made_of_senses(
+def test_meaning_equal_to_a_sense_text(
     noboru_senses: tuple[Sense, ...], meaning: str, expected: set[int]
 ) -> None:
     assert senses_in_meaning(meaning, noboru_senses) == frozenset(expected)
@@ -111,14 +107,10 @@ def test_meaning_made_of_senses(
         "to ascend; to go up",  # only part of sense 1
         "to ascend",
         "to ascend; to go up; to climb; to rise",  # more than sense 1
-        f"{SENSE_1}; {SENSE_4}",  # senses joined the old way
-        f"{SENSE_1} / to climb",  # one part is free text
-        f"{SENSE_1} /{SENSE_4}",  # the separator needs both spaces
-        f"{SENSE_1}/{SENSE_4}",
-        f"{SENSE_1} / ",  # an empty part
+        f"{SENSE_1}; {SENSE_4}",  # two sense texts joined by "; "
         "",
         "TO BE PROMOTED",  # exact comparison
-        f" {SENSE_4}",  # a part is not stripped
+        f" {SENSE_4}",  # the Meaning is not stripped here
     ],
 )
 def test_free_text_meaning(
@@ -135,14 +127,11 @@ def test_sense_with_semicolon_inside_a_gloss_reads_as_one_sense() -> None:
     assert senses_in_meaning(
         "dress shirt; button-up; shirt", senses
     ) == frozenset({1})
-    assert senses_in_meaning(
-        "dress shirt; button-up; shirt / undershirt", senses
-    ) == frozenset({1, 2})
     # Splitting on "; " would have broken sense 1 into parts.
     assert senses_in_meaning("dress shirt", senses) is None
 
 
-def test_part_equal_to_two_sense_texts_counts_as_both() -> None:
+def test_meaning_equal_to_two_sense_texts_counts_as_both() -> None:
     senses = [
         made_up_sense(1, ("to open",)),
         made_up_sense(2, ("to open",)),
@@ -205,13 +194,13 @@ def test_run_card_with_entity_text_matches_its_own_sense() -> None:
     run_cards = RunCards()
     run_cards.add(resolved("上る", "のぼる", "&lt;tag&gt;"))
     found = find_duplicates(
-        "上る", "のぼる", senses, run_cards, None, selected_senses=(1,)
+        "上る", "のぼる", senses, run_cards, None, selected_sense=1
     )
     assert [note.meaning for note in found] == ["&lt;tag&gt;"]
     # Read as sense 1, not as free text, so sense 2 is no duplicate.
     assert (
         find_duplicates(
-            "上る", "のぼる", senses, run_cards, None, selected_senses=(2,)
+            "上る", "のぼる", senses, run_cards, None, selected_sense=2
         )
         == ()
     )
@@ -220,8 +209,8 @@ def test_run_card_with_entity_text_matches_its_own_sense() -> None:
 def test_deck_note_with_escaped_text_is_still_decoded() -> None:
     senses = (made_up_sense(1, ("R&D",)), made_up_sense(2, ("lab",)))
     notes = [deck_note(10, "R&amp;D")]
-    assert check((1,), senses, notes) == [10]
-    assert check((2,), senses, notes) == []
+    assert check(1, senses, notes) == [10]
+    assert check(2, senses, notes) == []
 
 
 # ---------------------------------------------------------------------
@@ -230,18 +219,18 @@ def test_deck_note_with_escaped_text_is_still_decoded() -> None:
 
 
 def test_same_sense_is_a_duplicate(noboru_senses: tuple[Sense, ...]) -> None:
-    assert check((1,), noboru_senses, [deck_note(101, SENSE_1)]) == [101]
+    assert check(1, noboru_senses, [deck_note(101, SENSE_1)]) == [101]
 
 
 def test_other_sense_is_not_a_duplicate(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
-    assert check((2,), noboru_senses, [deck_note(101, SENSE_4)]) == []
+    assert check(2, noboru_senses, [deck_note(101, SENSE_4)]) == []
 
 
 def test_free_text_is_a_duplicate(noboru_senses: tuple[Sense, ...]) -> None:
     notes = [deck_note(102, "to climb (a mountain)")]
-    assert check((2,), noboru_senses, notes) == [102]
+    assert check(2, noboru_senses, notes) == [102]
 
 
 def test_partial_sense_text_is_free_text(
@@ -250,45 +239,33 @@ def test_partial_sense_text_is_free_text(
     # "to ascend; to go up" is not a whole sense, so the check cannot
     # tell, even for a new card made from sense 3.
     notes = [deck_note(103, "to ascend; to go up")]
-    assert check((3,), noboru_senses, notes) == [103]
+    assert check(3, noboru_senses, notes) == [103]
 
 
-def test_new_card_with_several_senses_sharing_one(
+def test_existing_meaning_of_two_joined_senses_is_free_text(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
-    notes = [deck_note(104, SENSE_3)]
-    assert check((1, 3), noboru_senses, notes) == [104]
-
-
-def test_new_card_with_several_senses_sharing_none(
-    noboru_senses: tuple[Sense, ...],
-) -> None:
-    notes = [deck_note(104, SENSE_3)]
-    assert check((1, 2), noboru_senses, notes) == []
-
-
-def test_existing_card_with_two_senses(
-    noboru_senses: tuple[Sense, ...],
-) -> None:
-    notes = [deck_note(105, f"{SENSE_2} / {SENSE_4}")]
-    assert check((4,), noboru_senses, notes) == [105]
-    assert check((2,), noboru_senses, notes) == [105]
-    assert check((1,), noboru_senses, notes) == []
-    assert check((1, 3), noboru_senses, notes) == []
+    # Two sense texts joined by " / " equal no sense text, so the
+    # note is free text and meets a new card of any sense.
+    joined = f"{SENSE_2} / {SENSE_4}"
+    assert senses_in_meaning(joined, noboru_senses) is None
+    notes = [deck_note(105, joined)]
+    for sense_number in (1, 2, 3, 4):
+        assert check(sense_number, noboru_senses, notes) == [105]
 
 
 def test_html_escaped_existing_meaning_matches() -> None:
     senses = [made_up_sense(1, ("R&D",)), made_up_sense(2, ("lab",))]
-    assert check((1,), senses, [deck_note(106, "R&amp;D")]) == [106]
-    assert check((2,), senses, [deck_note(106, "R&amp;D")]) == []
+    assert check(1, senses, [deck_note(106, "R&amp;D")]) == [106]
+    assert check(2, senses, [deck_note(106, "R&amp;D")]) == []
 
 
 def test_whitespace_around_existing_meaning_is_ignored(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(107, f"  {SENSE_4}\n")]
-    assert check((4,), noboru_senses, notes) == [107]
-    assert check((2,), noboru_senses, notes) == []
+    assert check(4, noboru_senses, notes) == [107]
+    assert check(2, noboru_senses, notes) == []
 
 
 def test_several_notes_keep_their_order(
@@ -300,7 +277,7 @@ def test_several_notes_keep_their_order(
         deck_note(203, SENSE_1),
         deck_note(204, f"{SENSE_1} / {SENSE_4}"),
     ]
-    assert check((1,), noboru_senses, notes) == [201, 203, 204]
+    assert check(1, noboru_senses, notes) == [201, 203, 204]
 
 
 def test_new_card_with_two_senses_of_the_same_text() -> None:
@@ -311,46 +288,19 @@ def test_new_card_with_two_senses_of_the_same_text() -> None:
         made_up_sense(2, ("to open",)),
         made_up_sense(3, ("to bloom",)),
     ]
-    assert check((2,), senses, [deck_note(108, "to open")]) == [108]
-    assert check((3,), senses, [deck_note(108, "to open")]) == []
-
-
-# A made-up entry whose first sense has a gloss with " / " inside it.
-SLASH_SENSES = [
-    made_up_sense(1, ("either / or", "one of two")),
-    made_up_sense(2, ("both",)),
-]
-SLASH_SENSE_1 = "either / or; one of two"
-
-
-def test_new_card_with_a_slash_in_a_gloss() -> None:
-    # The new card's senses come from their numbers, so the " / "
-    # inside the gloss is never split.
-    assert check((1,), SLASH_SENSES, [deck_note(109, "both")]) == []
-    assert check((2,), SLASH_SENSES, [deck_note(109, "both")]) == [109]
-    assert check((1, 2), SLASH_SENSES, [deck_note(109, "both")]) == [109]
-
-
-def test_existing_meaning_with_a_slash_in_a_gloss_is_free_text() -> None:
-    # Only the text of an existing note is stored, so it is split on
-    # " / ": "either" is no sense text, so the note is free text and
-    # raises the prompt for every new card of the word.
-    assert senses_in_meaning(SLASH_SENSE_1, SLASH_SENSES) is None
-    note = deck_note(110, SLASH_SENSE_1)
-    assert check((1,), SLASH_SENSES, [note]) == [110]
-    assert check((2,), SLASH_SENSES, [note]) == [110]
+    assert check(2, senses, [deck_note(108, "to open")]) == [108]
+    assert check(3, senses, [deck_note(108, "to open")]) == []
 
 
 @pytest.mark.parametrize(
     ("selected", "message"),
     [
-        ((99,), "sense 99 is not a sense of the entry"),
-        ((1, 99), "sense 99 is not a sense of the entry"),
-        ((), "at least one selected sense"),
+        (99, "sense 99 is not a sense of the entry"),
+        (0, "sense 0 is not a sense of the entry"),
     ],
 )
-def test_selected_senses_must_belong_to_the_entry(
-    noboru_senses: tuple[Sense, ...], selected: SenseNumbers, message: str
+def test_selected_sense_must_belong_to_the_entry(
+    noboru_senses: tuple[Sense, ...], selected: int, message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
         check(selected, noboru_senses, [])
@@ -365,30 +315,30 @@ def test_note_under_regeneration_is_not_its_own_duplicate(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(401, SENSE_1)]
-    assert check((1,), noboru_senses, notes, regenerating_note_id=401) == []
+    assert check(1, noboru_senses, notes, regenerating_note_id=401) == []
 
 
 def test_other_note_still_counts_during_regeneration(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(401, SENSE_1), deck_note(402, SENSE_1)]
-    assert check((1,), noboru_senses, notes, regenerating_note_id=401) == [402]
+    assert check(1, noboru_senses, notes, regenerating_note_id=401) == [402]
 
 
 def test_regenerating_an_unknown_note_changes_nothing(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     notes = [deck_note(401, SENSE_1)]
-    assert check((1,), noboru_senses, notes, regenerating_note_id=999) == [401]
+    assert check(1, noboru_senses, notes, regenerating_note_id=999) == [401]
 
 
 def test_run_cards_stay_during_regeneration(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
     run_note = ExistingNote(None, "上る", "のぼる", SENSE_1, this_run=True)
-    assert check(
-        (1,), noboru_senses, [run_note], regenerating_note_id=401
-    ) == [None]
+    assert check(1, noboru_senses, [run_note], regenerating_note_id=401) == [
+        None
+    ]
 
 
 # ---------------------------------------------------------------------
@@ -406,7 +356,7 @@ def test_expression_and_reading_must_both_be_equal(
         ExistingNote(4, "上る ", "のぼる", SENSE_1, this_run=False),
         ExistingNote(5, "上る", "のぼる", SENSE_1, this_run=False),
     ]
-    assert check((1,), noboru_senses, notes) == [5]
+    assert check(1, noboru_senses, notes) == [5]
 
 
 def test_notes_matching_is_exact() -> None:
@@ -431,7 +381,7 @@ def test_empty_deck_has_no_duplicates(
         noboru_senses,
         EMPTY_DECK,
         None,
-        selected_senses=(1,),
+        selected_sense=1,
     )
     assert found == ()
 
@@ -455,8 +405,7 @@ def resolved(expression: str, reading: str, meaning: str) -> Resolved:
         entry_id=1352570,
         reading=reading,
         meaning=meaning,
-        sentence_meaning=meaning,
-        sense_numbers=(1,),
+        sense_number=1,
     )
 
 

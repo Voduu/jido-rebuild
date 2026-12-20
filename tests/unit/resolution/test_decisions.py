@@ -1,6 +1,7 @@
 """Tests for the plain-data types of the decision interface (4.4)."""
 
 import json
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -68,14 +69,13 @@ UE_RU_SENSE_DECISION: dict[str, Any] = {
             {"number": 7, "glosses": ["to swim up (a river)", "to sail up"]},
             {"number": 8, "glosses": ["to come up (on the agenda)"]},
         ],
-        "allow_multiple": True,
         "extras": ["skip", "back"],
     },
 }
 
 # The resolved illustration of design doc 4.4 for 登る, without the
-# notes and pitch fields (they are in CardData), with the selected
-# sense numbers, and with the manual downstep of the pitch prompt
+# notes and pitch fields (they are in CardData), with the chosen
+# sense number, and with the manual downstep of the pitch prompt
 # (null: the prompt was not asked).
 NOBORU_RESOLVED: dict[str, Any] = {
     "status": "resolved",
@@ -84,8 +84,7 @@ NOBORU_RESOLVED: dict[str, Any] = {
         "entry_id": 1352570,
         "reading": "のぼる",
         "meaning": "to ascend; to go up; to climb",
-        "sentence_meaning": "to ascend; to go up; to climb",
-        "sense_numbers": [1],
+        "sense_number": 1,
         "manual_downstep": None,
     },
 }
@@ -149,17 +148,19 @@ def test_every_choice_converts_both_ways() -> None:
     choices = Choices(
         entry_id=1352570,
         reading="のぼる",
-        senses=(1, 2),
-        sentence_sense=2,
-        skipped_at=DecisionKind.SENSE_FOR_SENTENCE,
+        sense=2,
+        duplicate=DuplicateChoice.CONTINUE,
+        downstep=2,
+        skipped_at=DecisionKind.DUPLICATE,
     )
     data = choices.to_dict()
     assert data == {
         "entry_id": 1352570,
         "reading": "のぼる",
-        "senses": [1, 2],
-        "sentence_sense": 2,
-        "skipped_at": "sense_for_sentence",
+        "sense": 2,
+        "duplicate": "continue",
+        "downstep": 2,
+        "skipped_at": "duplicate",
     }
     assert Choices.from_dict(data) == choices
     assert Choices.from_dict(json.loads(json.dumps(data))) == choices
@@ -177,7 +178,6 @@ def test_decision_kinds_have_the_fixed_order() -> None:
         "reading",
         "sense",
         "duplicate",
-        "sense_for_sentence",
         "pitch",
     ]
 
@@ -187,8 +187,13 @@ def test_decision_kinds_have_the_fixed_order() -> None:
     [
         (Choices(entry_id=1), DecisionKind.ENTRY, 1),
         (Choices(reading="よみ"), DecisionKind.READING, "よみ"),
-        (Choices(senses=(1, 3)), DecisionKind.SENSE, (1, 3)),
-        (Choices(sentence_sense=3), DecisionKind.SENSE_FOR_SENTENCE, 3),
+        (Choices(sense=3), DecisionKind.SENSE, 3),
+        (
+            Choices(duplicate=DuplicateChoice.CONTINUE),
+            DecisionKind.DUPLICATE,
+            DuplicateChoice.CONTINUE,
+        ),
+        (Choices(downstep=3), DecisionKind.PITCH, 3),
         (Choices(), DecisionKind.ENTRY, None),
         (Choices(), DecisionKind.SENSE, None),
         (Choices(reading="よみ"), DecisionKind.ENTRY, None),
@@ -200,14 +205,20 @@ def test_choice_for(
     assert choices.choice_for(kind) == expected
 
 
+def test_choice_for_refuses_a_kind_it_does_not_know() -> None:
+    # The removed sentence-sense kind, given as its old text.
+    with pytest.raises(ValueError, match="no choice for the kind"):
+        Choices().choice_for("sense_for_sentence")  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize(
     ("choices", "expected"),
     [
         (Choices(), False),
         (Choices(entry_id=1), True),
         (Choices(reading="よみ"), True),
-        (Choices(senses=(1,)), True),
-        (Choices(sentence_sense=1), True),
+        (Choices(sense=1), True),
+        (Choices(downstep=1), True),
         (Choices(skipped_at=DecisionKind.ENTRY), True),
     ],
 )
@@ -217,20 +228,30 @@ def test_has_user_choice(choices: Choices, expected: bool) -> None:
 
 def test_without_removes_one_kind() -> None:
     choices = Choices(
-        entry_id=1, reading="よみ", senses=(1, 2), sentence_sense=2
+        entry_id=1,
+        reading="よみ",
+        sense=2,
+        duplicate=DuplicateChoice.CONTINUE,
+        downstep=2,
     )
-    assert choices.without(DecisionKind.ENTRY) == Choices(
-        reading="よみ", senses=(1, 2), sentence_sense=2
+    assert choices.without(DecisionKind.ENTRY) == replace(
+        choices, entry_id=None
     )
-    assert choices.without(DecisionKind.READING) == Choices(
-        entry_id=1, senses=(1, 2), sentence_sense=2
+    assert choices.without(DecisionKind.READING) == replace(
+        choices, reading=None
     )
-    assert choices.without(DecisionKind.SENSE) == Choices(
-        entry_id=1, reading="よみ", sentence_sense=2
+    assert choices.without(DecisionKind.SENSE) == replace(choices, sense=None)
+    assert choices.without(DecisionKind.DUPLICATE) == replace(
+        choices, duplicate=None
     )
-    assert choices.without(DecisionKind.SENSE_FOR_SENTENCE) == Choices(
-        entry_id=1, reading="よみ", senses=(1, 2)
+    assert choices.without(DecisionKind.PITCH) == replace(
+        choices, downstep=None
     )
+
+
+def test_without_refuses_a_kind_it_does_not_know() -> None:
+    with pytest.raises(ValueError, match="no choice for the kind"):
+        Choices().without("sense_for_sentence")  # type: ignore[arg-type]
 
 
 def test_unknown_skip_stage_is_refused() -> None:
@@ -243,9 +264,8 @@ def test_unknown_skip_stage_is_refused() -> None:
 VALID_CHOICES_JSON: dict[str, Any] = {
     "entry_id": NOBORU_ID,
     "reading": "のぼる",
-    "senses": [1, 3],
+    "sense": 3,
     "duplicate": "continue",
-    "sentence_sense": 3,
     "downstep": 2,
 }
 
@@ -254,9 +274,8 @@ def test_from_dict_accepts_every_valid_value() -> None:
     assert Choices.from_dict(VALID_CHOICES_JSON) == Choices(
         entry_id=NOBORU_ID,
         reading="のぼる",
-        senses=(1, 3),
+        sense=3,
         duplicate=DuplicateChoice.CONTINUE,
-        sentence_sense=3,
         downstep=2,
     )
     assert Choices.from_dict({"skipped_at": "sense"}) == Choices(
@@ -267,10 +286,16 @@ def test_from_dict_accepts_every_valid_value() -> None:
 @pytest.mark.parametrize(
     ("data", "key"),
     [
-        ({"entry_id": NOBORU_ID, "sense": [1]}, "sense"),
+        ({"entry_id": NOBORU_ID, "Sense": 1}, "Sense"),
         ({**VALID_CHOICES_JSON, "pitch": 2}, "pitch"),
         ({"own_meaning": "to climb the ranks"}, "own_meaning"),
-        ({"senses": [1], "own_meaning": None}, "own_meaning"),
+        ({"sense": 1, "own_meaning": None}, "own_meaning"),
+        # The removed sentence-sense choice.
+        ({"sentence_sense": 2}, "sentence_sense"),
+        ({"sense": 1, "sentence_sense": None}, "sentence_sense"),
+        # The old list of sense numbers: the choice is one number.
+        ({"senses": [1]}, "senses"),
+        ({"sense": 1, "senses": [1, 2]}, "senses"),
         ({"Reading": "のぼる"}, "Reading"),
     ],
 )
@@ -283,13 +308,13 @@ def test_from_dict_refuses_an_unknown_key(
 
 def test_from_dict_names_every_unknown_key() -> None:
     with pytest.raises(InvalidChoicesError) as raised:
-        Choices.from_dict({"sense": [1], "own_meaning": "x"})
+        Choices.from_dict({"senses": [1], "own_meaning": "x"})
     assert "'own_meaning'" in str(raised.value)
-    assert "'sense'" in str(raised.value)
+    assert "'senses'" in str(raised.value)
 
 
 def test_from_dict_accepts_every_known_key_at_once() -> None:
-    data = {**VALID_CHOICES_JSON, "skipped_at": "sense_for_sentence"}
+    data = {**VALID_CHOICES_JSON, "skipped_at": "duplicate"}
     assert Choices.from_dict(data).to_dict() == data
 
 
@@ -303,32 +328,23 @@ def test_from_dict_accepts_zero_and_negative_numbers() -> None:
     # The type is checked here; whether the number is offered is the
     # resolver's check.
     assert Choices.from_dict({"entry_id": 0}) == Choices(entry_id=0)
-    assert Choices.from_dict({"sentence_sense": -1}) == Choices(
-        sentence_sense=-1
-    )
+    assert Choices.from_dict({"downstep": -1}) == Choices(downstep=-1)
 
 
 @pytest.mark.parametrize(
     ("data", "message"),
     [
-        # senses: a list of numbers.
-        ({"senses": 2}, "'senses' must be a list of numbers"),
-        ({"senses": "12"}, "'senses' must be a list of numbers"),
-        ({"senses": {"1": 2}}, "'senses' must be a list of numbers"),
-        ({"senses": [1, "2"]}, "'senses' must hold numbers"),
-        ({"senses": [1, True]}, "'senses' must hold numbers"),
-        ({"senses": [1.0]}, "'senses' must hold numbers"),
-        ({"senses": [None]}, "'senses' must hold numbers"),
-        ({"senses": [[1]]}, "'senses' must hold numbers"),
-        # entry_id and sentence_sense: a number, not a boolean.
+        # sense: a number, not a boolean or a list.
+        ({"sense": True}, "'sense' must be a number"),
+        ({"sense": 1.0}, "'sense' must be a number"),
+        ({"sense": "2"}, "'sense' must be a number"),
+        ({"sense": [1]}, "'sense' must be a number"),
+        # entry_id: a number, not a boolean.
         ({"entry_id": True}, "'entry_id' must be a number"),
         ({"entry_id": False}, "'entry_id' must be a number"),
         ({"entry_id": "1352570"}, "'entry_id' must be a number"),
         ({"entry_id": 1.0}, "'entry_id' must be a number"),
         ({"entry_id": [1]}, "'entry_id' must be a number"),
-        ({"sentence_sense": True}, "'sentence_sense' must be a number"),
-        ({"sentence_sense": 1.0}, "'sentence_sense' must be a number"),
-        ({"sentence_sense": "2"}, "'sentence_sense' must be a number"),
         # reading: a text.
         ({"reading": 1}, "'reading' must be a text"),
         ({"reading": ["のぼる"]}, "'reading' must be a text"),
@@ -387,7 +403,6 @@ def entry_decision() -> Decision:
                 common=False,
             ),
         ),
-        allow_multiple=False,
         extras=(Extra.SKIP,),
     )
 
@@ -411,7 +426,6 @@ def test_entry_decision_to_dict() -> None:
                 "common": False,
             },
         ],
-        "allow_multiple": False,
         "extras": ["skip"],
     }
 
@@ -420,7 +434,6 @@ def reading_decision() -> Decision:
     return Decision(
         kind=DecisionKind.READING,
         options=(ReadingOption("きょう"), ReadingOption("こんにち")),
-        allow_multiple=False,
         extras=(Extra.SKIP, Extra.BACK),
     )
 
@@ -429,24 +442,22 @@ def test_reading_decision_to_dict() -> None:
     assert reading_decision().to_dict() == {
         "kind": "reading",
         "options": [{"reading": "きょう"}, {"reading": "こんにち"}],
-        "allow_multiple": False,
         "extras": ["skip", "back"],
     }
 
 
-def sentence_decision() -> Decision:
+def sense_decision() -> Decision:
     return Decision(
-        kind=DecisionKind.SENSE_FOR_SENTENCE,
+        kind=DecisionKind.SENSE,
         options=(SenseOption(2, ("to rise",)), SenseOption(4, ("promoted",))),
-        allow_multiple=False,
         extras=(Extra.SKIP, Extra.BACK),
     )
 
 
 @pytest.mark.parametrize(
     "decision",
-    [entry_decision(), reading_decision(), sentence_decision()],
-    ids=["entry", "reading", "sense_for_sentence"],
+    [entry_decision(), reading_decision(), sense_decision()],
+    ids=["entry", "reading", "sense"],
 )
 def test_decision_round_trip(decision: Decision) -> None:
     data = decision.to_dict()
@@ -470,27 +481,26 @@ def test_suggested_is_left_out_when_none() -> None:
         (
             DecisionKind.SENSE,
             (SenseOption(1, ("a",)), SenseOption(2, ("b",))),
-            (1, 2),
-            [1, 2],
+            2,
+            2,
         ),
         (
-            DecisionKind.SENSE_FOR_SENTENCE,
-            (SenseOption(1, ("a",)),),
-            1,
-            1,
+            DecisionKind.ENTRY,
+            (EntryOption(1352570, ("上る",), ("のぼる",), "a", True),),
+            1352570,
+            1352570,
         ),
     ],
 )
 def test_suggested_round_trip(
     kind: DecisionKind,
-    options: tuple[ReadingOption | SenseOption, ...],
+    options: tuple[EntryOption | ReadingOption | SenseOption, ...],
     suggested: object,
     json_value: object,
 ) -> None:
     decision = Decision(
         kind=kind,
         options=options,
-        allow_multiple=kind is DecisionKind.SENSE,
         extras=(Extra.SKIP,),
         suggested=suggested,  # type: ignore[arg-type]
     )
@@ -513,8 +523,6 @@ def test_suggestion_of_a_wrong_type_is_refused() -> None:
         (0, 0),
         ("きょう", "きょう"),
         ("", ""),
-        ([2, 4], (2, 4)),
-        ([2], (2,)),
     ],
 )
 def test_suggestion_from_json_accepts_valid_values(
@@ -530,12 +538,9 @@ def test_suggestion_from_json_accepts_valid_values(
         False,
         1.0,
         {"reading": "きょう"},
-        [2, "4"],
-        [2, True],
-        [2.0],
-        [None],
-        [[2]],
-        (2, 4),  # JSON gives a list, never a tuple
+        [2, 4],  # a list of sense numbers is no suggestion
+        [2],
+        (2,),
     ],
 )
 def test_suggestion_from_json_refuses_wrong_types(value: object) -> None:
@@ -553,7 +558,7 @@ def test_decision_with_a_boolean_suggestion_is_refused() -> None:
 def test_option_values() -> None:
     assert entry_decision().option_values() == [1452400, 1143680]
     assert reading_decision().option_values() == ["きょう", "こんにち"]
-    assert sentence_decision().option_values() == [2, 4]
+    assert sense_decision().option_values() == [2, 4]
 
 
 def test_sense_option_meaning_joins_glosses() -> None:
@@ -573,25 +578,23 @@ def test_unknown_decision_kind_is_refused() -> None:
 # ---------------------------------------------------------------------
 
 
-def multi_sense_resolved() -> Resolved:
+def one_sense_resolved() -> Resolved:
     return Resolved(
         user_input="上る",
         entry_id=1352570,
         reading="のぼる",
-        meaning="to ascend; to go up; to climb / to go to (the capital)",
-        sentence_meaning="to go to (the capital)",
-        sense_numbers=(1, 3),
+        meaning="to go to (the capital)",
+        sense_number=3,
     )
 
 
-def test_multi_sense_resolved_to_dict() -> None:
-    assert multi_sense_resolved().to_dict() == {
+def test_one_sense_resolved_to_dict() -> None:
+    assert one_sense_resolved().to_dict() == {
         "user_input": "上る",
         "entry_id": 1352570,
         "reading": "のぼる",
-        "meaning": "to ascend; to go up; to climb / to go to (the capital)",
-        "sentence_meaning": "to go to (the capital)",
-        "sense_numbers": [1, 3],
+        "meaning": "to go to (the capital)",
+        "sense_number": 3,
         "manual_downstep": None,
     }
 
@@ -610,7 +613,7 @@ def resolved_json(**changes: object) -> dict[str, Any]:
 
     A change to the value MISSING removes the key.
     """
-    data = multi_sense_resolved().to_dict()
+    data = one_sense_resolved().to_dict()
     for key, value in changes.items():
         if value is MISSING:
             del data[key]
@@ -625,9 +628,9 @@ def assert_refused(data: object, message: str) -> None:
 
 
 def test_resolved_from_dict_accepts_valid_json() -> None:
-    assert Resolved.from_dict(resolved_json()) == multi_sense_resolved()
+    assert Resolved.from_dict(resolved_json()) == one_sense_resolved()
     text = json.dumps(resolved_json(), ensure_ascii=False)
-    assert Resolved.from_dict(json.loads(text)) == multi_sense_resolved()
+    assert Resolved.from_dict(json.loads(text)) == one_sense_resolved()
 
 
 def test_invalid_resolved_error_is_an_invalid_choices_error() -> None:
@@ -700,48 +703,24 @@ def test_resolved_meaning_is_checked(value: object, message: str) -> None:
 @pytest.mark.parametrize(
     ("value", "message"),
     [
-        (MISSING, "'sentence_meaning' is missing"),
-        (None, "'sentence_meaning' is missing"),
-        (3, "'sentence_meaning' must be a text"),
-        ({"text": "x"}, "'sentence_meaning' must be a text"),
+        (MISSING, "'sense_number' is missing"),
+        (None, "'sense_number' is missing"),
+        (True, "'sense_number' must be a number"),
+        (False, "'sense_number' must be a number"),
+        ("3", "'sense_number' must be a number"),
+        (3.0, "'sense_number' must be a number"),
+        ([3], "'sense_number' must be a number"),
+        (0, "'sense_number' must be 1 or more, not 0"),
+        (-1, "'sense_number' must be 1 or more, not -1"),
     ],
 )
-def test_resolved_sentence_meaning_is_checked(
-    value: object, message: str
-) -> None:
-    assert_refused(resolved_json(sentence_meaning=value), message)
+def test_resolved_sense_number_is_checked(value: object, message: str) -> None:
+    assert_refused(resolved_json(sense_number=value), message)
 
 
-@pytest.mark.parametrize(
-    ("value", "message"),
-    [
-        (MISSING, "'sense_numbers' is missing"),
-        (None, "'sense_numbers' is missing"),
-        ("12", "'sense_numbers' must be a list of numbers"),
-        (1, "'sense_numbers' must be a list of numbers"),
-        ({"1": 3}, "'sense_numbers' must be a list of numbers"),
-        (["1", "3"], "'sense_numbers' must hold numbers"),
-        ([1, True], "'sense_numbers' must hold numbers"),
-        ([1.0], "'sense_numbers' must hold numbers"),
-    ],
-)
-def test_resolved_sense_numbers_are_checked(
-    value: object, message: str
-) -> None:
-    assert_refused(resolved_json(sense_numbers=value), message)
-
-
-def test_resolved_sense_numbers_must_not_be_empty() -> None:
-    # A resolved word always has at least one sense.
-    assert_refused(
-        resolved_json(sense_numbers=[]),
-        "'sense_numbers' must hold at least one sense number",
-    )
-
-
-def test_resolved_one_sense_number_is_enough() -> None:
-    data = resolved_json(sense_numbers=[3])
-    assert Resolved.from_dict(data).sense_numbers == (3,)
+def test_resolved_sense_number_one_is_accepted() -> None:
+    data = resolved_json(sense_number=1)
+    assert Resolved.from_dict(data).sense_number == 1
 
 
 @pytest.mark.parametrize(
@@ -750,6 +729,9 @@ def test_resolved_one_sense_number_is_enough() -> None:
         ("pitch_type", 2),
         ("own_meaning", False),
         ("own_meaning", None),
+        # The fields of a card with several senses.
+        ("sense_numbers", [3]),
+        ("sentence_meaning", "to go to (the capital)"),
         ("Reading", "のぼる"),
         ("entry_ID", NOBORU_ID),
     ],
@@ -778,8 +760,7 @@ def test_resolved_from_dict_accepts_every_known_key_at_once() -> None:
         "entry_id",
         "reading",
         "meaning",
-        "sentence_meaning",
-        "sense_numbers",
+        "sense_number",
         "manual_downstep",
     }
     assert Resolved.from_dict(data).to_dict() == data
@@ -810,10 +791,10 @@ def test_resolve_result_from_dict_checks_the_resolved_object() -> None:
             },
         ),
         (
-            ResolveResult.resolved_as(multi_sense_resolved()),
+            ResolveResult.resolved_as(one_sense_resolved()),
             {
                 "status": "resolved",
-                "resolved": multi_sense_resolved().to_dict(),
+                "resolved": one_sense_resolved().to_dict(),
             },
         ),
     ],

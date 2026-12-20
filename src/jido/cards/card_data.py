@@ -1,7 +1,7 @@
 """The card data of one resolved word (design doc 5.1, 7, 9, 12.3).
 
 build_card_data() runs the card-data steps for a Resolved word in
-this order: the entry and the chosen senses, furigana and the
+this order: the entry and the chosen sense, furigana and the
 Reading field, pitch, the Notes field and the kanji block. It does
 no I/O; the caller loads the data files once and passes them in a
 CardSources.
@@ -42,7 +42,7 @@ from .furigana import (
     step_outcome,
 )
 from .kanji import BLOCK_STYLE, Kanjidic, Overrides, kanji_block
-from .notes import labels_for_senses
+from .notes import labels_for_sense
 from .pitch import PitchIndex, PitchMatch, lookup_pitch
 from .pitch_diagram import pitch_svg, pitch_type, split_morae
 
@@ -171,7 +171,7 @@ def build_card_data(
     """
     entry = sources.dictionary.entry(str(resolved.entry_id))
     check_reading(entry, resolved.reading)
-    senses = chosen_senses(entry.senses, resolved.sense_numbers)
+    sense = chosen_sense(entry.senses, resolved.sense_number)
     expression = resolved.user_input
     reading = resolved.reading
 
@@ -197,7 +197,7 @@ def build_card_data(
         pitch_type=pitch.type,
         pitch_manual=pitch.manual,
         pitch_source=pitch.source,
-        notes=notes_field(labels_for_senses(senses), block),
+        notes=notes_field(labels_for_sense(sense), block),
         furigana_step=step_outcome(furigana.status),
         pitch_step=pitch.step,
     )
@@ -219,20 +219,17 @@ def check_reading(entry: Entry, reading: str) -> None:
         raise ValueError(message)
 
 
-def chosen_senses(
-    senses: tuple[Sense, ...], sense_numbers: tuple[int, ...]
-) -> tuple[Sense, ...]:
-    """Return the senses whose numbers were chosen, in entry order.
+def chosen_sense(senses: tuple[Sense, ...], sense_number: int) -> Sense:
+    """Return the sense with the chosen number.
 
-    Raises ValueError when a chosen number is not a sense of the
-    entry, since the labels would then silently miss a sense.
+    Raises ValueError when the number is not a sense of the entry,
+    since the card would then have no labels to show.
     """
-    numbers = {sense.number for sense in senses}
-    unknown = sorted(set(sense_numbers) - numbers)
-    if unknown:
-        message = f"the entry has no sense numbered {unknown}"
-        raise ValueError(message)
-    return tuple(sense for sense in senses if sense.number in sense_numbers)
+    for sense in senses:
+        if sense.number == sense_number:
+            return sense
+    message = f"the entry has no sense numbered {sense_number}"
+    raise ValueError(message)
 
 
 # ---------------------------------------------------------------------
@@ -343,9 +340,9 @@ def expression_field(user_input: str) -> str:
 def meaning_field(meaning: str) -> str:
     """Return the Meaning field for a resolved meaning.
 
-    The glosses and a meaning the user typed come from outside the
+    The glosses of the chosen sense come from JMdict, outside the
     program, so &, < and > are escaped (design doc 5.1); quote
-    marks stay as typed.
+    marks stay as they are.
     """
     return html.escape(meaning, quote=False)
 

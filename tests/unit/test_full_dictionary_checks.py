@@ -13,7 +13,6 @@ from support.full_dictionary_checks import (
     HiddenSenseOffender,
     PitchCoverage,
     RoundTripOffender,
-    SeparatorOffender,
     UnclassifiedCode,
     WrittenFormReading,
     find_fallback_row_offenders,
@@ -21,7 +20,6 @@ from support.full_dictionary_checks import (
     find_out_of_range_downsteps,
     find_round_trip_offenders,
     find_rowless_common_form_entries,
-    find_separator_offenders,
     find_unclassified_codes,
     first_numbers_by_row,
     is_classified,
@@ -37,7 +35,6 @@ from jido.cards.pitch import PitchIndex, PitchMatch, load_pitch
 from jido.lookup.index import LookupIndexes, build_indexes
 from jido.lookup.jmdict import Dictionary, load_jmdict
 from jido.lookup.matching import MatchType, find_matches
-from jido.resolution.decisions import SENSE_SEPARATOR
 
 
 def load(tmp_path: Path, entries: list[dict]) -> Dictionary:
@@ -98,49 +95,7 @@ def clean_entries() -> list[dict]:
 
 
 # ---------------------------------------------------------------------
-# A. The separator check
-# ---------------------------------------------------------------------
-
-
-def test_separator_check_passes_clean_data(tmp_path: Path) -> None:
-    assert find_separator_offenders(load(tmp_path, clean_entries())) == []
-
-
-def test_separator_check_finds_a_planted_gloss(tmp_path: Path) -> None:
-    planted = entry(
-        "900",
-        ["表"],
-        ["ひょう"],
-        [sense(["table"]), sense(["chart", "either / or"])],
-    )
-    dictionary = load(tmp_path, [*clean_entries(), planted])
-    assert find_separator_offenders(dictionary) == [
-        SeparatorOffender("900", 2, "either / or")
-    ]
-
-
-def test_separator_check_finds_every_planted_gloss(tmp_path: Path) -> None:
-    planted = [
-        entry("901", ["甲"], ["こう"], [sense(["a / b", "c / d"])]),
-        entry("902", [], ["おつ"], [sense([" / "])]),
-    ]
-    dictionary = load(tmp_path, [*clean_entries(), *planted])
-    assert find_separator_offenders(dictionary) == [
-        SeparatorOffender("901", 1, "a / b"),
-        SeparatorOffender("901", 1, "c / d"),
-        SeparatorOffender("902", 1, " / "),
-    ]
-
-
-def test_separator_check_uses_the_real_separator(tmp_path: Path) -> None:
-    gloss = f"x{SENSE_SEPARATOR}y"
-    planted = entry("903", ["乙"], ["おつ"], [sense([gloss])])
-    offenders = find_separator_offenders(load(tmp_path, [planted]))
-    assert [offender.gloss for offender in offenders] == [gloss]
-
-
-# ---------------------------------------------------------------------
-# B. The twin-rule check
+# A. The twin-rule check
 # ---------------------------------------------------------------------
 
 
@@ -248,7 +203,7 @@ def test_twin_rule_check_lists_each_hidden_sense(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------
-# C. The part-of-speech classification check
+# B. The part-of-speech classification check
 # ---------------------------------------------------------------------
 
 # Made-up codes that JMdict does not use, so they stay unclassified
@@ -367,7 +322,7 @@ def test_is_classified_for_each_kind_of_code() -> None:
 
 
 # ---------------------------------------------------------------------
-# D. The furigana round-trip check
+# C. The furigana round-trip check
 # ---------------------------------------------------------------------
 
 
@@ -483,7 +438,7 @@ def test_same_in_hiragana() -> None:
 
 
 # ---------------------------------------------------------------------
-# E. The pitch fallback checks
+# D. The pitch fallback checks
 # ---------------------------------------------------------------------
 
 
