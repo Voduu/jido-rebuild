@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 22 · 2026-12-19 · Basis for the rebuild of Jido (自動)
+Draft 23 · 2026-12-20 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -8,6 +8,18 @@ Status tags used throughout:
 - **Open**: unresolved.
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes in Draft 23
+
+Dated 2026-12-20.
+
+- The sentence call is recorded: `make_client` and `generate_reply` in `jido.sentences.call`, one call with a cached system block, no retry loop in the module, and the SDK's own retries (pinned `anthropic==2.23.0`, raised from 2 to 5 retries) meeting the 6.14 line on 429 and `retry-after`. Sonnet's thinking block, the first-text-block rule, `max_tokens` 4000, and the three problem codes are restated (6.14).
+- Prompt v5 adds one bullet that allows katakana loanwords to the vocabulary scope section, accepted 2026-12-20, and no test pins the whole prompt text. A v6 test line about hearing the sentence was tested and rejected, which closes its 6.10 item (6.10, 6.13).
+- The saved replies, the replay tests and the live test are recorded: `scripts/save_api_replies.py`, three fixtures for 登る, `test_saved_replies.py`, and `test_sentence_call_live.py`. The rebuild has no `.env` loader yet (14.6).
+- The first-attempt pass-rate comparison with v4 needs the vocabulary checker and moves from slice 3 to slice 7. The 30-sentence review was done by hand (14.3).
+- The review of v5: three runs of Quartet 12 seed 2 (Sonnet v5, Sonnet with the v6 test line, Opus v5), tagged by ear, with findings on 同士, noise between runs, words no sentence reveals, and repeated scenes (6.13).
+- Model and cost: the default stays `claude-sonnet-5-5`, Opus 5.5 was tested and stays available, Fable 5.2 was not tested, and prices and per-run cost estimates are recorded (6.13).
+- Open items 38 to 41 are added: the pass-rate comparison at slice 7, `max_tokens` and repeated `invalid_json` handling at slice 7, an optional `.env` loader, and a code-side setting word (15).
 
 ## Changes in Draft 22
 
@@ -643,7 +655,7 @@ The colored-span method stays. The model wraps the target word in a span in both
 - Moving the grammar-scope check to the end of the prompt.
 - A stated vocabulary rule: done in v3 (6.13).
 - A line that allows katakana loanwords: decided 2026-11-29 (6.5), written and tested in slice 3.
-- A line saying the learner hears the sentence without seeing it (Card 2) and must work out the target from context. Not added. Devonte wants it tested before it goes in, since it could change sentences that already work.
+- A line saying the learner hears the sentence without seeing it (Card 2) and must work out the target from context. Tested as a v6 test line and rejected 2026-12-20 (6.13).
 - A line requiring a reason or result clause to connect logically (the 誇り sentence). Not added, because Devonte did not mind that sentence. Add it if the problem recurs.
 - A line for fixed patterns that need a particle (兄とともに). Not added. Add it if the problem recurs.
 
@@ -709,6 +721,35 @@ The Quartet 12 run had a span in both fields and the type-0 color on every sente
 - Plain: 母音.
 - The other sentences read naturally.
 
+**Prompt v5 (Accepted 2026-12-20).** v4 with one bullet added to the "VOCABULARY AND GRAMMAR SCOPE" section, directly after the Known words bullet:
+
+"- Katakana loanwords are also allowed, even when they are not on the Known words list, if an English speaker would understand them by ear (for example チーズ, タクシー, エレベーター). Do not use a katakana word whose meaning differs from its English source."
+
+It is the line decided in 6.5. No test pins the whole prompt text. The tests check its structure (the sections, their order, the Meaning line, the highlight format, the single type-0 color, and the katakana line's place), and other prompt changes are covered by `git diff` and `/code-review` before each pull request.
+
+**Rejected: a v6 test line (Decided 2026-12-20).** The line tested was: "The learner hears this sentence without seeing it, and must work out the meaning of the target expression from the other words alone. Build the sentence around a situation, cause or result that only this meaning completes." It went into the sentence requirements for one 30-word run and gave 11 of 30 `no context` tags against 8 of 29 for v5, which is inside the spread between runs. It is not adopted.
+
+**Review of v5 (2026-12-20).** Devonte reads the Japanese sentence alone, tries to infer the target, and tags `no context` when he fails, because Card 2 plays the expression, a silence, then the sentence. Each run used Quartet 12 seed 2 (30 words), one sequential call per word with no retries and no vocabulary check.
+
+| Run | Model | Prompt | Valid replies | Tagged no context | Other tags |
+|---|---|---|---|---|---|
+| 1 | claude-sonnet-5-5 | v5 | 29 of 30 (同士 `invalid_json`) | 8 of 29: 計算, お互い, 管理, 誇り, 無視, 大前提, 低地, 進行方向 | 1 highlight mismatch (側) |
+| 2 | claude-sonnet-5-5 | v5 plus the v6 test line | 30 of 30 | 11 of 30: 計算, 周囲, 敵, 同士, 勝手に, 恐ろしい, 誇り, 無視, 狩猟, 側, 進行方向 | none |
+| 3 | claude-opus-5-5 | v5 | 30 of 30 | 7 of 30: 勝手に, 誇り, 無視, 低地, 狩猟, 国内外, 進行方向 | none |
+
+**Review findings with v5.**
+- 同士 failed once with `invalid_json`. Ten reruns of 同士 gave 10 of 10 valid replies, so the failure did not reproduce.
+- The spread between the two Sonnet runs (8 and 11) is the noise level for a 30-word run. One run per model does not separate Sonnet from Opus by count.
+- Opus produced sentences Devonte rated well for 計算, 周囲, お互い, 管理, 恐ろしい and 側, and worse ones for 狩猟 and 国内外.
+- Devonte attributes some flags to the word itself, which no sentence reveals by ear: 誇り, 無視, 低地, 進行方向, and 勝手に (the sentence works without the target).
+- Repetition: each call is independent and no temperature is set (the API default), so the model picks the typical scene for a word. Seen in the runs: 山 in three sentences, 台風 twice, 電車 three times. 山 is on the extra-known list, but the extra words were not in that prompt, so the model used a word outside the closed list. A random setting word chosen by the code is not adopted, and is revisited only if repetition bothers Devonte on real batches (15, item 41).
+- A card word stored in kana (えんぴつ) appears in kana in the sentence, because the known list holds the deck's spelling.
+
+**Model and cost (Decided 2026-12-20).** The default stays `claude-sonnet-5-5` (11.7). Opus 5.5 (`claude-opus-5-5`) was tested and stays available by changing `model` in `jido.toml`. Fable 5.2 (`claude-fable-5-2`) was not tested, because the remaining flags belong to the words and not to the model.
+- Prices per million tokens from the Anthropic pricing page, checked 2026-12-20: Sonnet 5.5 input $2, output $10, 5-minute cache write $2.50, cache read $0.10; Opus 5.5 $4, $20, $5, $0.20; Fable 5.2 $8, $40, $10, $0.20. The page does not state how thinking tokens are billed, so the estimates use the reported `output_tokens`.
+- Measured: the prompt with the 179-point grammar file and 2,433 known expressions is 21,229 characters (about 8,700 tokens, roughly 2.45 characters per token). Mean output tokens per sentence were 665 (Sonnet v5), 690 (Sonnet with the v6 test line), and 491 (Opus).
+- Estimated cost per 30-word run: Sonnet about $0.25, Opus about $0.39. Per word: Sonnet about $0.008, Opus about $0.013. For a chapter of 135 words (the average of Quartet chapters 4 to 12, which hold 1,225 words): Sonnet about $1.15, Opus about $1.85, including 5% for retries and excluding audio. These are estimates until the Console usage page shows the Opus run.
+
 **Meaning format in the v3 tests.** The test script sent the first three senses of the entry from the local JMdict file, numbered when there are several. The textbook glosses in the chapter files were wrong or misleading for two words (大前提 "major premise" is the logic sense, and 勝手に "at someone's convenience"), and the model carried them into the sentence or the English. In the app the user chooses the entry and the sense (4.3), and generation receives only that sense. The prompt line "use the first listed sense" then applies to a single sense, and its wording can become "the Meaning is the dictionary sense to use".
 
 **Results with v3 (Sonnet, JMdict senses).**
@@ -748,6 +789,12 @@ The three Quartet 11 misses were 弱い (not on the known list, a real miss), a 
 The wait after the last word is resolved is the queue plus one word (about 7 s, up to about 26 s with retries) plus its audio. The worker count is the setting `worker_count` (11.7), with a default of 10.
 
 **Limits (checked 2026-11-27).** The Anthropic rate-limits page lists Sonnet 5.5 on the Start tier at 4,000 requests and 400,000 output tokens per minute, and on the Build tier at 10,000 and 1,000,000. 10 workers need about 97 requests and 69,000 output tokens per minute, and 20 workers need about 194 and 138,000. The tier of Devonte's account is shown in the Console. Limits are a token bucket, and a sharp increase in traffic can return a 429 even under the limits, so the app retries on 429 and honors the `retry-after` header.
+
+**Sentence call (built 2026-12-19, recorded 2026-12-20).**
+- `jido.sentences.call` has `make_client(api_key)` and `generate_reply(client, system_prompt, user_message, model, max_tokens)`. The client is `anthropic.Anthropic(api_key=..., max_retries=5)`. The call sends the system prompt as one text block with `cache_control` `{"type": "ephemeral"}` and one user message, calls `client.messages.create` once, and returns the response object. The module has no retry loop and catches nothing.
+- The Anthropic SDK (pinned `anthropic==2.23.0`) retries 429, 408, 409, 5xx and connection errors, honors `retry-after` and `retry-after-ms`, and backs off from 0.5 to 8 seconds with jitter. This meets the line above on 429 and `retry-after`. The SDK's default of 2 retries is raised to 5.
+- Sonnet 5.5 replies start with a thinking block (empty `thinking` text and a long `signature`) before the text block. Thinking tokens count in `output_tokens` (the live fixture: 623 output tokens, 499 of them thinking). The reply reader uses the first text block. `max_tokens` stays 4000 (11.7). A reply with `stop_reason` `max_tokens` is handled by the slice 7 loop (15, item 39).
+- The reply reader's problem codes are `invalid_json`, `missing_field`, and `no_span` (6.6, 11.2).
 
 ---
 
@@ -1420,7 +1467,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - From saved replies (14.6), the code reads the first text block, parses the JSON, checks the span in both sentences, and sets the final color for each pitch type, including an rgb value written with different spacing.
    - A reply with invalid JSON, a missing field or no span fails the structural check with its reason code (6.6, 6.9). Slice 7 tests how these failures use the retries.
    - The hand-run live test returns a reply of the expected shape.
-   - Devonte reviews 30 sentences from the app's own prompt, using the Quartet seed words of the v4 runs, with the tags of 6.11. The first-attempt pass rate and the review findings are compared with the v4 results (6.13). The review is one sitting and needs no code.
+   - Devonte reviews 30 sentences from the app's own prompt, using the Quartet seed words of the v4 runs, with the tags of 6.11. The review findings are compared with the v4 findings (6.13). The review is one sitting and needs no code. Done by hand 2026-12-20 (6.13). The first-attempt pass-rate comparison with v4 needs the vocabulary checker and moves to slice 7.
 4. **Audio**, including retry with backoff on HTTP 429, a test of concurrent speech synthesis, and a check that each clip matches its text. Done when:
    - Expression audio and sentence audio are written under the `jido-` names of section 8, and a rerun overwrites the same file.
    - With a simulated HTTP 429, the call retries with backoff, and after the last retry the field stays empty and the step is logged as failed.
@@ -1445,6 +1492,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - The retry loop names the unknown words or the structural problem, stops after `sentence_retries` retries, and keeps an attempt in the order of 6.6 (valid structure with the fewest unknown words, then a reply with both sentences and a missing span, then an empty card), with ties going to the earlier attempt. Each of the three outcomes has a test, and each attempt row stores its `problem`.
    - One test uses a reply with no span (kept and flagged `no_span`), and one uses attempts that are all invalid JSON (the card gets empty sentence fields) (6.6).
    - A run with no known words refuses to start (6.7).
+   - The first-attempt pass rate of the app's own prompt on the Quartet seed words is compared with the v4 results (6.13), moved from slice 3 (15, item 38).
    - The sync endpoint converts each Reading to kana and replaces the snapshot, and the CLI reads the known set from the database.
    - The known-word sync compares readings in hiragana, so the plain-kana reading ゴミばこ matches ごみばこ (6.5).
 8. **Installable CLI.** Done when:
@@ -1524,6 +1572,11 @@ Tests do not call Anthropic or Azure. A real call costs money, takes seconds, an
 - **Fake clients.** The code receives the Anthropic and Azure clients as parameters, so a test passes a fake client that returns the saved file.
 - **Live tests.** One hand-run test per service makes a real call and checks the shape of the reply. It runs when the prompt, the model, or the voice changes, and a `live` marker keeps it out of normal runs.
 
+**Saved replies and the live test (built 2026-12-19, recorded 2026-12-20).**
+- `scripts/save_api_replies.py` makes one real call for the word 登る (meaning "to ascend; to go up; to climb") with `claude-sonnet-5-5` and `max_tokens` 4000, and writes `tests/fixtures/sentences/reply_ok.json`, `reply_no_span.json` (spans removed), and `reply_invalid_json.json` (text cut in half). It reads `ANTHROPIC_API_KEY` from the environment, exits 3 without it, exits 4 when `known_grammar.txt` is missing, and exits 5 when the real reply does not have `stop_reason` `end_turn` and parse. Devonte runs it himself in his own terminal.
+- `tests/unit/sentences/test_saved_replies.py` replays those files through the fake client, the call wrapper, and the reply reader. `tests/live/test_sentence_call_live.py` (marker `live`, skipped without a key or grammar file) makes one real call and checks `end_turn`, a readable first text block, and a `<span` in both fields. Claude Code never runs the script or the live test, because it has no API key.
+- The rebuild has no `.env` loader yet. `make_client` takes the key as a parameter, and scripts read `ANTHROPIC_API_KEY` from the environment (15, item 40).
+
 ### 14.7 Claude Code setup (Decided 2026-11-29; file contents Proposed)
 
 The settings and hook files are created in slice 1 with the repository setup, and `.claude/settings.json` sits in the repository (11.10). The exact rule syntax and the hook flag name are checked against the Claude Code documentation when the files are written.
@@ -1540,7 +1593,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 22: 24 items are resolved. 3 are checked during the build (27, 28, 34). 10 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 23: 24 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
@@ -1579,6 +1632,10 @@ Status as of Draft 22: 24 items are resolved. 3 are checked during the build (27
 35. **[Resolved]** Removed with the kana fallback (Draft 20).
 36. **[Resolved]** Removed with the kana fallback (Draft 20).
 37. **[Later]** Stored pitch data that disagrees with Kanjium or with itself: 63 notes where the deck downstep differs from Kanjium's first number, 38 notes with a different stored reading, and 42 notes whose stored Pitch Type contradicts their own diagram (7, 14.3).
+38. **[Later]** The first-attempt pass-rate comparison of the app's own prompt with the v4 results, at slice 7, once the vocabulary checker exists (6.13, 14.3).
+39. **[Later]** Handling of a reply with `stop_reason` `max_tokens` and of many `invalid_json` replies, at slice 7 (6.14).
+40. **[Later]** An optional `.env` loader. Until then scripts read `ANTHROPIC_API_KEY` from the environment (14.6).
+41. **[Later]** A random setting word chosen by the code, only if repeated scenes bother Devonte on real batches (6.13).
 
 ---
 
