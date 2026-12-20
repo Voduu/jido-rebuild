@@ -813,7 +813,7 @@ def test_hiraku_sense_one_resolve(
     jmdict_extract_indexes: LookupIndexes,
 ) -> None:
     resolved = resolve_scripted("開く", jmdict_extract_indexes, HIRAKU_ANSWERS)
-    assert resolved.sense_numbers == (HIRAKU_SENSE,)
+    assert resolved.sense_number == HIRAKU_SENSE
 
 
 def test_hiraku_sense_one_label_line(
@@ -833,7 +833,7 @@ def test_benkyou_sense_four_resolve(
         "勉強", jmdict_extract_indexes, BENKYOU_ANSWERS
     )
     assert resolved.entry_id == 1512670
-    assert resolved.sense_numbers == (BENKYOU_SENSE,)
+    assert resolved.sense_number == BENKYOU_SENSE
 
 
 def test_benkyou_sense_four_label_line(

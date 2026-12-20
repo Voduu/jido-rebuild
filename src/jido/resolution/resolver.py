@@ -54,7 +54,6 @@ from .decisions import (
     ReadingOption,
     Resolved,
     ResolveResult,
-    SenseNumbers,
     SenseOption,
 )
 from .duplicates import (
@@ -88,15 +87,6 @@ class SenseSelection:
     """The outcome of the sense stage: the one chosen sense."""
 
     sense: SenseOption
-
-    @property
-    def sense_numbers(self) -> SenseNumbers:
-        """Return the chosen sense number as a one-element tuple.
-
-        Resolved and the duplicate check still take a tuple of sense
-        numbers.
-        """
-        return (self.sense.number,)
 
     @property
     def card_meaning(self) -> str:
@@ -149,7 +139,7 @@ def resolve(
         return downstep
     reject_unused_skip(choices)
     return ResolveResult.resolved_as(
-        resolved_with_senses(match, reading, selection, downstep)
+        resolved_with_sense(match, reading, selection, downstep)
     )
 
 
@@ -231,7 +221,7 @@ def check_duplicates(
         match.entry.senses,
         lookup,
         regenerating_note_id,
-        selected_senses=selection.sense_numbers,
+        selected_sense=selection.sense.number,
     )
     if not duplicates:
         if choices.duplicate is not None:
@@ -491,13 +481,13 @@ def reject_unused_skip(choices: Choices) -> None:
 # ---------------------------------------------------------------------
 
 
-def resolved_with_senses(
+def resolved_with_sense(
     match: Match,
     reading: str,
     selection: SenseSelection,
     manual_downstep: int | None,
 ) -> Resolved:
-    """Return the resolution for dictionary senses (design doc 5.1).
+    """Return the resolution for the chosen sense (design doc 5.1).
 
     `manual_downstep` is the downstep entered at the pitch prompt, or
     None when it was not asked or was skipped.
@@ -507,7 +497,6 @@ def resolved_with_senses(
         entry_id=int(match.entry.id),
         reading=reading,
         meaning=selection.card_meaning,
-        sentence_meaning=selection.card_meaning,
-        sense_numbers=selection.sense_numbers,
+        sense_number=selection.sense.number,
         manual_downstep=manual_downstep,
     )

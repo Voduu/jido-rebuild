@@ -102,7 +102,7 @@ def resolved_of(result: ResolveResult) -> Resolved:
     return result.resolved
 
 
-def sense_numbers(decision: Decision) -> list[object]:
+def option_numbers(decision: Decision) -> list[object]:
     return decision.option_values()
 
 
@@ -120,8 +120,7 @@ def test_noboru_alternate_form_resolves_without_a_prompt(
         entry_id=NOBORU_ID,
         reading="のぼる",
         meaning="to ascend; to go up; to climb",
-        sentence_meaning="to ascend; to go up; to climb",
-        sense_numbers=(1,),
+        sense_number=1,
     )
 
 
@@ -167,7 +166,7 @@ def test_ue_ru_noboru_lists_seven_senses_without_four(
         resolve("上る", Choices(entry_id=NOBORU_ID), indexes)
     )
     assert decision.kind is DecisionKind.SENSE
-    assert sense_numbers(decision) == [1, 2, 3, 5, 6, 7, 8]
+    assert option_numbers(decision) == [1, 2, 3, 5, 6, 7, 8]
 
 
 def test_noboru_typed_as_shou_ru_offers_sense_four(
@@ -175,7 +174,7 @@ def test_noboru_typed_as_shou_ru_offers_sense_four(
 ) -> None:
     # Sense 4 applies only to 昇る.
     decision = decision_of(resolve("昇る", Choices(), indexes))
-    assert 4 in sense_numbers(decision)
+    assert 4 in option_numbers(decision)
 
 
 def test_goraikou_mixed_alternate_form(indexes: LookupIndexes) -> None:
@@ -183,7 +182,7 @@ def test_goraikou_mixed_alternate_form(indexes: LookupIndexes) -> None:
     assert resolved.user_input == "ご来光"
     assert resolved.entry_id == 1694160
     assert resolved.reading == "ごらいこう"
-    assert resolved.sense_numbers == (1,)
+    assert resolved.sense_number == 1
 
 
 def test_hiraku_offers_hiraku_and_aku(indexes: LookupIndexes) -> None:
@@ -225,7 +224,7 @@ def test_kyou_offers_four_readings(indexes: LookupIndexes) -> None:
 
 def test_kyou_with_kyou_omits_these_days(indexes: LookupIndexes) -> None:
     resolved = resolved_of(resolve("今日", Choices(reading="きょう"), indexes))
-    assert resolved.sense_numbers == (1,)
+    assert resolved.sense_number == 1
     assert resolved.meaning == "today; this day"
 
 
@@ -234,18 +233,18 @@ def test_kyou_with_konnichi_offers_both_senses(indexes: LookupIndexes) -> None:
         resolve("今日", Choices(reading="こんにち"), indexes)
     )
     assert decision.kind is DecisionKind.SENSE
-    assert sense_numbers(decision) == [1, 2]
+    assert option_numbers(decision) == [1, 2]
 
 
 def test_ashita_with_ashita_omits_near_future(indexes: LookupIndexes) -> None:
     resolved = resolved_of(resolve("明日", Choices(reading="あした"), indexes))
-    assert resolved.sense_numbers == (1,)
+    assert resolved.sense_number == 1
     assert resolved.meaning == "tomorrow"
 
 
 def test_ashita_with_asu_offers_both_senses(indexes: LookupIndexes) -> None:
     decision = decision_of(resolve("明日", Choices(reading="あす"), indexes))
-    assert sense_numbers(decision) == [1, 2]
+    assert option_numbers(decision) == [1, 2]
 
 
 def test_sore_offers_two_entries(indexes: LookupIndexes) -> None:
@@ -265,7 +264,7 @@ def test_sore_offers_two_entries(indexes: LookupIndexes) -> None:
 def test_benkyou_suru_gives_the_stem(indexes: LookupIndexes) -> None:
     decision = decision_of(resolve("勉強する", Choices(), indexes))
     assert decision.kind is DecisionKind.SENSE
-    assert sense_numbers(decision) == [1, 2, 3, 4]
+    assert option_numbers(decision) == [1, 2, 3, 4]
     resolved = resolved_of(resolve("勉強する", Choices(sense=1), indexes))
     assert resolved.user_input == "勉強"
     assert resolved.entry_id == BENKYOU_ID
@@ -310,8 +309,7 @@ def test_oishii_in_kanji_hides_oishii_in_katakana(
 def test_one_sense_gives_its_meaning(indexes: LookupIndexes) -> None:
     resolved = resolved_of(resolve("昇る", Choices(sense=4), indexes))
     assert resolved.meaning == "to be promoted"
-    assert resolved.sentence_meaning == "to be promoted"
-    assert resolved.sense_numbers == (4,)
+    assert resolved.sense_number == 4
 
 
 # ---------------------------------------------------------------------

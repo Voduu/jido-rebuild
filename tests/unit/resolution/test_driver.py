@@ -141,8 +141,7 @@ def test_ue_ru_full_resolution(indexes: LookupIndexes) -> None:
         entry_id=NOBORU_ID,
         reading="のぼる",
         meaning="to go to (the capital)",
-        sentence_meaning="to go to (the capital)",
-        sense_numbers=(3,),
+        sense_number=3,
     )
 
 
@@ -188,7 +187,7 @@ def test_kyou_with_kyou(indexes: LookupIndexes) -> None:
     result, front_end = run("今日", indexes, [choose(READING, "きょう")])
     # Sense 2 applies only to こんにち, so one sense is left.
     assert kinds(front_end) == [READING]
-    assert resolved_of(result).sense_numbers == (1,)
+    assert resolved_of(result).sense_number == 1
     assert resolved_of(result).meaning == "today; this day"
 
 
@@ -200,7 +199,7 @@ def test_ashita_with_ashita(indexes: LookupIndexes) -> None:
         ReadingOption("あす"),
         ReadingOption("みょうにち"),
     )
-    assert resolved_of(result).sense_numbers == (1,)
+    assert resolved_of(result).sense_number == 1
     assert resolved_of(result).meaning == "tomorrow"
 
 
@@ -392,7 +391,7 @@ def test_each_invalid_sense_answer_is_asked_again(
     result, front_end = run_recording(
         "昇る", indexes, [invalid, choose(SENSE, 2)]
     )
-    assert resolved_of(result).sense_numbers == (2,)
+    assert resolved_of(result).sense_number == 2
     assert [decision.kind for decision in front_end.asked] == [SENSE, SENSE]
     assert len(front_end.reasons) == 1
     assert reason in front_end.reasons[0]
@@ -410,7 +409,7 @@ def test_several_invalid_answers_in_a_row(indexes: LookupIndexes) -> None:
         ],
     )
     assert len(front_end.reasons) == 3
-    assert resolved_of(result).sense_numbers == (2,)
+    assert resolved_of(result).sense_number == 2
 
 
 def test_valid_answers_are_never_rejected(indexes: LookupIndexes) -> None:
@@ -495,7 +494,7 @@ def test_back_after_a_sense_prompt_and_a_new_choice(
     assert front_end.asked[4].option_values() == [1, 2]
     resolved = resolved_of(result)
     assert resolved.reading == "こう"
-    assert resolved.sense_numbers == (1,)
+    assert resolved.sense_number == 1
 
 
 # ---------------------------------------------------------------------

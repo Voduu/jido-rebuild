@@ -33,7 +33,7 @@ from jido.cards.card_data import (
     CardSources,
     build_card_data,
     check_reading,
-    chosen_senses,
+    chosen_sense,
     notes_field,
 )
 from jido.cards.furigana import (
@@ -151,18 +151,16 @@ def resolved(
     user_input: str,
     entry_id: int,
     reading: str,
-    sense_numbers: tuple[int, ...] = (1,),
+    sense_number: int = 1,
     meaning: str = "a meaning",
     manual_downstep: int | None = None,
 ) -> Resolved:
-    # sentence_meaning is not read by build_card_data.
     return Resolved(
         user_input=user_input,
         entry_id=entry_id,
         reading=reading,
         meaning=meaning,
-        sentence_meaning="unused",
-        sense_numbers=sense_numbers,
+        sense_number=sense_number,
         manual_downstep=manual_downstep,
     )
 
@@ -172,7 +170,7 @@ def build(
     user_input: str,
     entry_id: int,
     reading: str,
-    sense_numbers: tuple[int, ...] = (1,),
+    sense_number: int = 1,
     max_meanings: int = CAP,
     manual_downstep: int | None = None,
 ) -> CardData:
@@ -181,7 +179,7 @@ def build(
             user_input,
             entry_id,
             reading,
-            sense_numbers,
+            sense_number,
             manual_downstep=manual_downstep,
         ),
         sources,
@@ -195,7 +193,7 @@ def gomibako(sources: CardSources) -> CardData:
 
 def hiraku(
     sources: CardSources,
-    sense_numbers: tuple[int, ...] = (1,),
+    sense_number: int = 1,
     max_meanings: int = CAP,
     manual_downstep: int | None = None,
 ) -> CardData:
@@ -204,7 +202,7 @@ def hiraku(
         "開く",
         HIRAKU_ID,
         "ひらく",
-        sense_numbers,
+        sense_number,
         max_meanings,
         manual_downstep,
     )
@@ -948,16 +946,6 @@ def test_notes_with_neither(sources: CardSources) -> None:
     assert route(sources).notes == ""
 
 
-def test_notes_labels_come_from_every_chosen_sense(
-    sources: CardSources,
-) -> None:
-    # Every sense of 開く (ひらく) has v5k, vi and vt, so choosing
-    # three gives the same line as choosing one.
-    one = hiraku(sources, sense_numbers=(1,))
-    three = hiraku(sources, sense_numbers=(1, 2, 3))
-    assert one.notes == three.notes
-
-
 def test_pos_div_uses_the_kanji_block_style() -> None:
     assert POS_START == POS_OPEN
     assert POS_END == "</div>"
@@ -1036,7 +1024,7 @@ def test_block_uses_the_expression_not_the_entry(
 
 
 # ---------------------------------------------------------------------
-# chosen_senses
+# chosen_sense
 # ---------------------------------------------------------------------
 
 
@@ -1054,29 +1042,25 @@ def sense(number: int, *codes: str) -> Sense:
 SENSES = (sense(1, "n"), sense(2, "v1"), sense(3, "adj-i"))
 
 
-def test_chosen_senses_keeps_the_chosen_numbers() -> None:
-    assert chosen_senses(SENSES, (1, 3)) == (SENSES[0], SENSES[2])
+def test_chosen_sense_returns_the_chosen_sense() -> None:
+    assert chosen_sense(SENSES, 3) == SENSES[2]
 
 
-def test_chosen_senses_keeps_entry_order() -> None:
-    assert chosen_senses(SENSES, (3, 1)) == (SENSES[0], SENSES[2])
-
-
-def test_chosen_senses_skipping_numbers() -> None:
+def test_chosen_sense_skipping_numbers() -> None:
     skipping = (sense(2, "n"), sense(5, "v1"))
-    assert chosen_senses(skipping, (5,)) == (skipping[1],)
+    assert chosen_sense(skipping, 5) == skipping[1]
 
 
-def test_chosen_senses_unknown_number_raises() -> None:
-    with pytest.raises(ValueError, match=r"\[4\]"):
-        chosen_senses(SENSES, (1, 4))
+def test_chosen_sense_unknown_number_raises() -> None:
+    with pytest.raises(ValueError, match="no sense numbered 4"):
+        chosen_sense(SENSES, 4)
 
 
 def test_build_with_an_unknown_sense_number_raises(
     sources: CardSources,
 ) -> None:
     with pytest.raises(ValueError, match="no sense"):
-        build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみばこ", sense_numbers=(2,))
+        build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみばこ", sense_number=2)
 
 
 # ---------------------------------------------------------------------
@@ -1142,7 +1126,7 @@ def test_reading_with_extra_space_raises(sources: CardSources) -> None:
 def test_reading_is_checked_before_the_senses(sources: CardSources) -> None:
     # Both are wrong; the reading error comes first.
     with pytest.raises(ValueError, match="no reading"):
-        build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみ", sense_numbers=(2,))
+        build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみ", sense_number=2)
 
 
 def test_unknown_entry_raises_key_error_before_the_reading_check(

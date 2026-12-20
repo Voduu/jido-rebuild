@@ -176,7 +176,7 @@ def test_other_jmdict_sense_is_no_duplicate(indexes: LookupIndexes) -> None:
     # 昇る sense 2 against an existing sense 4 note.
     lookup = deck((103, "昇る", "のぼる", SENSE_4))
     result = resolve("昇る", Choices(sense=2), indexes, lookup)
-    assert resolved_of(result).sense_numbers == (2,)
+    assert resolved_of(result).sense_number == 2
 
 
 def test_same_jmdict_sense_is_a_duplicate(indexes: LookupIndexes) -> None:
@@ -449,7 +449,7 @@ def test_back_returns_to_the_sense_prompt(indexes: LookupIndexes) -> None:
         lookup,
     )
     assert kinds(front_end) == [SENSE, DUPLICATE, SENSE]
-    assert resolved_of(result).sense_numbers == (2,)
+    assert resolved_of(result).sense_number == 2
 
 
 def test_back_skips_an_automatic_sense(made_up: LookupIndexes) -> None:
@@ -712,7 +712,7 @@ def test_sense_with_a_slash_in_a_gloss_resolves(
     result = resolve("双択", Choices(sense=1), slash_word, EMPTY_DECK)
     resolved = resolved_of(result)
     assert resolved.meaning == SLASH_SENSE_1
-    assert resolved.sense_numbers == (1,)
+    assert resolved.sense_number == 1
 
 
 def test_slash_sense_against_another_sense_is_no_duplicate(
@@ -720,7 +720,7 @@ def test_slash_sense_against_another_sense_is_no_duplicate(
 ) -> None:
     lookup = deck((801, "双択", "そうたく", SLASH_SENSE_2))
     result = resolve("双択", Choices(sense=1), slash_word, lookup)
-    assert resolved_of(result).sense_numbers == (1,)
+    assert resolved_of(result).sense_number == 1
 
 
 def test_slash_sense_card_meets_the_same_sense_as_free_text(

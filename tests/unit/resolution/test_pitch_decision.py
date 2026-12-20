@@ -335,7 +335,7 @@ def test_raised_after_the_entry_and_sense_choices(
     )
     assert kinds(front_end) == [ENTRY, SENSE, PITCH]
     resolved = resolved_of(result)
-    assert resolved.sense_numbers == (3,)
+    assert resolved.sense_number == 3
     assert resolved.manual_downstep == 1
 
 
@@ -986,8 +986,7 @@ def beer_resolved(manual_downstep: int | None) -> Resolved:
         entry_id=BEER_ID,
         reading="ビール",
         meaning="beer",
-        sentence_meaning="beer",
-        sense_numbers=(1,),
+        sense_number=1,
         manual_downstep=manual_downstep,
     )
 
@@ -998,8 +997,7 @@ def test_resolved_manual_downstep_defaults_to_none() -> None:
         entry_id=BEER_ID,
         reading="ビール",
         meaning="beer",
-        sentence_meaning="beer",
-        sense_numbers=(1,),
+        sense_number=1,
     )
     assert resolved.manual_downstep is None
 

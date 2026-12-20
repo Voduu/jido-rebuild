@@ -21,10 +21,6 @@ from typing import Any
 
 JsonObject = dict[str, Any]
 
-# The sense numbers of a resolved word, as Resolved and the
-# duplicate check hold them.
-SenseNumbers = tuple[int, ...]
-
 # The separator between the glosses of one sense (design doc 5.1).
 GLOSS_SEPARATOR = "; "
 
@@ -122,6 +118,10 @@ class Status(Enum):
 # The lowest downstep: 0 is heiban (design doc 7). The highest is the
 # reading's mora count, which depends on the word.
 LOWEST_DOWNSTEP = 0
+
+# JMdict numbers the senses of an entry from 1. The shared code does
+# not import the lookup package, so the number is repeated here.
+LOWEST_SENSE_NUMBER = 1
 
 
 # ---------------------------------------------------------------------
@@ -272,8 +272,7 @@ RESOLVED_KEYS = frozenset(
         "entry_id",
         "reading",
         "meaning",
-        "sentence_meaning",
-        "sense_numbers",
+        "sense_number",
         "manual_downstep",
     }
 )
@@ -335,25 +334,6 @@ def required[Value](value: Value | None, key: str) -> Value:
 def required_text(data: JsonObject, key: str) -> str:
     """Return the text under the key, or raise when it is absent."""
     return required(optional_text(data, key), key)
-
-
-def optional_numbers(data: JsonObject, key: str) -> SenseNumbers | None:
-    """Return the list of numbers under the key as a tuple, or None.
-
-    Only a JSON list is accepted: a text such as "12" would otherwise
-    become ("1", "2").
-    """
-    value = data.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, list):
-        message = f"{key!r} must be a list of numbers, not {value!r}"
-        raise InvalidChoicesError(message)
-    for item in value:
-        if not is_number(item):
-            message = f"{key!r} must hold numbers, not {item!r}"
-            raise InvalidChoicesError(message)
-    return tuple(value)
 
 
 def optional_downstep(data: JsonObject, key: str) -> DownstepChoice | None:
@@ -674,12 +654,9 @@ class Resolved:
     """The finished resolution of one word (design doc 4.4).
 
     `user_input` is the typed form, or the stem when a する or な was
-    stripped. `meaning` holds the selected senses in dictionary
-    order, each sense's glosses joined by "; " and the senses joined
-    by " / " (SENSE_SEPARATOR).
-    `sentence_meaning` is the meaning the sentence is generated
-    from; it equals `meaning`.
-    `sense_numbers` always holds at least one sense number.
+    stripped. `meaning` holds the glosses of the chosen sense joined
+    by "; "; the sentence is generated from it. `sense_number` is
+    the dictionary number of the chosen sense.
     `manual_downstep` is the downstep the user entered at the pitch
     prompt. It is None when the prompt was not asked (a pitch row was
     found, or no pitch check was given) and when the user skipped
@@ -694,8 +671,7 @@ class Resolved:
     entry_id: int
     reading: str
     meaning: str
-    sentence_meaning: str
-    sense_numbers: SenseNumbers
+    sense_number: int
     manual_downstep: int | None = None
 
     def to_dict(self) -> JsonObject:
@@ -705,8 +681,7 @@ class Resolved:
             "entry_id": self.entry_id,
             "reading": self.reading,
             "meaning": self.meaning,
-            "sentence_meaning": self.sentence_meaning,
-            "sense_numbers": list(self.sense_numbers),
+            "sense_number": self.sense_number,
             "manual_downstep": self.manual_downstep,
         }
 
@@ -717,24 +692,19 @@ class Resolved:
         The object comes back from a client (the add-on sends it to
         /generate), so every value is checked with the readers that
         Choices.from_dict uses. A missing key, null, or a value of the
-        wrong type, an unknown key, or an empty `sense_numbers` raises
-        InvalidResolvedError. `manual_downstep` is the exception: it
-        may be null or absent (no manual downstep), and a negative
-        number is refused. Its upper bound depends on the reading's
-        mora count, which build_card_data checks.
+        wrong type, an unknown key, or a `sense_number` below
+        LOWEST_SENSE_NUMBER raises InvalidResolvedError.
+        `manual_downstep` is the exception: it may be null or absent
+        (no manual downstep), and a negative number is refused. Its
+        upper bound depends on the reading's mora count, which
+        build_card_data checks, as it checks that the sense number is
+        a sense of the entry.
         """
         if not isinstance(data, dict):
             message = f"the resolved value must be an object, not {data!r}"
             raise InvalidResolvedError(message)
         try:
             reject_unknown_keys(data, RESOLVED_KEYS)
-            sense_numbers = required(
-                optional_numbers(data, "sense_numbers"), "sense_numbers"
-            )
-            if not sense_numbers:
-                # A resolved word always has at least one sense.
-                message = "'sense_numbers' must hold at least one sense number"
-                raise InvalidResolvedError(message)
             return cls(
                 user_input=required_text(data, "user_input"),
                 entry_id=required(
@@ -742,8 +712,7 @@ class Resolved:
                 ),
                 reading=required_text(data, "reading"),
                 meaning=required_text(data, "meaning"),
-                sentence_meaning=required_text(data, "sentence_meaning"),
-                sense_numbers=sense_numbers,
+                sense_number=checked_sense_number(data),
                 manual_downstep=checked_manual_downstep(data),
             )
         except InvalidResolvedError:
@@ -751,6 +720,22 @@ class Resolved:
         except InvalidChoicesError as error:
             # The readers raise the base class; name the payload.
             raise InvalidResolvedError(str(error)) from error
+
+
+def checked_sense_number(data: JsonObject) -> int:
+    """Return the sense number of a resolved object.
+
+    A missing number, or one below LOWEST_SENSE_NUMBER, raises
+    InvalidResolvedError.
+    """
+    number = required(optional_number(data, "sense_number"), "sense_number")
+    if number < LOWEST_SENSE_NUMBER:
+        message = (
+            f"'sense_number' must be {LOWEST_SENSE_NUMBER} or more, "
+            f"not {number}"
+        )
+        raise InvalidResolvedError(message)
+    return number
 
 
 def checked_manual_downstep(data: JsonObject) -> int | None:

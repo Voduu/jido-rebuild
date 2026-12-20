@@ -74,8 +74,8 @@ UE_RU_SENSE_DECISION: dict[str, Any] = {
 }
 
 # The resolved illustration of design doc 4.4 for 登る, without the
-# notes and pitch fields (they are in CardData), with the selected
-# sense numbers, and with the manual downstep of the pitch prompt
+# notes and pitch fields (they are in CardData), with the chosen
+# sense number, and with the manual downstep of the pitch prompt
 # (null: the prompt was not asked).
 NOBORU_RESOLVED: dict[str, Any] = {
     "status": "resolved",
@@ -84,8 +84,7 @@ NOBORU_RESOLVED: dict[str, Any] = {
         "entry_id": 1352570,
         "reading": "のぼる",
         "meaning": "to ascend; to go up; to climb",
-        "sentence_meaning": "to ascend; to go up; to climb",
-        "sense_numbers": [1],
+        "sense_number": 1,
         "manual_downstep": None,
     },
 }
@@ -579,25 +578,23 @@ def test_unknown_decision_kind_is_refused() -> None:
 # ---------------------------------------------------------------------
 
 
-def multi_sense_resolved() -> Resolved:
+def one_sense_resolved() -> Resolved:
     return Resolved(
         user_input="上る",
         entry_id=1352570,
         reading="のぼる",
-        meaning="to ascend; to go up; to climb / to go to (the capital)",
-        sentence_meaning="to go to (the capital)",
-        sense_numbers=(1, 3),
+        meaning="to go to (the capital)",
+        sense_number=3,
     )
 
 
-def test_multi_sense_resolved_to_dict() -> None:
-    assert multi_sense_resolved().to_dict() == {
+def test_one_sense_resolved_to_dict() -> None:
+    assert one_sense_resolved().to_dict() == {
         "user_input": "上る",
         "entry_id": 1352570,
         "reading": "のぼる",
-        "meaning": "to ascend; to go up; to climb / to go to (the capital)",
-        "sentence_meaning": "to go to (the capital)",
-        "sense_numbers": [1, 3],
+        "meaning": "to go to (the capital)",
+        "sense_number": 3,
         "manual_downstep": None,
     }
 
@@ -616,7 +613,7 @@ def resolved_json(**changes: object) -> dict[str, Any]:
 
     A change to the value MISSING removes the key.
     """
-    data = multi_sense_resolved().to_dict()
+    data = one_sense_resolved().to_dict()
     for key, value in changes.items():
         if value is MISSING:
             del data[key]
@@ -631,9 +628,9 @@ def assert_refused(data: object, message: str) -> None:
 
 
 def test_resolved_from_dict_accepts_valid_json() -> None:
-    assert Resolved.from_dict(resolved_json()) == multi_sense_resolved()
+    assert Resolved.from_dict(resolved_json()) == one_sense_resolved()
     text = json.dumps(resolved_json(), ensure_ascii=False)
-    assert Resolved.from_dict(json.loads(text)) == multi_sense_resolved()
+    assert Resolved.from_dict(json.loads(text)) == one_sense_resolved()
 
 
 def test_invalid_resolved_error_is_an_invalid_choices_error() -> None:
@@ -706,48 +703,24 @@ def test_resolved_meaning_is_checked(value: object, message: str) -> None:
 @pytest.mark.parametrize(
     ("value", "message"),
     [
-        (MISSING, "'sentence_meaning' is missing"),
-        (None, "'sentence_meaning' is missing"),
-        (3, "'sentence_meaning' must be a text"),
-        ({"text": "x"}, "'sentence_meaning' must be a text"),
+        (MISSING, "'sense_number' is missing"),
+        (None, "'sense_number' is missing"),
+        (True, "'sense_number' must be a number"),
+        (False, "'sense_number' must be a number"),
+        ("3", "'sense_number' must be a number"),
+        (3.0, "'sense_number' must be a number"),
+        ([3], "'sense_number' must be a number"),
+        (0, "'sense_number' must be 1 or more, not 0"),
+        (-1, "'sense_number' must be 1 or more, not -1"),
     ],
 )
-def test_resolved_sentence_meaning_is_checked(
-    value: object, message: str
-) -> None:
-    assert_refused(resolved_json(sentence_meaning=value), message)
+def test_resolved_sense_number_is_checked(value: object, message: str) -> None:
+    assert_refused(resolved_json(sense_number=value), message)
 
 
-@pytest.mark.parametrize(
-    ("value", "message"),
-    [
-        (MISSING, "'sense_numbers' is missing"),
-        (None, "'sense_numbers' is missing"),
-        ("12", "'sense_numbers' must be a list of numbers"),
-        (1, "'sense_numbers' must be a list of numbers"),
-        ({"1": 3}, "'sense_numbers' must be a list of numbers"),
-        (["1", "3"], "'sense_numbers' must hold numbers"),
-        ([1, True], "'sense_numbers' must hold numbers"),
-        ([1.0], "'sense_numbers' must hold numbers"),
-    ],
-)
-def test_resolved_sense_numbers_are_checked(
-    value: object, message: str
-) -> None:
-    assert_refused(resolved_json(sense_numbers=value), message)
-
-
-def test_resolved_sense_numbers_must_not_be_empty() -> None:
-    # A resolved word always has at least one sense.
-    assert_refused(
-        resolved_json(sense_numbers=[]),
-        "'sense_numbers' must hold at least one sense number",
-    )
-
-
-def test_resolved_one_sense_number_is_enough() -> None:
-    data = resolved_json(sense_numbers=[3])
-    assert Resolved.from_dict(data).sense_numbers == (3,)
+def test_resolved_sense_number_one_is_accepted() -> None:
+    data = resolved_json(sense_number=1)
+    assert Resolved.from_dict(data).sense_number == 1
 
 
 @pytest.mark.parametrize(
@@ -756,6 +729,9 @@ def test_resolved_one_sense_number_is_enough() -> None:
         ("pitch_type", 2),
         ("own_meaning", False),
         ("own_meaning", None),
+        # The fields of a card with several senses.
+        ("sense_numbers", [3]),
+        ("sentence_meaning", "to go to (the capital)"),
         ("Reading", "のぼる"),
         ("entry_ID", NOBORU_ID),
     ],
@@ -784,8 +760,7 @@ def test_resolved_from_dict_accepts_every_known_key_at_once() -> None:
         "entry_id",
         "reading",
         "meaning",
-        "sentence_meaning",
-        "sense_numbers",
+        "sense_number",
         "manual_downstep",
     }
     assert Resolved.from_dict(data).to_dict() == data
@@ -816,10 +791,10 @@ def test_resolve_result_from_dict_checks_the_resolved_object() -> None:
             },
         ),
         (
-            ResolveResult.resolved_as(multi_sense_resolved()),
+            ResolveResult.resolved_as(one_sense_resolved()),
             {
                 "status": "resolved",
-                "resolved": multi_sense_resolved().to_dict(),
+                "resolved": one_sense_resolved().to_dict(),
             },
         ),
     ],
