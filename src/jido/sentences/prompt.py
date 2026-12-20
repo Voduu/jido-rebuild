@@ -1,6 +1,6 @@
 """The system prompt and the user message for generation (6.13).
 
-The system prompt is prompt v4, kept as a file in the package
+The system prompt is prompt v5, kept as a file in the package
 (`jido/prompts/system_prompt.txt`, design doc 11.10). The app appends
 the two sections the prompt names: the "Grammar list (closed)" (the
 points of known_grammar.txt, one per line) and the "Known words" (the

@@ -3,7 +3,7 @@
 The responses are small fakes built with SimpleNamespace, shaped like
 an Anthropic message response: a `content` list of blocks with a
 `type`, and `text` on text blocks. The sentences are made up in the
-format prompt v4 asks for.
+format prompt v5 asks for.
 """
 
 import dataclasses

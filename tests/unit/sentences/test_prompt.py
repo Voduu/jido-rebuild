@@ -32,6 +32,14 @@ MEANING_LINE = (
     "translation of the sentence in context, not as the gloss text."
 )
 
+# The katakana loanword line (design doc 6.5 and 6.10, prompt v5).
+KATAKANA_LINE = (
+    "- Katakana loanwords are also allowed, even when they are not on "
+    "the Known words list, if an English speaker would understand them "
+    "by ear (for example チーズ, タクシー, エレベーター). Do not use a "
+    "katakana word whose meaning differs from its English source."
+)
+
 GRAMMAR = ["～てから (after doing)", "Particles: を、で、に、へ", "Nによると"]
 KNOWN = ["勉強", "食べる", "ゲーム"]
 
@@ -101,6 +109,30 @@ def test_scope_section_names_both_lists() -> None:
     scope = section_text("VOCABULARY AND GRAMMAR SCOPE — READ THIS FIRST")
     assert '"Known words" (words separated by 、)' in scope
     assert '"Grammar list (closed)" (one grammar point per line)' in scope
+
+
+def test_katakana_line_is_in_the_scope_section_before_grammar() -> None:
+    # The line is the second bullet of the scope section, right after
+    # the Known words bullet, and the built prompt has it before the
+    # appended grammar section.
+    built = build_system_prompt(GRAMMAR, KNOWN)
+    scope_start = built.index(
+        "=== VOCABULARY AND GRAMMAR SCOPE — READ THIS FIRST ==="
+    )
+    scope_end = built.index("=== TARGET EXPRESSION ===")
+    line_start = built.index(KATAKANA_LINE)
+    assert scope_start < line_start < scope_end
+    assert line_start < built.index(GRAMMAR_HEADER)
+    assert built.count(KATAKANA_LINE) == 1
+    bullets = [
+        line
+        for line in section_text(
+            "VOCABULARY AND GRAMMAR SCOPE — READ THIS FIRST"
+        ).splitlines()
+        if line.startswith("- ")
+    ]
+    assert bullets[0].startswith("- Use only words from the Known words")
+    assert bullets[1] == KATAKANA_LINE
 
 
 def test_list_names_in_the_prompt_match_the_built_headers() -> None:

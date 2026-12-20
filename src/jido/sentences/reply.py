@@ -8,9 +8,8 @@ same code the `problem` column of the attempts table stores (design
 doc 11.2), and the retry loop names the problem in its next
 instruction (6.6 item 5).
 
-The fourth code, `target_not_in_highlight` (6.9), needs the chosen
-dictionary entry and is added in a later task. The functions are pure:
-they read no file and never call the network.
+There are three codes: `invalid_json`, `missing_field` and `no_span`.
+The functions are pure: they read no file and never call the network.
 """
 
 import json
@@ -23,7 +22,7 @@ PROBLEM_INVALID_JSON = "invalid_json"
 PROBLEM_MISSING_FIELD = "missing_field"
 PROBLEM_NO_SPAN = "no_span"
 
-# The keys of the reply object, as prompt v4 asks for them.
+# The keys of the reply object, as prompt v5 asks for them.
 JAPANESE_KEY = "japanese"
 ENGLISH_KEY = "english"
 
