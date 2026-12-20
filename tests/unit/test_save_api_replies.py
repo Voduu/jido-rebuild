@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 from types import ModuleType
 
+import anthropic
+import httpx2
 import pytest
 from anthropic.types import Message, TextBlock, ThinkingBlock, Usage
 
@@ -567,3 +569,73 @@ def test_main_reports_a_write_error(
     monkeypatch.setattr(SAVE, "FIXTURE_DIR", blocker / "sentences")
     monkeypatch.setattr(SAVE, "generate_reply", CallRecorder(make_message()))
     assert SAVE.main() == SAVE.EXIT_WRITE_ERROR
+
+
+MESSAGES_URL = "https://api.anthropic.com/v1/messages"
+FAKE_KEY = "sk-ant-fake-key-for-tests"
+
+
+def authentication_error() -> anthropic.AuthenticationError:
+    request = httpx2.Request("POST", MESSAGES_URL)
+    response = httpx2.Response(401, request=request)
+    return anthropic.AuthenticationError(
+        "invalid x-api-key", response=response, body=None
+    )
+
+
+class RaisingCall:
+    """Replaces generate_reply; records calls, raises an error."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+        self.calls: list[tuple[object, ...]] = []
+
+    def __call__(self, *args: object) -> Message:
+        self.calls.append(args)
+        raise self.error
+
+
+def test_main_reports_an_api_error(
+    monkeypatch: pytest.MonkeyPatch,
+    setup_main: tuple[Path, Path],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, fixture_dir = setup_main
+    call = RaisingCall(authentication_error())
+    monkeypatch.setattr(SAVE, "generate_reply", call)
+    assert SAVE.main() == SAVE.EXIT_API_ERROR
+    assert len(call.calls) == 1
+    assert not fixture_dir.exists()
+    output = capsys.readouterr()
+    assert output.out == ""
+    error_lines = output.err.splitlines()
+    assert len(error_lines) == 1
+    assert "AuthenticationError" in error_lines[0]
+    assert "invalid x-api-key" in error_lines[0]
+
+
+def test_main_api_error_output_does_not_hold_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+    setup_main: tuple[Path, Path],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
+    monkeypatch.setattr(
+        SAVE, "generate_reply", RaisingCall(authentication_error())
+    )
+    assert SAVE.main() == SAVE.EXIT_API_ERROR
+    output = capsys.readouterr()
+    assert FAKE_KEY not in output.out
+    assert FAKE_KEY not in output.err
+
+
+def test_main_lets_other_errors_through(
+    monkeypatch: pytest.MonkeyPatch, setup_main: tuple[Path, Path]
+) -> None:
+    # Only anthropic.APIError is caught; anything else is a bug and
+    # keeps its traceback.
+    monkeypatch.setattr(
+        SAVE, "generate_reply", RaisingCall(RuntimeError("unexpected"))
+    )
+    with pytest.raises(RuntimeError, match="unexpected"):
+        SAVE.main()

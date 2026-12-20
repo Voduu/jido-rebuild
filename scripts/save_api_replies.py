@@ -13,10 +13,11 @@ tests/fixtures/sentences/:
 
 Before anything is written, the real reply must pass the structural
 check with stop reason "end_turn", and the two copies must fail it
-with no_span and invalid_json. Otherwise no file is written, so a
-fixture never holds a reply other than the one its name promises.
-Existing fixture files are overwritten: the script is rerun when the
-prompt or the model changes.
+with no_span and invalid_json. Otherwise no file is written. The
+three files are written one after another, so if a write fails
+partway, the files can come from different replies; rerunning the
+script overwrites all three. Existing fixture files are overwritten:
+the script is rerun when the prompt or the model changes.
 
 The call costs money, so the script checks the key and reads the
 grammar file before it calls. The API key comes from the environment
@@ -35,6 +36,7 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+import anthropic
 from anthropic.types import Message, TextBlock
 
 from jido.sentences.call import generate_reply, make_client
@@ -113,6 +115,9 @@ EXIT_GRAMMAR_ERROR = 4
 EXIT_UNEXPECTED_REPLY = 5
 # A fixture file cannot be written.
 EXIT_WRITE_ERROR = 6
+# The API call failed (for example a bad key, an unknown model or no
+# connection after the client's retries).
+EXIT_API_ERROR = 7
 
 
 class SetupError(Exception):
@@ -294,9 +299,19 @@ def main() -> int:
         return EXIT_GRAMMAR_ERROR
 
     system_prompt, user_message = build_request(grammar_points)
-    response = generate_reply(
-        make_client(api_key), system_prompt, user_message, MODEL, MAX_TOKENS
-    )
+    try:
+        response = generate_reply(
+            make_client(api_key),
+            system_prompt,
+            user_message,
+            MODEL,
+            MAX_TOKENS,
+        )
+    except anthropic.APIError as error:
+        # Only the class name and the message: the key is never shown.
+        name = type(error).__name__
+        print(f"the API call failed: {name}: {error}", file=sys.stderr)
+        return EXIT_API_ERROR
     replies = fixture_files(response)
     try:
         check_replies(
