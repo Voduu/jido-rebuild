@@ -79,7 +79,6 @@ PITCH_SKIPPED = StepOutcome("–", "no data found, skipped")
 ENTRY = DecisionKind.ENTRY
 READING = DecisionKind.READING
 SENSE = DecisionKind.SENSE
-SENTENCE_SENSE = DecisionKind.SENSE_FOR_SENTENCE
 
 # The Pitch Accent fields of ゴミ箱 and 青春, checked in Anki.
 GOMIBAKO_SVG = (
@@ -772,12 +771,8 @@ HIRAKU_ALL_SENSES = tuple(range(1, 17))
 HIRAKU_ANSWERS = (
     Answer.choose(ENTRY, 1202440),
     Answer.choose(SENSE, HIRAKU_ALL_SENSES),
-    Answer.choose(SENTENCE_SENSE, 1),
 )
-BENKYOU_ANSWERS = (
-    Answer.choose(SENSE, (1, 2)),
-    Answer.choose(SENTENCE_SENSE, 1),
-)
+BENKYOU_ANSWERS = (Answer.choose(SENSE, (1, 2)),)
 
 HIRAKU_LABELS = "五段動詞／他動詞／自動詞"
 BENKYOU_LABELS = "する動詞／他動詞／自動詞"

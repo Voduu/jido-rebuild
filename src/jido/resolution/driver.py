@@ -35,8 +35,8 @@ from .decisions import (
 from .duplicates import DeckLookup, RunCards, combine_lookups
 from .resolver import PitchCheck, go_back, resolve
 
-# The value of a choice: an entry id, a sentence sense number or a
-# downstep, a reading, or the sense numbers of the sense decision.
+# The value of a choice: an entry id or a downstep, a reading, or the
+# sense numbers of the sense decision.
 AnswerValue = int | str | SenseNumbers
 
 
@@ -205,6 +205,8 @@ def store_choice(
 
     check_answer has made sure the value has the type the decision's
     kind needs; the isinstance checks only tell the type checker.
+    The duplicate decision takes no choice (check_answer refuses
+    one), so a kind without a branch here raises ValueError.
     """
     if decision.kind is DecisionKind.READING:
         assert isinstance(value, str)
@@ -212,12 +214,14 @@ def store_choice(
     if decision.kind is DecisionKind.SENSE:
         assert isinstance(value, tuple)
         return replace(choices, senses=value)
-    assert isinstance(value, int)
     if decision.kind is DecisionKind.ENTRY:
+        assert isinstance(value, int)
         return replace(choices, entry_id=value)
     if decision.kind is DecisionKind.PITCH:
+        assert isinstance(value, int)
         return replace(choices, downstep=value)
-    return replace(choices, sentence_sense=value)
+    message = f"the {decision.kind.value!r} decision stores no choice"
+    raise ValueError(message)
 
 
 # ---------------------------------------------------------------------
@@ -287,8 +291,8 @@ def value_type_problem(
 ) -> str | None:
     """Return why a single value has the wrong type, or None.
 
-    The reading decision takes a text; the entry and sentence-sense
-    decisions take a number, never a boolean (True equals 1).
+    The reading decision takes a text; the entry decision takes a
+    number, never a boolean (True equals 1).
     """
     if kind is DecisionKind.READING:
         if not isinstance(value, str):
@@ -357,7 +361,6 @@ VALUE_NAME_FOR_KIND: dict[DecisionKind, str] = {
     DecisionKind.ENTRY: "entry",
     DecisionKind.READING: "reading",
     DecisionKind.SENSE: "sense",
-    DecisionKind.SENSE_FOR_SENTENCE: "sentence sense",
 }
 
 

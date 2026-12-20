@@ -21,8 +21,7 @@ from typing import Any
 
 JsonObject = dict[str, Any]
 
-# A sense choice is one or more sense numbers. A sentence sense is
-# one number.
+# A sense choice is one or more sense numbers.
 SenseNumbers = tuple[int, ...]
 
 # The separator between the glosses of one sense (design doc 5.1).
@@ -61,13 +60,11 @@ class DecisionKind(Enum):
     READING = "reading"
     SENSE = "sense"
     DUPLICATE = "duplicate"
-    SENSE_FOR_SENTENCE = "sense_for_sentence"
     PITCH = "pitch"
 
 
 # The fixed order of the decisions for one word. The duplicate check
-# comes right after the sense choice, so a word the user skips there
-# costs no sentence-sense question. The pitch decision comes last
+# comes right after the sense choice. The pitch decision comes last
 # (design doc 4.3): it depends only on the reading, and a word
 # skipped as a duplicate never reaches it.
 DECISION_ORDER: tuple[DecisionKind, ...] = (
@@ -75,7 +72,6 @@ DECISION_ORDER: tuple[DecisionKind, ...] = (
     DecisionKind.READING,
     DecisionKind.SENSE,
     DecisionKind.DUPLICATE,
-    DecisionKind.SENSE_FOR_SENTENCE,
     DecisionKind.PITCH,
 )
 
@@ -153,7 +149,6 @@ class Choices:
     reading: str | None = None
     senses: SenseNumbers | None = None
     duplicate: DuplicateChoice | None = None
-    sentence_sense: int | None = None
     downstep: DownstepChoice | None = None
     skipped_at: DecisionKind | None = None
 
@@ -169,7 +164,7 @@ class Choices:
             return self.duplicate
         if kind is DecisionKind.PITCH:
             return self.downstep
-        return self.sentence_sense
+        raise unknown_kind_error(kind)
 
     def has_user_choice(self) -> bool:
         """Return True when the user made at least one choice.
@@ -192,7 +187,7 @@ class Choices:
             return replace(self, duplicate=None)
         if kind is DecisionKind.PITCH:
             return replace(self, downstep=None)
-        return replace(self, sentence_sense=None)
+        raise unknown_kind_error(kind)
 
     def to_dict(self) -> JsonObject:
         """Return the choices as a JSON object.
@@ -209,8 +204,6 @@ class Choices:
             result["senses"] = list(self.senses)
         if self.duplicate is not None:
             result["duplicate"] = self.duplicate.value
-        if self.sentence_sense is not None:
-            result["sentence_sense"] = self.sentence_sense
         if self.downstep is not None:
             result["downstep"] = downstep_to_json(self.downstep)
         if self.skipped_at is not None:
@@ -235,10 +228,18 @@ class Choices:
             reading=optional_text(data, "reading"),
             senses=optional_numbers(data, "senses"),
             duplicate=optional_member(data, "duplicate", DuplicateChoice),
-            sentence_sense=optional_number(data, "sentence_sense"),
             downstep=optional_downstep(data, "downstep"),
             skipped_at=optional_member(data, "skipped_at", DecisionKind),
         )
+
+
+def unknown_kind_error(kind: DecisionKind) -> ValueError:
+    """Return the error for a decision kind Choices does not handle.
+
+    Every kind is handled by name, so this is reached only when a
+    kind is added to DecisionKind without a branch in Choices.
+    """
+    return ValueError(f"Choices has no choice for the kind {kind!r}")
 
 
 # ---------------------------------------------------------------------
@@ -255,7 +256,6 @@ CHOICES_KEYS = frozenset(
         "reading",
         "senses",
         "duplicate",
-        "sentence_sense",
         "downstep",
         "skipped_at",
     }
@@ -468,7 +468,7 @@ class ReadingOption:
 
 @dataclass(frozen=True, slots=True)
 class SenseOption:
-    """One sense at the sense or sentence-sense prompt.
+    """One sense at the sense prompt.
 
     `number` is the dictionary's sense number, so a filtered list
     can skip numbers.
@@ -591,7 +591,6 @@ OPTION_TYPE_FOR_KIND: dict[DecisionKind, type[Option]] = {
     DecisionKind.READING: ReadingOption,
     DecisionKind.SENSE: SenseOption,
     DecisionKind.DUPLICATE: DuplicateOption,
-    DecisionKind.SENSE_FOR_SENTENCE: SenseOption,
     DecisionKind.PITCH: PitchOption,
 }
 
@@ -694,7 +693,8 @@ class Resolved:
     stripped. `meaning` holds the selected senses in dictionary
     order, each sense's glosses joined by "; " and the senses joined
     by " / " (SENSE_SEPARATOR).
-    `sentence_meaning` holds the glosses of the sentence sense.
+    `sentence_meaning` is the meaning the sentence is generated
+    from; it equals `meaning`.
     `sense_numbers` always holds at least one sense number.
     `manual_downstep` is the downstep the user entered at the pitch
     prompt. It is None when the prompt was not asked (a pitch row was

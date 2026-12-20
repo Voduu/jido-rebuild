@@ -52,7 +52,6 @@ ENTRY = DecisionKind.ENTRY
 READING = DecisionKind.READING
 SENSE = DecisionKind.SENSE
 DUPLICATE = DecisionKind.DUPLICATE
-SENTENCE = DecisionKind.SENSE_FOR_SENTENCE
 PITCH = DecisionKind.PITCH
 
 NOBORU_ID = 1352570
@@ -321,8 +320,8 @@ def test_raised_after_continue_at_the_duplicate(
     assert resolved_of(result).manual_downstep == 2
 
 
-def test_raised_after_the_sentence_sense(indexes: LookupIndexes) -> None:
-    # 上る: entry, senses 1 and 3, sentence sense, then pitch.
+def test_raised_after_two_senses(indexes: LookupIndexes) -> None:
+    # 上る: entry, senses 1 and 3, then pitch.
     check = StubPitchCheck({("上る", "のぼる"): NOBORU_MORAE})
     result, front_end = run(
         "上る",
@@ -330,12 +329,11 @@ def test_raised_after_the_sentence_sense(indexes: LookupIndexes) -> None:
         [
             choose(ENTRY, NOBORU_ID),
             choose(SENSE, (1, 3)),
-            choose(SENTENCE, 3),
             choose(PITCH, 1),
         ],
         check,
     )
-    assert kinds(front_end) == [ENTRY, SENSE, SENTENCE, PITCH]
+    assert kinds(front_end) == [ENTRY, SENSE, PITCH]
     resolved = resolved_of(result)
     assert resolved.sense_numbers == (1, 3)
     assert resolved.manual_downstep == 1
@@ -829,7 +827,7 @@ def test_skip_marker_for_an_earlier_kind_at_the_pitch_is_refused(
         (Choices(downstep=0), 0),
         (Choices(downstep=PitchChoice.SKIP), PitchChoice.SKIP),
         (Choices(), None),
-        (Choices(sentence_sense=2), None),
+        (Choices(senses=(2,)), None),
     ],
 )
 def test_choice_for_pitch(choices: Choices, expected: object) -> None:
@@ -845,15 +843,13 @@ def test_pitch_choice_counts_as_a_user_choice(choices: Choices) -> None:
 
 
 def test_without_pitch_removes_only_the_downstep() -> None:
-    choices = Choices(reading="ビール", sentence_sense=2, downstep=1)
-    assert choices.without(PITCH) == Choices(
-        reading="ビール", sentence_sense=2
-    )
+    choices = Choices(reading="ビール", senses=(2,), downstep=1)
+    assert choices.without(PITCH) == Choices(reading="ビール", senses=(2,))
 
 
 def test_go_back_removes_the_downstep_first() -> None:
-    choices = Choices(entry_id=1, sentence_sense=2, downstep=1)
-    assert go_back(choices) == Choices(entry_id=1, sentence_sense=2)
+    choices = Choices(entry_id=1, senses=(2,), downstep=1)
+    assert go_back(choices) == Choices(entry_id=1, senses=(2,))
 
 
 def test_go_back_removes_the_pitch_skip() -> None:

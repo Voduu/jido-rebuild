@@ -1,8 +1,8 @@
 """The resolver: a typed word plus the choices so far (design 4.4).
 
 resolve() runs the lookup chain and walks the decisions in their
-fixed order: entry, reading, sense, duplicate, sentence sense,
-pitch. At each one:
+fixed order: entry, reading, sense, duplicate, pitch. At each
+one:
 
 - with several options, the user's stored choice is used, or the
   decision is returned when there is none yet;
@@ -145,17 +145,12 @@ def resolve(
     if duplicate_result is not None:
         return duplicate_result
 
-    sentence_sense = choose_sentence_sense(selection.selected, choices)
-    if isinstance(sentence_sense, ResolveResult):
-        return sentence_sense
     downstep = choose_downstep(match, reading, choices, pitch_check)
     if isinstance(downstep, ResolveResult):
         return downstep
     reject_unused_skip(choices)
     return ResolveResult.resolved_as(
-        resolved_with_senses(
-            match, reading, selection, sentence_sense, downstep
-        )
+        resolved_with_senses(match, reading, selection, downstep)
     )
 
 
@@ -254,18 +249,6 @@ def check_duplicates(
     return None
 
 
-def choose_sentence_sense(
-    selected: tuple[SenseOption, ...], choices: Choices
-) -> SenseOption | ResolveResult:
-    """Return the sentence sense, or the sentence-sense decision."""
-    if len(selected) > 1:
-        if choices.sentence_sense is None:
-            return ask(DecisionKind.SENSE_FOR_SENTENCE, selected, choices)
-        return chosen_sentence_sense(selected, choices.sentence_sense)
-    reject_automatic_choice(choices, DecisionKind.SENSE_FOR_SENTENCE)
-    return selected[0]
-
-
 def choose_downstep(
     match: Match,
     reading: str,
@@ -305,7 +288,7 @@ def go_back(choices: Choices) -> Choices:
 
     A skip marker is the latest choice when it is set. Otherwise the
     latest choice is the last one set in the fixed order (entry,
-    reading, sense, duplicate, sentence sense, pitch). Automatic
+    reading, sense, duplicate, pitch). Automatic
     choices are never stored, so they are never removed. Empty
     choices come back unchanged. The choices belong to one word, so
     going back never reaches the previous word.
@@ -458,20 +441,6 @@ def chosen_downstep(downstep: int, max_downstep: int) -> int:
     return downstep
 
 
-def chosen_sentence_sense(
-    selected: tuple[SenseOption, ...], number: int
-) -> SenseOption:
-    """Return the sentence sense if it is among the selected senses."""
-    for option in selected:
-        if option.number == number:
-            return option
-    offered = [option.number for option in selected]
-    message = (
-        f"sentence sense {number} is not among the selected senses {offered}"
-    )
-    raise InvalidChoicesError(message)
-
-
 # ---------------------------------------------------------------------
 # Checks
 # ---------------------------------------------------------------------
@@ -545,7 +514,6 @@ def resolved_with_senses(
     match: Match,
     reading: str,
     selection: SenseSelection,
-    sentence_sense: SenseOption,
     manual_downstep: int | None,
 ) -> Resolved:
     """Return the resolution for dictionary senses (design doc 5.1).
@@ -558,7 +526,7 @@ def resolved_with_senses(
         entry_id=int(match.entry.id),
         reading=reading,
         meaning=selection.card_meaning,
-        sentence_meaning=sentence_sense.meaning,
+        sentence_meaning=selection.card_meaning,
         sense_numbers=selection.sense_numbers,
         manual_downstep=manual_downstep,
     )

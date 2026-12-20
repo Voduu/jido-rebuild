@@ -39,7 +39,6 @@ ENTRY = DecisionKind.ENTRY
 READING = DecisionKind.READING
 SENSE = DecisionKind.SENSE
 DUPLICATE = DecisionKind.DUPLICATE
-SENTENCE = DecisionKind.SENSE_FOR_SENTENCE
 
 NOBORU_ID = 1352570
 HIRAKU_ID = 1202440
@@ -414,10 +413,9 @@ def test_new_senses_not_including_the_existing_sense(
 ) -> None:
     lookup = deck((302, "上る", "のぼる", SENSE_3))
     choices = Choices(entry_id=NOBORU_ID, senses=(1, 2))
-    # No duplicate, so the next decision is the sentence sense.
-    assert decision_of(resolve("上る", choices, indexes, lookup)).kind is (
-        SENTENCE
-    )
+    # No duplicate, so the card is resolved.
+    resolved = resolved_of(resolve("上る", choices, indexes, lookup))
+    assert resolved.sense_numbers == (1, 2)
 
 
 @pytest.mark.parametrize(
@@ -459,7 +457,6 @@ def test_selection_order_does_not_change_the_card(
                 or first.decision.kind is not DUPLICATE
                 else DuplicateChoice.CONTINUE
             ),
-            sentence_sense=2,
         )
         final = resolve("昇る", decided, indexes, lookup)
         return first, resolved_of(final)
@@ -502,37 +499,21 @@ def test_continue_resolves_a_one_sense_card(indexes: LookupIndexes) -> None:
     assert resolved_of(result).meaning == SENSE_1
 
 
-def test_continue_goes_on_to_the_sentence_sense(
+def test_continue_after_two_senses_resolves_the_card(
     indexes: LookupIndexes,
 ) -> None:
     lookup = deck((502, "昇る", "のぼる", SENSE_4))
     result, front_end = run(
         "昇る",
         indexes,
-        [
-            choose(SENSE, (2, 4)),
-            Answer.continue_anyway(),
-            choose(SENTENCE, 4),
-        ],
+        [choose(SENSE, (2, 4)), Answer.continue_anyway()],
         lookup,
     )
-    assert kinds(front_end) == [SENSE, DUPLICATE, SENTENCE]
+    assert kinds(front_end) == [SENSE, DUPLICATE]
     assert Extra.BACK in front_end.asked[1].extras
     resolved = resolved_of(result)
     assert resolved.meaning == f"{SENSE_2} / {SENSE_4}"
-    assert resolved.sentence_meaning == SENSE_4
-
-
-def test_duplicate_comes_before_the_sentence_sense(
-    indexes: LookupIndexes,
-) -> None:
-    # Skipping at the duplicate prompt costs no sentence-sense question.
-    lookup = deck((502, "昇る", "のぼる", SENSE_4))
-    result, front_end = run(
-        "昇る", indexes, [choose(SENSE, (2, 4)), Answer.skip()], lookup
-    )
-    assert kinds(front_end) == [SENSE, DUPLICATE]
-    assert result == ResolveResult.skipped(DUPLICATE)
+    assert resolved.sentence_meaning == resolved.meaning
 
 
 def test_back_returns_to_the_sense_prompt(indexes: LookupIndexes) -> None:
@@ -581,14 +562,6 @@ def test_continue_is_offered_only_at_the_duplicate_prompt(
         decision_of(resolve("昇る", Choices(), indexes, lookup)),
         decision_of(resolve("昇る", Choices(senses=(4,)), indexes, lookup)),
         decision_of(resolve("昇る", Choices(senses=(2, 4)), indexes, lookup)),
-        decision_of(
-            resolve(
-                "昇る",
-                Choices(senses=(2, 4), duplicate=DuplicateChoice.CONTINUE),
-                indexes,
-                lookup,
-            )
-        ),
     ]
     assert [d.kind for d in decisions] == [
         ENTRY,
@@ -596,7 +569,6 @@ def test_continue_is_offered_only_at_the_duplicate_prompt(
         SENSE,
         DUPLICATE,
         DUPLICATE,
-        SENTENCE,
     ]
     for decision in decisions:
         offered = Extra.CONTINUE in decision.extras
@@ -666,15 +638,6 @@ def test_stored_continue_without_a_duplicate_is_refused(
         resolve("登る", choices, indexes, EMPTY_DECK)
 
 
-def test_sentence_sense_before_the_duplicate_is_refused(
-    indexes: LookupIndexes,
-) -> None:
-    lookup = deck((601, "昇る", "のぼる", SENSE_4))
-    choices = Choices(senses=(2, 4), sentence_sense=2)
-    with pytest.raises(InvalidChoicesError, match="still open"):
-        resolve("昇る", choices, indexes, lookup)
-
-
 def test_continue_before_the_sense_is_refused(indexes: LookupIndexes) -> None:
     lookup = deck((601, "昇る", "のぼる", SENSE_4))
     choices = Choices(duplicate=DuplicateChoice.CONTINUE)
@@ -701,14 +664,6 @@ def test_skip_marker_for_duplicate_when_none_is_asked(
         (
             Choices(senses=(4,), duplicate=DuplicateChoice.CONTINUE),
             Choices(senses=(4,)),
-        ),
-        (
-            Choices(
-                senses=(2, 4),
-                duplicate=DuplicateChoice.CONTINUE,
-                sentence_sense=2,
-            ),
-            Choices(senses=(2, 4), duplicate=DuplicateChoice.CONTINUE),
         ),
         (Choices(duplicate=DuplicateChoice.CONTINUE), Choices()),
         (
@@ -846,7 +801,7 @@ def test_sense_with_a_slash_in_a_gloss_resolves(
 def test_both_senses_with_a_slash_in_a_gloss_resolve(
     slash_word: LookupIndexes,
 ) -> None:
-    choices = Choices(senses=(1, 2), sentence_sense=1)
+    choices = Choices(senses=(1, 2))
     resolved = resolved_of(resolve("双択", choices, slash_word, EMPTY_DECK))
     assert resolved.meaning == f"{SLASH_SENSE_1} / {SLASH_SENSE_2}"
 
