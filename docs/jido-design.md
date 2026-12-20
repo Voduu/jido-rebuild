@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 21 · 2026-12-19 · Basis for the rebuild of Jido (自動)
+Draft 22 · 2026-12-19 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -8,6 +8,14 @@ Status tags used throughout:
 - **Open**: unresolved.
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes in Draft 22
+
+- The target check on the highlighted span is removed (4.4, 5.1, 5.4, 6.6, 6.9, 10, 11.2, 12.2, 12.3, 14.3, 14.5), and the rule that a kept sentence must contain the target goes with it. The structural check of a reply keeps three problem codes: `invalid_json`, `missing_field`, and `no_span`. Evidence kept as history: one card with a wrong highlight is on record (6.11), and the review of the 210 sentences of the v3 and v4 runs lists no wrong Japanese highlight (6.13).
+- The keep order in 6.6 item 6 has three outcomes: the reply with valid structure and the fewest unknown words, then a reply with both sentences and a missing span, then an empty card.
+- Tokenizer setup (6.6): `fugashi` 1.5.2 and `unidic` 1.1.0 are pinned (dictionary 3.1.0+2021-08-31, 775 MB after `python -m unidic download`), and CI restores the dictionary from a cache.
+- `jido.sentences` is classified as Japanese-specific code (11.10, Appendix A).
+- The grammar file (6.2): the seed script copies the grammar lines unchanged, so four repeated points stay in the 179, the loader ignores a leading byte order mark, and Devonte edits the file by hand afterward.
 
 ## Changes in Draft 21
 
@@ -413,7 +421,7 @@ A `resolved` response carries the object that goes to the generate call (illustr
 
 `manual_downstep` is the number entered at the pitch prompt, an int, or null when the pitch was skipped or the prompt was not asked. A payload without the key reads as null. **Decided 2026-12-13:** the card-data step holds `notes`, `pitch_type`, `pitch_svg`, and `pitch_manual` in a separate CardData object, and the API layer assembles this resolved object from the Resolved object and CardData.
 
-The add-on holds the object between the two calls and sends it unchanged to generate, so generate receives the Expression in `user_input`. Generate returns the furigana Reading, the sentence and its translation, the audio, and the kanji block. `entry_id` lets the server read the entry's written forms for the target check (6.9). The object holds finished values, so the server does no second lookup of senses. Pitch is resolved before generation, as in the reference. In the CLI the object passes in memory, as in the reference.
+The add-on holds the object between the two calls and sends it unchanged to generate, so generate receives the Expression in `user_input`. Generate returns the furigana Reading, the sentence and its translation, the audio, and the kanji block. `entry_id` identifies the chosen dictionary entry. The object holds finished values, so the server does no second lookup of senses. Pitch is resolved before generation, as in the reference. In the CLI the object passes in memory, as in the reference.
 
 ### 4.5 Lookup source (Decided: local JMdict-simplified)
 
@@ -464,7 +472,7 @@ Color by pitch type: 0 `rgb(177, 156, 217)`, 1 `rgb(141, 211, 111)`, 2 `rgb(255,
 
 The genanki model ID is 1098463829.
 
-**HTML escaping (Decided 2026-11-30).** Anki fields hold HTML. Text that comes from outside the model is HTML-escaped before it goes into a field: JMdict glosses (62 contain `&`, such as R&D, and 3 contain `<` or `>`), and a subtitle line (13.2). A subtitle line also has its formatting codes (SRT `<i>` tags, ASS `{\an8}` codes) removed first. The model's sentences get no validation beyond the span and target checks of 6.9, because hundreds of cards have produced no malformed HTML. A malformed card found later gets a failing test first (Appendix A).
+**HTML escaping (Decided 2026-11-30).** Anki fields hold HTML. Text that comes from outside the model is HTML-escaped before it goes into a field: JMdict glosses (62 contain `&`, such as R&D, and 3 contain `<` or `>`), and a subtitle line (13.2). A subtitle line also has its formatting codes (SRT `<i>` tags, ASS `{\an8}` codes) removed first. The model's sentences get no validation beyond the span check of 6.9, because hundreds of cards have produced no malformed HTML. A malformed card found later gets a failing test first (Appendix A).
 
 **Expression and Meaning escaping (Decided 2026-12-13).** The Expression and the Meaning fields are HTML-escaped for `&`, `<`, and `>`. Quote marks stay as typed, since they need no escaping between tags. No JMdict written form contains `&`, `<`, `>`, or a quote mark (measured over 500,216 forms), so ordinary cards are unchanged. The lookups use the raw typed text.
 
@@ -493,7 +501,7 @@ The fixed fields follow from choices the user makes (Expression, Meaning, Readin
 
 Two later changes can alter a fixed field on an existing card: an edit to the kanji override file, and a JMdict refresh. The info function reruns the kanji block (10, item 5). A card's Meaning is text copied when the card was made, so a JMdict refresh changes only cards made afterward, unless the browser button reruns the card (10, item 1).
 
-Tests (14.6) check the fixed fields for exact values. For the varying fields they check conditions: a span in both sentences, a passing vocabulary check, and the target inside the highlight.
+Tests (14.6) check the fixed fields for exact values. For the varying fields they check conditions: a span in both sentences and a passing vocabulary check.
 
 ---
 
@@ -515,7 +523,7 @@ The prompt receives the grammar points Devonte knows from one hand-edited text f
 
 The app has no study-level prompt, no study position setting, no textbook catalog, and no textbook import format. The reference's JLPT mode and study-system prompt are dropped, since the app has one user. A study source other than textbooks later means editing the file.
 
-**Seeding.** `seed_known_grammar.py` runs once. It copies the `Grammar:` lines of Genki 1 to 23 and Quartet 1 to 3 from the textbook files in `data/levels/` into `known_grammar.txt` (179 points). After that the app does not read the textbook files, and their `Vocabulary:` sections are unused. The sentence prompt never receives textbook vocabulary, because the known set from the deck and `extra_known_words.txt` supply the vocabulary (6.5).
+**Seeding.** `seed_known_grammar.py` runs once. It copies the `Grammar:` lines of Genki 1 to 23 and Quartet 1 to 3 from the textbook files in `data/levels/` into `known_grammar.txt` (179 points). After that the app does not read the textbook files, and their `Vocabulary:` sections are unused. The sentence prompt never receives textbook vocabulary, because the known set from the deck and `extra_known_words.txt` supply the vocabulary (6.5). The seed script copies the grammar lines unchanged, so four repeated points stay in the 179. The loader ignores a leading byte order mark. After seeding, Devonte edits the file by hand.
 
 **Upkeep.** A point missing from the file only restricts the model, which is the safe direction, and the checker gives no signal. Before generating a chapter's words, add that chapter's grammar points.
 
@@ -583,8 +591,8 @@ Tiers 2 and 3 let related words from one chapter support each other's sentences 
 2. Skip particles, auxiliaries, and punctuation by part of speech.
 3. Treat numerals as known. Treat a numeral plus counter as known when the counter is in the user's deck.
 4. Match every remaining word by lemma and reading against the known set plus the target. Multi-word expressions (頭がいっぱい, 風邪をひく) need phrase matching in addition to single-word matching.
-5. When unknown words remain, or the reply fails the structural check (6.9: invalid JSON, a missing field, no span in a sentence, or the target outside the Japanese span), retry and name the unknown words or the problem in the instruction. A structural failure uses one of the `sentence_retries` like any other failed attempt. Network errors keep their own handling (6.14) and use none.
-6. After the maximum number of retries, keep one attempt and flag it in the log, in this order (**Decided 2026-11-30**): the reply with valid structure and the fewest unknown words; if no reply had valid structure, the reply that holds both sentences, has the target expression or an accepted form of it in its Japanese sentence (the forms of the target rules in 6.6 and 6.9, matched anywhere in the sentence, so a malformed or missing highlight does not matter), and has the fewest unknown words, flagged with its structural problem (a card with a highlight problem still works); ties go to the earlier attempt. If no attempt returned a sentence that contains the target, the card is created with Sentence, Sentence Meaning, and Sentence Audio empty, and the step is logged as failed with the reasons of the attempts. The summary lists that card in the "Cards created" group (12.2), and the add-on's sentence action (10, item 8) fills the fields later, so Devonte does not retype the expression, reading, or meaning.
+5. When unknown words remain, or the reply fails the structural check (6.9: invalid JSON, a missing field, or no span in a sentence), retry and name the unknown words or the problem in the instruction. A structural failure uses one of the `sentence_retries` like any other failed attempt. Network errors keep their own handling (6.14) and use none.
+6. After the maximum number of retries, keep one attempt and flag it in the log, in this order (**Decided 2026-12-19**): the reply with valid structure and the fewest unknown words; if no reply had valid structure, the reply that holds both sentences and has the fewest unknown words, flagged with its problem `no_span` (a card with a highlight problem still works); ties go to the earlier attempt. If no attempt returned both sentences (every reply was invalid JSON or lacked a field), the card is created with Sentence, Sentence Meaning, and Sentence Audio empty, and the step is logged as failed with the reasons of the attempts. The summary lists that card in the "Cards created" group (12.2), and the add-on's sentence action (10, item 8) fills the fields later, so Devonte does not retype the expression, reading, or meaning.
 
 Names, compounds, counters, and phrases need rules built through testing (section 14.2). **Decided:** 3 retries after the first attempt, so at most 4 generations per word, as a setting. In testing Sonnet needed at most 2 retries, and Haiku needed 3 once (循環). The number stays at 3 until real runs show otherwise (14.5).
 
@@ -605,7 +613,7 @@ With these rules added in turn, the share of existing sentences that pass rose f
 - **Phrase matching.** A known expression with 2 or 3 content words (particles, auxiliaries, prefixes, and suffixes skipped) is indexed by its sequence of readings. This handles UniDic's lemma variation (つく for 吐く, 付く, and つく). The index is built when the known list changes and runs only on words already flagged unknown: windows of 3 and then 2 content words around the flagged word are looked up, and a match accepts the word. Rescues are logged. Known phrases such as シャワーを浴びる, 人気がある, 背が高い, and うそをつく were wrongly flagged in 6 of 10 test sentences without this rule. Limit: an adverb inserted into a phrase breaks the match, and the cost is one retry. Devonte keeps adding phrases to the deck as units, and adds individually known words to the extra-known words file.
 - **Katakana (Decided 2026-11-29).** A token written wholly in katakana counts as known, unless the word is in `avoid_words.txt` (6.5). Proper nouns were already skipped.
 - **Known gap.** A bare list of single kana (あ、い、う、え、お) is flagged.
-- **Tokenizer versions.** UniDic versions can tokenize a bare kana verb differently (にごす splits as に + ごす on Devonte's machine). The app gives no match for kana input of a kanji word, so にごす is typed as 濁す there, and the target is compared with the written forms of the chosen entry.
+- **Tokenizer versions.** UniDic versions can tokenize a bare kana verb differently (にごす splits as に + ごす on Devonte's machine). The app gives no match for kana input of a kanji word, so にごす is typed as 濁す there. `fugashi` 1.5.2 and `unidic` 1.1.0 are pinned (dictionary 3.1.0+2021-08-31, 775 MB after `python -m unidic download`), and CI restores the dictionary from a cache instead of downloading it on every run.
 
 ### 6.7 Known-set source and empty-set guard (Decided)
 
@@ -623,9 +631,9 @@ The known list holds expressions only (6.5). The recent and batch words (tiers 2
 
 The colored-span method stays. The model wraps the target word in a span in both the Japanese and the English sentence, and the reference code checks only that a span exists in each. Across hundreds of generated cards this has worked with very few misses.
 
-**Target check (Decided).** The rebuild also checks that the Japanese span holds the target. The span passes when it contains the Expression on the card (4.2), or when it shares a written form or reading with a content word of the chosen entry. Any written form of the entry counts (kana or kanji), and the spelling of the Expression is not required, because the same word in another spelling is the same word. In the app the forms come from the chosen JMdict entry. The English span is checked for presence only, since translations do not map one to one.
+**Rejected: a target check on the highlighted span (Decided 2026-12-19).** The design considered checking that the Japanese span holds the target: the span would pass when it contains the Expression on the card (4.2), or when it shares a written form or reading with a content word of the chosen entry. It is not built. The prompt asks the model to wrap the target in the form it takes (6.13), and the reference implementation, which checks only that a span exists, produced very few misses over hundreds of cards, with one wrong highlight on record (6.11). The 6.13 review of about 210 Sonnet sentences lists no wrong Japanese highlight. The test round's version of the check rejected correct sentences (にごす and どうし typed in kana), and each rejection costs a retry. A wrong highlight is fixed by regenerating the card with the add-on's sentence action (10, item 8). A check is added if wrong highlights appear in use.
 
-**Pitch color (Decided).** The model always writes its spans in the type-0 color, and the code sets the final color after generation. One function finds each `color: rgb(...)` inside a span in the Japanese and English sentences and replaces it with the color for the card's pitch type (5.1). The match accepts any spacing in the rgb value, because the reference's exact-string swap fails if the model writes `rgb(177,156,217)`. A reply with no colored span in either sentence, or with the target outside the Japanese span, fails the structural check and goes through the retry loop (6.6). The reference already swaps colors in code for cards loaded from the database. The pitch is resolved before generation, so the type is known when the sentence arrives. The Pitch Formatting Number leaves the prompt and the user message.
+**Pitch color (Decided).** The model always writes its spans in the type-0 color, and the code sets the final color after generation. One function finds each `color: rgb(...)` inside a span in the Japanese and English sentences and replaces it with the color for the card's pitch type (5.1). The match accepts any spacing in the rgb value, because the reference's exact-string swap fails if the model writes `rgb(177,156,217)`. A reply with no colored span in either sentence fails the structural check and goes through the retry loop (6.6). The reference already swaps colors in code for cards loaded from the database. The pitch is resolved before generation, so the type is known when the sentence arrives. The Pitch Formatting Number leaves the prompt and the user message.
 
 **Rejected: a gloss check on the highlighted English span.** The idea was to require the highlighted English words to contain a word from the selected sense's glosses. The English highlight is often a paraphrase (for 格が上がる, "to be promoted to a higher rank", a sentence highlighted "raises his status"), so such a check would reject correct sentences and push the model toward literal wording. Highlight quality is handled in the prompt and through review tags (6.11).
 
@@ -833,7 +841,7 @@ The lookup key is the Expression on the card (4.2). The card keeps its Expressio
 
 The server keeps no session between the calls. The duplicate check ignores the note being regenerated (4.6). The payload shapes are in section 4.4.
 
-**Summary dialog (Decided 2026-11-27).** Before writing, one non-modal dialog per run lists the notes selected, the notes refused with reasons, the notes whose Pitch Accent diagram will be cleared, and the notes whose sentence kept unknown words. The Anki browser stays usable while it is open, and a button beside each group opens those notes in a browser search. On confirm, the add-on runs the final check and the write inside one `CollectionOp`. Anki runs one operation at a time, so nothing else touches the collection between the check and the write. The check re-reads each note and compares the fields the action reads or writes with their contents when the note was first read. A note whose contents differ is skipped and listed as "changed during the run", so edits made while the dialog was open are never overwritten. The comparison replaces a modified-time check, because the time has a precision of one second and also changes when only a tag changes. **Decided 2026-11-30:** the progress window during generation and the summary dialog stay non-modal. After Confirm, the final check and the write run behind an application-modal progress window that blocks the rest of Anki, and the window closes when the write ends, before the log appears. The write uses the progress window that `CollectionOp` shows by default. Anki's source (checked 2026-11-30) sets that window application-modal and shows it after a short delay, about 600 ms unless the call asks for it sooner. Slice 9 verifies that it blocks interaction with the other Anki windows while the changes are applied, and if it does not, an own application-modal dialog replaces it (15, item 27). The build also confirms that the Browse editor has saved a note it has open before the final check reads it. After writing, the add-on shows a log with the groups of section 12 (cards updated, refused, no match found) and a group for notes that failed. **Failed steps (Decided 2026-11-30):** when a step fails for a note (a server error, a timeout, a failed audio call), the add-on leaves the affected fields as they were and lists the note under "Failed" with the step. A failed step never blanks a field that already holds content. A sentence step in which no attempt returns a sentence that contains the target (6.6) counts as a failed step, so the old sentence stays. A kept sentence with a highlight problem is written and listed with the notes whose sentence kept unknown words. Sentence, Sentence Meaning, and Sentence Audio are written together or not at all, so a new sentence never sits beside the old sentence's audio. No per-card preview of the new content is shown, and review happens in Anki. Undo through Edit → Undo is unverified (15, item 27).
+**Summary dialog (Decided 2026-11-27).** Before writing, one non-modal dialog per run lists the notes selected, the notes refused with reasons, the notes whose Pitch Accent diagram will be cleared, and the notes whose sentence kept unknown words. The Anki browser stays usable while it is open, and a button beside each group opens those notes in a browser search. On confirm, the add-on runs the final check and the write inside one `CollectionOp`. Anki runs one operation at a time, so nothing else touches the collection between the check and the write. The check re-reads each note and compares the fields the action reads or writes with their contents when the note was first read. A note whose contents differ is skipped and listed as "changed during the run", so edits made while the dialog was open are never overwritten. The comparison replaces a modified-time check, because the time has a precision of one second and also changes when only a tag changes. **Decided 2026-11-30:** the progress window during generation and the summary dialog stay non-modal. After Confirm, the final check and the write run behind an application-modal progress window that blocks the rest of Anki, and the window closes when the write ends, before the log appears. The write uses the progress window that `CollectionOp` shows by default. Anki's source (checked 2026-11-30) sets that window application-modal and shows it after a short delay, about 600 ms unless the call asks for it sooner. Slice 9 verifies that it blocks interaction with the other Anki windows while the changes are applied, and if it does not, an own application-modal dialog replaces it (15, item 27). The build also confirms that the Browse editor has saved a note it has open before the final check reads it. After writing, the add-on shows a log with the groups of section 12 (cards updated, refused, no match found) and a group for notes that failed. **Failed steps (Decided 2026-11-30):** when a step fails for a note (a server error, a timeout, a failed audio call), the add-on leaves the affected fields as they were and lists the note under "Failed" with the step. A failed step never blanks a field that already holds content. A sentence step in which no attempt returns both sentences (6.6) counts as a failed step, so the old sentence stays. A kept sentence with a highlight problem is written and listed with the notes whose sentence kept unknown words. Sentence, Sentence Meaning, and Sentence Audio are written together or not at all, so a new sentence never sits beside the old sentence's audio. No per-card preview of the new content is shown, and review happens in Anki. Undo through Edit → Undo is unverified (15, item 27).
 
 **Build order (Decided 2026-11-27).** Slice 9 builds the actions in this order, and each one reuses the pieces of the earlier ones.
 1. Skeleton and known-word sync (item 3): config loading, a menu entry, the server-off message, the `is_known` rule from the review log, and the upload. This also runs the check in 15, item 28.
@@ -995,7 +1003,7 @@ The known list for the prompt and the checker is the rows with `is_known` of 1. 
 | japanese, english | The full sentence with its spans. Both are empty when the reply held no sentence. |
 | unknown_words | JSON list of the words the checker rejected. Empty when the attempt passed. "Which words cause the most retries" is a query over this column with SQLite's `json_each`. |
 | kept | 1 for the attempt that went onto the card, 0 for the others. When the retries run out, the kept attempt is chosen by the order in 6.6 (valid structure first, then the fewest unknown words), and its unknown words and problem stay in their columns. A card with no sentence keeps the last attempt, whose `japanese` and `english` are empty, so every created card has one kept row and contributes its target to the window. |
-| problem | Nullable. A short code for a structural failure of the reply: `invalid_json`, `missing_field`, `no_span`, or `target_not_in_highlight`. Empty when the structure passed. |
+| problem | Nullable. A short code for a structural failure of the reply: `invalid_json`, `missing_field`, or `no_span`. Empty when the structure passed. |
 | prompt_version, model, jmdict_version | For comparing results across prompt, model, and dictionary changes. `jmdict_version` holds the version and the dictDate, for example `3.6.2 (2026-11-23)`. |
 | created_at | The window in 6.5 takes the distinct `word` and `reading` pairs of `kept` rows created within the last N days |
 
@@ -1113,12 +1121,12 @@ jido/
 │       ├── settings.py          jido.toml loader (slice 1)
 │       ├── kana.py              hiragana and katakana conversion (slice 1)
 │       ├── lookup/              jmdict, index, matching, readings, ordering,
-│       │                        suffix, kana_fallback, chain (slice 1)
+│       │                        suffix, chain (slice 1)
 │       ├── resolution/          decisions, driver, resolver, duplicates (slice 1);
 │       │                        deck_mirror (not built yet, slice 6)
 │       ├── cards/               furigana, pitch, pitch_diagram, kanji, notes,
 │       │                        card_data (slice 2)
-│       ├── sentences/           grammar, prompt, reply, color (slice 3);
+│       ├── sentences/           grammar, prompt, reply, color, tokens (slice 3);
 │       │                        checker, vocabulary, loop (slice 7)
 │       ├── prompts/             system_prompt.txt (slice 3)
 │       ├── audio/               azure, files, clip_check (slice 4)
@@ -1201,8 +1209,8 @@ The summary has two groups.
 - **Skipped by you:** steps skipped, for example pitch.
 - **Data gap:** a kanji word whose furigana data is missing from the data sets or does not match the chosen reading. Over the full dictionary, of 250,206 written-form and reading pairs, 7,048 return no furigana data (2.8%) and 4,000 return a mismatched reading (1.6%). Pitch is not a data gap: a pitch with no row after all four steps in section 7 always reaches the manual prompt, so it ends as ✎ (entered by you) or – (skipped by you), and 13.1 does not count either as an issue.
 - **Sentence has unknown words:** a sentence kept after the retries ran out (6.6), listed with its unknown words.
-- **Sentence highlight problem:** a sentence kept because no attempt had a valid structure (6.6), listed with its problem (`no colored span` or `target not in highlight`). The card works, and the highlight is the only fault.
-- **No sentence:** every attempt failed to return a sentence that contains the target (6.6). The card has empty Sentence, Sentence Meaning, and Sentence Audio fields and needs the add-on's sentence action (10, item 8).
+- **Sentence highlight problem:** a sentence kept because no attempt had a valid structure (6.6), listed with its problem (`no colored span`). The card works, and the highlight is the only fault.
+- **No sentence:** every attempt failed to return both sentences, through invalid JSON or a missing field (6.6). The card has empty Sentence, Sentence Meaning, and Sentence Audio fields and needs the add-on's sentence action (10, item 8).
 
 Kana-only words count as complete, and furigana is recorded as not applicable in the detailed log only.
 
@@ -1244,7 +1252,7 @@ The header lines show the model, prompt version, JMdict version with its dictDat
 
 One block per word with a line per step, using the marks above. A word with no dictionary match gets one lookup line (`✗ Dictionary lookup (no match found)`) followed by "Remaining steps not run". The furigana step shows `✓ Furigana`, `– Furigana (not applicable)`, `✗ Furigana (no data found)`, or `✗ Furigana (mismatched reading)`. The pitch step shows `✓ Pitch accent`, `✓ Pitch accent (from ごみ箱)` for a value taken from a sibling spelling, which the line names, `✎ Pitch accent (entered manually)`, or `– Pitch accent (no data found, skipped)`. The log records the JMdict version and dictDate.
 
-**Sentence line (Decided).** A sentence that passes on the first attempt shows `✓ Sentence generation`. A sentence that needed retries shows the attempt count and one line per rejected attempt with its unknown words, then the accepted attempt, and any phrase rescue (6.6). When the retries run out, the line is `✗ Sentence generation (kept best of 4 attempts; unknown words: ...)`, followed by the rejections and the attempt that was kept. The rejected sentences stay in the database, and the log file lists only attempts and words. Structural problems show as `invalid JSON`, `missing field`, `no colored span` (a span is missing in either language, 6.9), and `target not in highlight` (6.9). A kept sentence with a structural problem shows `✗ Sentence generation (kept attempt N with a highlight problem: ...)`. When no attempt returned a sentence that contains the target, the line is `✗ Sentence generation (no sentence after 4 attempts: ...)` and the card has empty sentence fields.
+**Sentence line (Decided).** A sentence that passes on the first attempt shows `✓ Sentence generation`. A sentence that needed retries shows the attempt count and one line per rejected attempt with its unknown words, then the accepted attempt, and any phrase rescue (6.6). When the retries run out, the line is `✗ Sentence generation (kept best of 4 attempts; unknown words: ...)`, followed by the rejections and the attempt that was kept. The rejected sentences stay in the database, and the log file lists only attempts and words. Structural problems show as `invalid JSON`, `missing field`, and `no colored span` (a span is missing in either language, 6.9). A kept sentence with a structural problem shows `✗ Sentence generation (kept attempt N with a highlight problem: ...)`. When no attempt returned both sentences, the line is `✗ Sentence generation (no sentence after 4 attempts: ...)` and the card has empty sentence fields.
 
 ```
 3. 目指す: to aim at; to aim for
@@ -1409,8 +1417,8 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
 3. **The grammar file loader, prompt building, reading the first text block of the response, and sentence generation.** Done when:
    - The loader skips `#` lines, and `seed_known_grammar.py` produces the 179 points.
    - The prompt is built with the "Known words" and "Grammar list (closed)" sections and matches prompt v4.
-   - From saved replies (14.6), the code reads the first text block, parses the JSON, checks the span in both sentences, runs the target check (6.9), and sets the final color for each pitch type, including an rgb value written with different spacing.
-   - A reply with invalid JSON, a missing field, no span, or the target outside the highlight fails the structural check with its reason code (6.6, 6.9). Slice 7 tests how these failures use the retries.
+   - From saved replies (14.6), the code reads the first text block, parses the JSON, checks the span in both sentences, and sets the final color for each pitch type, including an rgb value written with different spacing.
+   - A reply with invalid JSON, a missing field or no span fails the structural check with its reason code (6.6, 6.9). Slice 7 tests how these failures use the retries.
    - The hand-run live test returns a reply of the expected shape.
    - Devonte reviews 30 sentences from the app's own prompt, using the Quartet seed words of the v4 runs, with the tags of 6.11. The first-attempt pass rate and the review findings are compared with the v4 results (6.13). The review is one sitting and needs no code.
 4. **Audio**, including retry with backoff on HTTP 429, a test of concurrent speech synthesis, and a check that each clip matches its text. Done when:
@@ -1434,8 +1442,8 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - The checker test set (14.2) passes, with a test for each rule in 6.6 (blanking with ゲーム, phrase matching, auxiliary join, target forms, variants, and `checker_stems.txt`).
    - A katakana word passes as known, a word in `avoid_words.txt` is rejected, and the target word is exempt (6.5).
    - The four sources of allowed vocabulary (6.5) are combined, a `window_days` of 0 gives strict mode, and the recent-words window reads the kept attempts in the log and counts each expression and reading pair once, even when a card was regenerated and has several kept rows.
-   - The retry loop names the unknown words or the structural problem, stops after `sentence_retries` retries, and keeps an attempt in the order of 6.6 (valid structure with the fewest unknown words, then a reply with both sentences, the target in its Japanese sentence, and a flagged problem, then an empty card), with ties going to the earlier attempt. Each of the four outcomes has a test, and each attempt row stores its `problem`.
-   - A fallback sentence must contain the target or an accepted form of it (6.6). One test uses a reply with no span whose sentence holds the target (kept and flagged `no_span`), and one uses a reply whose sentence lacks the target in any form (not kept, so the card gets empty sentence fields).
+   - The retry loop names the unknown words or the structural problem, stops after `sentence_retries` retries, and keeps an attempt in the order of 6.6 (valid structure with the fewest unknown words, then a reply with both sentences and a missing span, then an empty card), with ties going to the earlier attempt. Each of the three outcomes has a test, and each attempt row stores its `problem`.
+   - One test uses a reply with no span (kept and flagged `no_span`), and one uses attempts that are all invalid JSON (the card gets empty sentence fields) (6.6).
    - A run with no known words refuses to start (6.7).
    - The sync endpoint converts each Reading to kana and replaces the snapshot, and the CLI reads the known set from the database.
    - The known-word sync compares readings in hiragana, so the plain-kana reading ゴミばこ matches ごみばこ (6.5).
@@ -1504,7 +1512,7 @@ A throwaway standalone script (`haiku_test.py`, outside the Jido repository), ru
 
 **Haiku quality problems.** Wrong sense (だって), missing particle (向けて), repeated sentence (とも), wrong meaning (天敵, 施す), wide highlight (目指す), translation error (心が折れる), invalid JSON (本年, 攻撃), absent target (のがれる became 逃げる), wrong highlight (そもそも).
 
-**Decisions from the test.** Model Sonnet 5.5 and prompt v3 (6.13), 3 retries (6.6), the checker rules (6.6), the target check (6.9), and the extra-known files (6.5). The test checks vocabulary only. Grammar compliance and teaching value rely on review.
+**Decisions from the test.** Model Sonnet 5.5 and prompt v3 (6.13), 3 retries (6.6), the checker rules (6.6), and the extra-known files (6.5). The test checks vocabulary only. Grammar compliance and teaching value rely on review.
 
 ### 14.6 Test doubles and saved API replies (Decided 2026-11-28)
 
@@ -1532,7 +1540,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 21: 24 items are resolved. 3 are checked during the build (27, 28, 34). 10 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 22: 24 items are resolved. 3 are checked during the build (27, 28, 34). 10 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
@@ -1654,8 +1662,8 @@ result can be reviewed.
   decision-request interface (design doc 4.4).
 - The shared code (`jido.resolution`, later `db`, `audio`, `export`
   and `runlog`) gets no new imports of the Japanese-specific code
-  (`jido.kana` and `jido.lookup`, later also `jido.cards` and the
-  Japanese parts of `jido.sentences`).
+  (`jido.kana` and `jido.lookup`, later also `jido.cards` and
+  `jido.sentences`).
   `tests/unit/test_import_boundary.py` enforces this and lists the
   seven imports that exist today in its allowlist. A new top-level
   package or module under `src/jido` goes into the matching group in
