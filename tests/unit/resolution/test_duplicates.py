@@ -92,13 +92,9 @@ def check(
     [
         (SENSE_1, {1}),
         (SENSE_4, {4}),
-        (f"{SENSE_2} / {SENSE_4}", {2, 4}),
-        (f"{SENSE_4} / {SENSE_2}", {2, 4}),  # order does not matter
-        (f"{SENSE_1} / {SENSE_2} / {SENSE_3}", {1, 2, 3}),
-        (f"{SENSE_1} / {SENSE_1}", {1}),
     ],
 )
-def test_meaning_made_of_senses(
+def test_meaning_equal_to_a_sense_text(
     noboru_senses: tuple[Sense, ...], meaning: str, expected: set[int]
 ) -> None:
     assert senses_in_meaning(meaning, noboru_senses) == frozenset(expected)
@@ -111,14 +107,10 @@ def test_meaning_made_of_senses(
         "to ascend; to go up",  # only part of sense 1
         "to ascend",
         "to ascend; to go up; to climb; to rise",  # more than sense 1
-        f"{SENSE_1}; {SENSE_4}",  # senses joined the old way
-        f"{SENSE_1} / to climb",  # one part is free text
-        f"{SENSE_1} /{SENSE_4}",  # the separator needs both spaces
-        f"{SENSE_1}/{SENSE_4}",
-        f"{SENSE_1} / ",  # an empty part
+        f"{SENSE_1}; {SENSE_4}",  # two sense texts joined by "; "
         "",
         "TO BE PROMOTED",  # exact comparison
-        f" {SENSE_4}",  # a part is not stripped
+        f" {SENSE_4}",  # the Meaning is not stripped here
     ],
 )
 def test_free_text_meaning(
@@ -135,14 +127,11 @@ def test_sense_with_semicolon_inside_a_gloss_reads_as_one_sense() -> None:
     assert senses_in_meaning(
         "dress shirt; button-up; shirt", senses
     ) == frozenset({1})
-    assert senses_in_meaning(
-        "dress shirt; button-up; shirt / undershirt", senses
-    ) == frozenset({1, 2})
     # Splitting on "; " would have broken sense 1 into parts.
     assert senses_in_meaning("dress shirt", senses) is None
 
 
-def test_part_equal_to_two_sense_texts_counts_as_both() -> None:
+def test_meaning_equal_to_two_sense_texts_counts_as_both() -> None:
     senses = [
         made_up_sense(1, ("to open",)),
         made_up_sense(2, ("to open",)),
@@ -253,13 +242,16 @@ def test_partial_sense_text_is_free_text(
     assert check(3, noboru_senses, notes) == [103]
 
 
-def test_existing_card_with_two_senses(
+def test_existing_meaning_of_two_joined_senses_is_free_text(
     noboru_senses: tuple[Sense, ...],
 ) -> None:
-    notes = [deck_note(105, f"{SENSE_2} / {SENSE_4}")]
-    assert check(4, noboru_senses, notes) == [105]
-    assert check(2, noboru_senses, notes) == [105]
-    assert check(1, noboru_senses, notes) == []
+    # Two sense texts joined by " / " equal no sense text, so the
+    # note is free text and meets a new card of any sense.
+    joined = f"{SENSE_2} / {SENSE_4}"
+    assert senses_in_meaning(joined, noboru_senses) is None
+    notes = [deck_note(105, joined)]
+    for sense_number in (1, 2, 3, 4):
+        assert check(sense_number, noboru_senses, notes) == [105]
 
 
 def test_html_escaped_existing_meaning_matches() -> None:
@@ -298,31 +290,6 @@ def test_new_card_with_two_senses_of_the_same_text() -> None:
     ]
     assert check(2, senses, [deck_note(108, "to open")]) == [108]
     assert check(3, senses, [deck_note(108, "to open")]) == []
-
-
-# A made-up entry whose first sense has a gloss with " / " inside it.
-SLASH_SENSES = [
-    made_up_sense(1, ("either / or", "one of two")),
-    made_up_sense(2, ("both",)),
-]
-SLASH_SENSE_1 = "either / or; one of two"
-
-
-def test_new_card_with_a_slash_in_a_gloss() -> None:
-    # The new card's sense comes from its number, so the " / "
-    # inside the gloss is never split.
-    assert check(1, SLASH_SENSES, [deck_note(109, "both")]) == []
-    assert check(2, SLASH_SENSES, [deck_note(109, "both")]) == [109]
-
-
-def test_existing_meaning_with_a_slash_in_a_gloss_is_free_text() -> None:
-    # Only the text of an existing note is stored, so it is split on
-    # " / ": "either" is no sense text, so the note is free text and
-    # raises the prompt for every new card of the word.
-    assert senses_in_meaning(SLASH_SENSE_1, SLASH_SENSES) is None
-    note = deck_note(110, SLASH_SENSE_1)
-    assert check(1, SLASH_SENSES, [note]) == [110]
-    assert check(2, SLASH_SENSES, [note]) == [110]
 
 
 @pytest.mark.parametrize(

@@ -307,7 +307,7 @@ def test_resolve_word_passes_the_regenerating_note(
 
 
 # ---------------------------------------------------------------------
-# HTML and existing notes made from several senses
+# HTML and free-text meanings of existing notes
 # ---------------------------------------------------------------------
 
 
@@ -393,20 +393,22 @@ def test_html_escaped_meaning_matches(made_up: LookupIndexes) -> None:
     assert resolved_of(result).meaning == "lab"
 
 
-@pytest.mark.parametrize(
-    ("sense", "is_duplicate"),
-    [(2, True), (3, True), (5, False)],
-)
-def test_existing_card_made_from_two_senses(
-    indexes: LookupIndexes, sense: int, is_duplicate: bool
+@pytest.mark.parametrize("sense", [2, 3, 5])
+def test_existing_meaning_of_two_joined_senses_is_free_text(
+    indexes: LookupIndexes, sense: int
 ) -> None:
-    lookup = deck((303, "上る", "のぼる", f"{SENSE_2} / {SENSE_3}"))
+    # Two sense texts joined by " / " equal no sense text, so the
+    # Meaning is free text: every sense of the word raises the
+    # prompt, which shows the existing meaning with skip first.
+    joined = f"{SENSE_2} / {SENSE_3}"
+    lookup = deck((303, "上る", "のぼる", joined))
     choices = Choices(entry_id=NOBORU_ID, sense=sense)
-    result = resolve("上る", choices, indexes, lookup)
-    asks_duplicate = (
-        result.decision is not None and result.decision.kind is DUPLICATE
+    decision = decision_of(resolve("上る", choices, indexes, lookup))
+    assert decision.kind is DUPLICATE
+    assert decision.options == (
+        DuplicateOption(303, "上る", "のぼる", joined, this_run=False),
     )
-    assert asks_duplicate is is_duplicate
+    assert decision.extras[0] is Extra.SKIP
 
 
 def test_partial_sense_text_counts_as_free_text(
@@ -680,70 +682,3 @@ def test_duplicate_option_round_trip() -> None:
     option = DuplicateOption(None, "登る", "のぼる", "x", this_run=True)
     assert DuplicateOption.from_dict(option.to_dict()) == option
     assert option.value is None
-
-
-# ---------------------------------------------------------------------
-# A gloss with " / " inside it (made-up entry)
-# ---------------------------------------------------------------------
-
-SLASH_ID = 9300004  # 双択 / そうたく: a gloss "either / or"
-SLASH_SENSE_1 = "either / or; one of two"
-SLASH_SENSE_2 = "both"
-
-
-@pytest.fixture
-def slash_word(tmp_path: Path) -> LookupIndexes:
-    return build(
-        tmp_path,
-        [
-            entry(
-                str(SLASH_ID),
-                ["双択"],
-                ["そうたく"],
-                [sense(["either / or", "one of two"]), sense(["both"])],
-            )
-        ],
-    )
-
-
-def test_sense_with_a_slash_in_a_gloss_resolves(
-    slash_word: LookupIndexes,
-) -> None:
-    result = resolve("双択", Choices(sense=1), slash_word, EMPTY_DECK)
-    resolved = resolved_of(result)
-    assert resolved.meaning == SLASH_SENSE_1
-    assert resolved.sense_number == 1
-
-
-def test_slash_sense_against_another_sense_is_no_duplicate(
-    slash_word: LookupIndexes,
-) -> None:
-    lookup = deck((801, "双択", "そうたく", SLASH_SENSE_2))
-    result = resolve("双択", Choices(sense=1), slash_word, lookup)
-    assert resolved_of(result).sense_number == 1
-
-
-def test_slash_sense_card_meets_the_same_sense_as_free_text(
-    slash_word: LookupIndexes,
-) -> None:
-    # The stored note is split on " / ", so its "either" part is no
-    # sense text: the note is free text and raises the prompt.
-    lookup = deck((802, "双択", "そうたく", SLASH_SENSE_1))
-    result = resolve("双択", Choices(sense=2), slash_word, lookup)
-    decision = decision_of(result)
-    assert decision.kind is DUPLICATE
-    assert decision.option_values() == [802]
-
-
-def test_slash_sense_repeated_in_one_run(slash_word: LookupIndexes) -> None:
-    run_cards = RunCards()
-    first, _ = run("双択", slash_word, [choose(SENSE, 1)], run_cards=run_cards)
-    assert resolved_of(first).meaning == SLASH_SENSE_1
-    second, front_end = run(
-        "双択",
-        slash_word,
-        [choose(SENSE, 1), Answer.skip()],
-        run_cards=run_cards,
-    )
-    assert kinds(front_end) == [SENSE, DUPLICATE]
-    assert second == ResolveResult.skipped(DUPLICATE)

@@ -24,12 +24,6 @@ JsonObject = dict[str, Any]
 # The separator between the glosses of one sense (design doc 5.1).
 GLOSS_SEPARATOR = "; "
 
-# The separator between the senses of a multi-sense card. It replaces
-# "; " between senses (decided in task 10), so a Meaning field can be
-# split back into its senses: no gloss of JMdict 3.6.2 contains " / ",
-# while 871 senses have a gloss that contains "; ".
-SENSE_SEPARATOR = " / "
-
 
 class InvalidChoicesError(ValueError):
     """Choices, or a payload that carries them, do not fit.

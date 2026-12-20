@@ -640,11 +640,14 @@ def test_meaning_match_one_sense(indexes: LookupIndexes) -> None:
     assert result is PARITY.MeaningClass.MATCH
 
 
-def test_meaning_match_two_senses(indexes: LookupIndexes) -> None:
+def test_meaning_of_two_senses_joined_by_slash_is_free_text(
+    indexes: LookupIndexes,
+) -> None:
+    # Two sense texts joined by " / " equal no sense text.
     matches = matches_for("発見", indexes)
     meaning = "discovery; detection / finding"
     result = PARITY.classify_meaning(meaning, matches)
-    assert result is PARITY.MeaningClass.MATCH
+    assert result is PARITY.MeaningClass.FREE_TEXT
 
 
 def test_meaning_match_on_second_of_several_matches(
@@ -661,10 +664,10 @@ def test_meaning_free_text(indexes: LookupIndexes) -> None:
     assert result is PARITY.MeaningClass.FREE_TEXT
 
 
-def test_meaning_with_old_separator_is_free_text(
+def test_meaning_of_two_senses_joined_by_semicolon_is_free_text(
     indexes: LookupIndexes,
 ) -> None:
-    # Senses joined by "; " instead of " / " are not sense texts.
+    # Two sense texts joined by "; " equal no sense text.
     matches = matches_for("発見", indexes)
     meaning = "discovery; detection; finding"
     result = PARITY.classify_meaning(meaning, matches)
@@ -680,16 +683,6 @@ def test_meaning_of_any_returned_match_is_a_match(
     matches = matches_for("人", indexes)
     result = PARITY.classify_meaning("person", matches)
     assert result is PARITY.MeaningClass.MATCH
-
-
-def test_meaning_mixing_senses_of_two_matches_is_free_text(
-    indexes: LookupIndexes,
-) -> None:
-    # Each match is parsed on its own, so senses taken from two
-    # entries resolve for neither.
-    matches = matches_for("人", indexes)
-    result = PARITY.classify_meaning("person / -ian; -ite", matches)
-    assert result is PARITY.MeaningClass.FREE_TEXT
 
 
 def test_meaning_without_matches_is_not_checked() -> None:

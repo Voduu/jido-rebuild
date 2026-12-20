@@ -6,12 +6,11 @@ reading or a different sense makes a new card. The expression and the
 reading are compared exactly. The sense is compared through the
 Meaning field:
 
-- A Meaning made of JMdict senses is split on SENSE_SEPARATOR, and
-  each part that equals the full text of a sense of the chosen entry
-  (its glosses joined by "; ") is that sense.
-- A Meaning with any other part is free text. The check cannot tell
-  which sense it holds, so an expression and reading match always
-  raises the prompt, and the user decides.
+- A Meaning that equals the full text of a sense of the chosen
+  entry (its glosses joined by "; ") is that sense.
+- Any other Meaning is free text. The check cannot tell which sense
+  it holds, so an expression and reading match always raises the
+  prompt, and the user decides.
 
 The notes come from a DeckLookup: the deck mirror (slice 6; a stub in
 the tests until then) and the cards made earlier in this run.
@@ -25,7 +24,6 @@ from typing import Protocol
 from ..lookup.jmdict import Sense
 from .decisions import (
     GLOSS_SEPARATOR,
-    SENSE_SEPARATOR,
     Resolved,
 )
 
@@ -160,10 +158,9 @@ def find_duplicates(
     A note is a duplicate when its Meaning holds the new card's
     sense, or when its Meaning is free text.
 
-    The new card's sense comes from its number, not from its Meaning
-    text, so a gloss that contains SENSE_SEPARATOR does not break the
-    check. An existing note keeps only its text, so its Meaning is
-    still split on SENSE_SEPARATOR.
+    The new card's sense comes from its number. An existing note
+    keeps only its Meaning text, which senses_in_meaning compares
+    with the sense texts.
     """
     candidates = [
         note
@@ -241,21 +238,18 @@ def stored_meaning(note: ExistingNote) -> str:
 def senses_in_meaning(
     meaning: str, entry_senses: Sequence[Sense]
 ) -> SenseNumberSet | None:
-    """Return the senses a Meaning is made of, or None for free text.
+    """Return the senses a Meaning holds, or None for free text.
 
-    The Meaning is split on SENSE_SEPARATOR, and each part must equal
-    the full text of a sense of the entry. A part equal to the text
-    of several senses counts as each of them. One part that is not a
-    sense text makes the whole Meaning free text.
+    The whole Meaning is compared with the full text of each sense of
+    the entry (its glosses joined by GLOSS_SEPARATOR). A Meaning equal
+    to the text of several senses counts as each of them. A Meaning
+    that equals no sense text is free text.
     """
-    numbers_by_text: dict[str, set[int]] = {}
-    for sense in entry_senses:
-        text = GLOSS_SEPARATOR.join(sense.glosses)
-        numbers_by_text.setdefault(text, set()).add(sense.number)
-    found: set[int] = set()
-    for part in meaning.split(SENSE_SEPARATOR):
-        numbers = numbers_by_text.get(part)
-        if numbers is None:
-            return None
-        found.update(numbers)
-    return frozenset(found)
+    found = frozenset(
+        sense.number
+        for sense in entry_senses
+        if GLOSS_SEPARATOR.join(sense.glosses) == meaning
+    )
+    if not found:
+        return None
+    return found
