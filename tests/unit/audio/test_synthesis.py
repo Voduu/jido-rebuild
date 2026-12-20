@@ -1,15 +1,31 @@
 """Tests for the Azure speech synthesis wrapper (8).
 
-No test reaches Azure and no test sleeps. A fake synthesizer hands
-out prepared results that look like the SDK's: the same attribute
-names, and reason values from the real enums. A fake sleep records
-each wait instead of waiting.
+No test reaches Azure and no test sleeps. The fakes come from
+tests/support/fake_speech.py: a fake synthesizer hands out prepared
+results that look like the SDK's, and a fake sleep records each wait
+instead of waiting.
 """
 
-from dataclasses import FrozenInstanceError, dataclass, field
+from dataclasses import FrozenInstanceError
 
 import azure.cognitiveservices.speech as speechsdk
 import pytest
+from support.fake_speech import (
+    CANCEL_ERROR,
+    CANCELED,
+    CLIP,
+    RATE_LIMIT_TEXT,
+    SERVICE_TIMEOUT,
+    TIMEOUT_TEXT,
+    FakeCancellationDetails,
+    FakeFuture,
+    FakeResult,
+    FakeSleep,
+    FakeSynthesizer,
+    rate_limited,
+    success,
+    timed_out,
+)
 
 from jido.audio.synthesis import (
     BACKOFF_FACTOR,
@@ -19,88 +35,11 @@ from jido.audio.synthesis import (
     synthesize,
 )
 
-COMPLETED = speechsdk.ResultReason.SynthesizingAudioCompleted
-CANCELED = speechsdk.ResultReason.Canceled
-CANCEL_ERROR = speechsdk.CancellationReason.Error
-TOO_MANY_REQUESTS = speechsdk.CancellationErrorCode.TooManyRequests
-SERVICE_TIMEOUT = speechsdk.CancellationErrorCode.ServiceTimeout
-
-CLIP = b"ID3\x04\x00fake mp3 bytes\xff\xfb"
 TEXT = "晩ご飯を食べたいです。"
-RATE_LIMIT_TEXT = "Error, TooManyRequests: Too many requests"
-TIMEOUT_TEXT = "Error, ServiceTimeout: Timeout while synthesizing"
 
 DUMMY_KEY = "dummy-key-for-tests"
 DUMMY_ENDPOINT = "https://example.invalid/"
 VOICE = "ja-JP-NanamiNeural"
-
-
-# ---------------------------------------------------------------------
-# Fakes
-# ---------------------------------------------------------------------
-
-
-@dataclass
-class FakeCancellationDetails:
-    reason: speechsdk.CancellationReason
-    error_code: speechsdk.CancellationErrorCode
-    error_details: str
-
-
-@dataclass
-class FakeResult:
-    reason: speechsdk.ResultReason
-    audio_data: bytes = b""
-    cancellation_details: FakeCancellationDetails | None = None
-
-
-@dataclass
-class FakeFuture:
-    result: FakeResult | Exception
-
-    def get(self) -> FakeResult:
-        if isinstance(self.result, Exception):
-            raise self.result
-        return self.result
-
-
-@dataclass
-class FakeSynthesizer:
-    """Returns the prepared results in order, one per call."""
-
-    results: list[FakeResult | Exception]
-    texts: list[str] = field(default_factory=list)
-
-    def speak_text_async(self, text: str) -> FakeFuture:
-        self.texts.append(text)
-        return FakeFuture(self.results[len(self.texts) - 1])
-
-
-@dataclass
-class FakeSleep:
-    waits: list[float] = field(default_factory=list)
-
-    def __call__(self, seconds: float) -> None:
-        self.waits.append(seconds)
-
-
-def success(audio: bytes = CLIP) -> FakeResult:
-    return FakeResult(reason=COMPLETED, audio_data=audio)
-
-
-def rate_limited() -> FakeResult:
-    # The shape of a 429: a canceled result with TooManyRequests.
-    details = FakeCancellationDetails(
-        CANCEL_ERROR, TOO_MANY_REQUESTS, "Too many requests"
-    )
-    return FakeResult(reason=CANCELED, cancellation_details=details)
-
-
-def timed_out() -> FakeResult:
-    details = FakeCancellationDetails(
-        CANCEL_ERROR, SERVICE_TIMEOUT, "Timeout while synthesizing"
-    )
-    return FakeResult(reason=CANCELED, cancellation_details=details)
 
 
 def run(
