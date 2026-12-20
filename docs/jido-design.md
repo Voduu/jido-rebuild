@@ -27,7 +27,7 @@ Dated 2026-12-20.
 - The keep order in 6.6 item 6 has three outcomes: the reply with valid structure and the fewest unknown words, then a reply with both sentences and a missing span, then an empty card.
 - Tokenizer setup (6.6): `fugashi` 1.5.2 and `unidic` 1.1.0 are pinned (dictionary 3.1.0+2021-08-31, 775 MB after `python -m unidic download`), and CI restores the dictionary from a cache.
 - `jido.sentences` is classified as Japanese-specific code (11.10, Appendix A).
-- The grammar file (6.2): the seed script copies the grammar lines unchanged, so four repeated points stay in the 179, the loader ignores a leading byte order mark, and Devonte edits the file by hand afterward.
+- The grammar file (6.2): the seed script copies the grammar lines unchanged, so one repeated point (`～ましょう (let's...)`) stays in the 179, the loader ignores a leading byte order mark, and Devonte edits the file by hand afterward.
 
 ## Changes in Draft 21
 
@@ -535,7 +535,7 @@ The prompt receives the grammar points Devonte knows from one hand-edited text f
 
 The app has no study-level prompt, no study position setting, no textbook catalog, and no textbook import format. The reference's JLPT mode and study-system prompt are dropped, since the app has one user. A study source other than textbooks later means editing the file.
 
-**Seeding.** `seed_known_grammar.py` runs once. It copies the `Grammar:` lines of Genki 1 to 23 and Quartet 1 to 3 from the textbook files in `data/levels/` into `known_grammar.txt` (179 points). After that the app does not read the textbook files, and their `Vocabulary:` sections are unused. The sentence prompt never receives textbook vocabulary, because the known set from the deck and `extra_known_words.txt` supply the vocabulary (6.5). The seed script copies the grammar lines unchanged, so four repeated points stay in the 179. The loader ignores a leading byte order mark. After seeding, Devonte edits the file by hand.
+**Seeding.** `seed_known_grammar.py` runs once. It copies the `Grammar:` lines of Genki 1 to 23 and Quartet 1 to 3 from the textbook files in `data/levels/` into `known_grammar.txt` (179 points). After that the app does not read the textbook files, and their `Vocabulary:` sections are unused. The sentence prompt never receives textbook vocabulary, because the known set from the deck and `extra_known_words.txt` supply the vocabulary (6.5). The seed script copies the grammar lines unchanged, so the 179 lines hold 178 distinct points: `～ましょう (let's...)` appears twice. Nine other points, such as `～から` and `～ている`, appear on two lines with different glosses. For `～のに` and `～ことにする`, one of the two lines has no gloss. The loader ignores a leading byte order mark. After seeding, Devonte edits the file by hand.
 
 **Upkeep.** A point missing from the file only restricts the model, which is the safe direction, and the checker gives no signal. Before generating a chapter's words, add that chapter's grammar points.
 
@@ -1463,7 +1463,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - Pitch Type is derived from the downstep number and the mora count (types 1 to 4), and the SVG matches the reference's output or each difference is explained. The explained differences are the HTML escaping of the reading, a leading small kana counted as its own mora, and a mora with two small kana. The comparison with the deck, which compares the new output with the fields stored on the notes, shows what the stored fields hold: of the 1,818 notes with pitch data, Pitch Type matches for 1,707 and differs for 111, and the SVG matches for 1,713 and differs for 105. The differences come from stored data.
 3. **The grammar file loader, prompt building, reading the first text block of the response, and sentence generation.** Done when:
    - The loader skips `#` lines, and `seed_known_grammar.py` produces the 179 points.
-   - The prompt is built with the "Known words" and "Grammar list (closed)" sections and matches prompt v4.
+   - The prompt is built with the "Known words" and "Grammar list (closed)" sections and matches prompt v5 (accepted 2026-12-20, 6.13).
    - From saved replies (14.6), the code reads the first text block, parses the JSON, checks the span in both sentences, and sets the final color for each pitch type, including an rgb value written with different spacing.
    - A reply with invalid JSON, a missing field or no span fails the structural check with its reason code (6.6, 6.9). Slice 7 tests how these failures use the retries.
    - The hand-run live test returns a reply of the expected shape.
