@@ -22,7 +22,7 @@ PROBLEM_INVALID_JSON = "invalid_json"
 PROBLEM_MISSING_FIELD = "missing_field"
 PROBLEM_NO_SPAN = "no_span"
 
-# The keys of the reply object, as prompt v4 asks for them.
+# The keys of the reply object, as prompt v5 asks for them.
 JAPANESE_KEY = "japanese"
 ENGLISH_KEY = "english"
 
