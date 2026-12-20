@@ -3,8 +3,12 @@
 Every audio file is named `jido-` plus the SHA-1 hex digest of its
 key plus `.mp3`. The expression key is the raw Expression, an
 underscore and the reading; the sentence key is the cleaned
-sentence. Both keys match the reference, so the names of existing
-audio files stay valid.
+sentence. The expression key matches the reference, so existing
+expression audio files keep their names. The sentence name matches
+the reference except for a sentence that contains an HTML entity,
+because `clean_sentence` unescapes entities after it strips tags.
+That order, tags first and entities second, keeps an escaped tag
+such as `&lt;b&gt;` as the literal characters `<b>`.
 """
 
 import hashlib
@@ -18,9 +22,10 @@ KEY_ENCODING = "utf-8"
 # Joins the Expression and the reading in the expression key.
 EXPRESSION_KEY_SEPARATOR = "_"
 
-# The reference's tag pattern, kept as it is so sentence names stay
-# equal. Without DOTALL, "." does not match a newline, so a tag that
-# spans lines is left in place.
+# The reference's tag pattern, kept as it is so a sentence without an
+# HTML entity gets the same name as in the reference. Without DOTALL,
+# "." does not match a newline, so a tag that spans lines is left in
+# place.
 TAG_PATTERN = re.compile(r"<.*?>")
 
 
