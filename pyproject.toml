@@ -7,7 +7,10 @@ name = "jido"
 version = "0.1.0"
 description = "Generates Anki Japanese vocabulary cards."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "fugashi==1.5.2",
+    "unidic==1.1.0",
+]
 
 [project.optional-dependencies]
 dev = [

@@ -37,11 +37,14 @@ ROOT_PACKAGE = "jido"
 # a name in more than one.
 
 # The Japanese-specific modules; each name covers its submodules.
-# A later slice appends the Japanese parts of jido.sentences.
 JAPANESE_SPECIFIC = (
     "jido.kana",
     "jido.lookup",
     "jido.cards",
+    # Sentence generation is built for the Japanese prompt and the
+    # Japanese tokenizer (tokens.py imports jido.kana), so the whole
+    # package is Japanese-specific.
+    "jido.sentences",
 )
 
 # The packages that must stay language-neutral. Each is scanned,
@@ -55,10 +58,6 @@ CORE_PACKAGES = (
     # The settings loader reads jido.toml. It is shared code, so it
     # must not import Japanese-specific modules.
     "jido.settings",
-    # The grammar file loader (slice 3) is language-neutral, so the
-    # package is scanned. Its Japanese parts, once built, are split
-    # off into JAPANESE_SPECIFIC or the allowlist.
-    "jido.sentences",
 )
 
 # Not scanned: these wire the pieces together, so they may import

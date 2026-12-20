@@ -25,6 +25,23 @@ jobs:
       - name: Install the package and the dev tools
         run: pip install -e ".[dev]"
 
+      # The UniDic dictionary (about 775 MB) is not part of the unidic
+      # package; it is downloaded once and then restored from the cache.
+      - name: Find the UniDic dictionary folder
+        id: unidic
+        run: echo "dicdir=$(python -c 'import unidic; print(unidic.DICDIR)')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the UniDic dictionary
+        id: unidic-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.unidic.outputs.dicdir }}
+          key: unidic-3.1.0+2021-08-31-${{ runner.os }}
+
+      - name: Download the UniDic dictionary
+        if: steps.unidic-cache.outputs.cache-hit != 'true'
+        run: python -m unidic download
+
       - name: Lint
         run: ruff check
 

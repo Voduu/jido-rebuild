@@ -60,8 +60,8 @@ result can be reviewed.
   decision-request interface (design doc 4.4).
 - The shared code (`jido.resolution`, later `db`, `audio`, `export`
   and `runlog`) gets no new imports of the Japanese-specific code
-  (`jido.kana` and `jido.lookup`, later also `jido.cards` and the
-  Japanese parts of `jido.sentences`).
+  (`jido.kana` and `jido.lookup`, later also `jido.cards` and
+  `jido.sentences`).
   `tests/unit/test_import_boundary.py` enforces this and lists the
   seven imports that exist today in its allowlist. A new top-level
   package or module under `src/jido` goes into the matching group in
