@@ -55,6 +55,10 @@ CORE_PACKAGES = (
     # The settings loader reads jido.toml. It is shared code, so it
     # must not import Japanese-specific modules.
     "jido.settings",
+    # The grammar file loader (slice 3) is language-neutral, so the
+    # package is scanned. Its Japanese parts, once built, are split
+    # off into JAPANESE_SPECIFIC or the allowlist.
+    "jido.sentences",
 )
 
 # Not scanned: these wire the pieces together, so they may import
@@ -75,11 +79,7 @@ OTHER_MODULES = (
 # yet. A name listed here may be missing. Once it exists,
 # test_every_top_level_name_is_classified fails until the name is
 # removed from this list; the package is scanned either way.
-# jido.sentences has no group yet (its Japanese parts are split off
-# in slice 3 or 7), so when it lands it fails as unclassified until
-# that is decided.
 NOT_YET_BUILT = (
-    "jido.sentences",  # slices 3 and 7
     "jido.prompts",  # slice 3
     "jido.audio",  # slice 4
     "jido.export",  # slice 5
@@ -893,8 +893,8 @@ def test_name_in_one_group_and_not_yet_built_passes(
 
 def test_real_not_yet_built_names_also_have_a_group() -> None:
     # The real lists rely on the same rule: every NOT_YET_BUILT name
-    # except jido.sentences is in a group as well.
-    assert set(NOT_YET_BUILT) - set(CLASSIFIED) == {"jido.sentences"}
+    # is in a group as well.
+    assert set(NOT_YET_BUILT) - set(CLASSIFIED) == set()
 
 
 # ---------------------------------------------------------------------
