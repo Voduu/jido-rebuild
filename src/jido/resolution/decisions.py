@@ -265,7 +265,9 @@ CHOICES_KEYS = frozenset(
 
 # The keys Resolved.to_dict() writes. from_dict() refuses any other
 # key, as for CHOICES_KEYS: the add-on sends the object back, and a
-# key it should not hold (the removed "own_meaning") is an error.
+# key it should not hold is an error. Keys an older payload held
+# ("own_meaning", "sentence_meaning", "sense_numbers") are refused
+# like any other unknown key.
 RESOLVED_KEYS = frozenset(
     {
         "user_input",

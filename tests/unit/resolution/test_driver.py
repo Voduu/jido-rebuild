@@ -687,7 +687,6 @@ def test_check_answer_accepts_valid_answers(
             choose(READING, "カナ"),
             "reading 'カナ' is not among",
         ),
-        # Repeated sense numbers.
         # Values of the wrong type. True equals 1, so it would
         # otherwise pass as option 1.
         (entry_decision(1, 2), choose(ENTRY, True), "must be a number"),

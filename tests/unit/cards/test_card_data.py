@@ -1195,9 +1195,11 @@ def test_already_escaped_meaning_is_escaped_again(
     assert with_meaning(sources, "R&amp;D").meaning == "R&amp;amp;D"
 
 
-def test_user_entered_meaning_with_ampersand(sources: CardSources) -> None:
-    # A meaning typed by the user travels in Resolved.meaning as text
-    # (design doc 4.4) and gets the same escaping.
+def test_meaning_of_several_glosses_with_ampersand(
+    sources: CardSources,
+) -> None:
+    # A meaning of several glosses joined by "; " is escaped as a
+    # whole; the separator is left as it is.
     typed = "salt & pepper; to season"
     assert with_meaning(sources, typed).meaning == (
         "salt &amp; pepper; to season"
@@ -1205,7 +1207,8 @@ def test_user_entered_meaning_with_ampersand(sources: CardSources) -> None:
 
 
 def test_meaning_separators_are_kept(sources: CardSources) -> None:
-    # "; " between glosses and " / " between senses (task 10).
+    # meaning_field escapes only &, < and >, so "; " and " / " pass
+    # through unchanged.
     meaning = "to open; to undo / to bloom"
     assert with_meaning(sources, meaning).meaning == meaning
 

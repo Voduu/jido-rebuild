@@ -340,9 +340,9 @@ def expression_field(user_input: str) -> str:
 def meaning_field(meaning: str) -> str:
     """Return the Meaning field for a resolved meaning.
 
-    The glosses and a meaning the user typed come from outside the
+    The glosses of the chosen sense come from JMdict, outside the
     program, so &, < and > are escaped (design doc 5.1); quote
-    marks stay as typed.
+    marks stay as they are.
     """
     return html.escape(meaning, quote=False)
 
