@@ -654,7 +654,7 @@ The colored-span method stays. The model wraps the target word in a span in both
 - Style examples in the prompt, so sentences read like the textbooks' example sentences.
 - Moving the grammar-scope check to the end of the prompt.
 - A stated vocabulary rule: done in v3 (6.13).
-- A line that allows katakana loanwords: decided 2026-11-29 (6.5), written and tested in slice 3.
+- A line that allows katakana loanwords: decided 2026-11-29 (6.5), written and tested in slice 3 (prompt v5, 6.13).
 - A line saying the learner hears the sentence without seeing it (Card 2) and must work out the target from context. Tested as a v6 test line and rejected 2026-12-20 (6.13).
 - A line requiring a reason or result clause to connect logically (the 誇り sentence). Not added, because Devonte did not mind that sentence. Add it if the problem recurs.
 - A line for fixed patterns that need a particle (兄とともに). Not added. Add it if the problem recurs.
@@ -680,9 +680,9 @@ Open for the rewrite: whether the one-sense input (6.13) is enough for the sense
 
 A first test before the real prompt: a different model wrote one sentence for each of 28 words from Quartet chapter 4, and the prototype checker verified them. 27 of 28 passed on the first attempt (96%), and the one failure (生活費) passed on the second retry. The test used no real prompt, so it supports only the design of the loop. The real measurements are in 14.5.
 
-### 6.13 Model, prompts v3 and v4, and sentence review (Decided 2026-11-26, v4 accepted 2026-11-27)
+### 6.13 Model, prompts v3 to v5, sentence review, and cost (Decided 2026-11-26, v4 accepted 2026-11-27)
 
-**Model (Decided).** `claude-sonnet-5-5`. Its first-attempt pass rate on the vocabulary check was about 98%, against 67 to 71% for Haiku on the same words, and Haiku's sentences had more quality problems (14.5). Sonnet returns a thinking block before the text block, so the code reads the first block of type text, and thinking tokens count against `max_tokens` (the tests used 4,000). Cost per card was not measured, and Devonte does not weigh it.
+**Model (Decided).** `claude-sonnet-5-5`. Its first-attempt pass rate on the vocabulary check was about 98%, against 67 to 71% for Haiku on the same words, and Haiku's sentences had more quality problems (14.5). Sonnet returns a thinking block before the text block, so the code reads the first block of type text, and thinking tokens count against `max_tokens` (the tests used 4,000). Cost per card was not measured, and Devonte does not weigh it (as of 2026-11-27). Costs were measured on 2026-12-20 (Model and cost, below), and Devonte weighs them.
 
 **Prompt v3 (Decided as the working prompt).** The reference `system_prompt.txt` with these changes:
 1. A vocabulary and grammar scope section that names the Known words list and the Grammar list. Words outside the known list are not allowed, except particles, auxiliaries, numerals, names, and conjugated forms of listed words.
@@ -1566,7 +1566,7 @@ A throwaway standalone script (`haiku_test.py`, outside the Jido repository), ru
 
 Tests do not call Anthropic or Azure. A real call costs money, takes seconds, and returns a different sentence each time, so a test could not check for a fixed result. Tests replay saved replies.
 
-- **Anthropic.** A short script calls the API once per case and saves each reply as a text file in `tests/fixtures`. The cases: a sentence that passes the vocabulary check on the first attempt, a sentence with unknown words (for the retry loop), a reply with no `<span`, and a reply that is not valid JSON.
+- **Anthropic.** A short script calls the API and saves the replies as text files in `tests/fixtures`. Three replies are saved: a sentence that passes (`reply_ok.json`), a reply with no `<span` (`reply_no_span.json`), and a reply that is not valid JSON (`reply_invalid_json.json`). A sentence with unknown words (for the retry loop) is added in slice 7, when the retry loop is built.
 - **Azure.** A small saved mp3 for each case, and a simulated HTTP 429 reply for the retry with backoff (8). The test does not play the audio. A fake Azure returns the saved file's bytes in place of a real recording, and the test checks the code's behavior: a file appears under the right `jido-` name, the Audio field holds `[sound:jido-....mp3]`, and after the last retry a failure leaves the field empty and logs the step as failed. The clip-length test (8) uses a real saved clip with a known length.
 - **Dictionary.** The pinned JMdict extract (4.5).
 - **Fake clients.** The code receives the Anthropic and Azure clients as parameters, so a test passes a fake client that returns the saved file.
