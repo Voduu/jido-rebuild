@@ -80,7 +80,6 @@ OTHER_MODULES = (
 # test_every_top_level_name_is_classified fails until the name is
 # removed from this list; the package is scanned either way.
 NOT_YET_BUILT = (
-    "jido.prompts",  # slice 3
     "jido.audio",  # slice 4
     "jido.export",  # slice 5
     "jido.templates",  # slice 5
