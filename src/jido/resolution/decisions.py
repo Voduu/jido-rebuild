@@ -21,7 +21,8 @@ from typing import Any
 
 JsonObject = dict[str, Any]
 
-# A sense choice is one or more sense numbers.
+# The sense numbers of a resolved word, as Resolved and the
+# duplicate check hold them.
 SenseNumbers = tuple[int, ...]
 
 # The separator between the glosses of one sense (design doc 5.1).
@@ -136,7 +137,7 @@ class Choices:
     made automatically (one entry, one reading, one sense) is worked
     out again on every call, so it never appears here.
 
-    The sense choice is `senses`: one or more sense numbers.
+    The sense choice is `sense`: one sense number.
     `duplicate` holds "continue" once the user chose to make the card
     despite a duplicate. `downstep` holds the downstep the user
     entered at the pitch prompt, or PitchChoice.SKIP when the user
@@ -147,7 +148,7 @@ class Choices:
 
     entry_id: int | None = None
     reading: str | None = None
-    senses: SenseNumbers | None = None
+    sense: int | None = None
     duplicate: DuplicateChoice | None = None
     downstep: DownstepChoice | None = None
     skipped_at: DecisionKind | None = None
@@ -159,7 +160,7 @@ class Choices:
         if kind is DecisionKind.READING:
             return self.reading
         if kind is DecisionKind.SENSE:
-            return self.senses
+            return self.sense
         if kind is DecisionKind.DUPLICATE:
             return self.duplicate
         if kind is DecisionKind.PITCH:
@@ -182,7 +183,7 @@ class Choices:
         if kind is DecisionKind.READING:
             return replace(self, reading=None)
         if kind is DecisionKind.SENSE:
-            return replace(self, senses=None)
+            return replace(self, sense=None)
         if kind is DecisionKind.DUPLICATE:
             return replace(self, duplicate=None)
         if kind is DecisionKind.PITCH:
@@ -200,8 +201,8 @@ class Choices:
             result["entry_id"] = self.entry_id
         if self.reading is not None:
             result["reading"] = self.reading
-        if self.senses is not None:
-            result["senses"] = list(self.senses)
+        if self.sense is not None:
+            result["sense"] = self.sense
         if self.duplicate is not None:
             result["duplicate"] = self.duplicate.value
         if self.downstep is not None:
@@ -226,7 +227,7 @@ class Choices:
         return cls(
             entry_id=optional_number(data, "entry_id"),
             reading=optional_text(data, "reading"),
-            senses=optional_numbers(data, "senses"),
+            sense=optional_number(data, "sense"),
             duplicate=optional_member(data, "duplicate", DuplicateChoice),
             downstep=optional_downstep(data, "downstep"),
             skipped_at=optional_member(data, "skipped_at", DecisionKind),
@@ -248,13 +249,13 @@ def unknown_kind_error(kind: DecisionKind) -> ValueError:
 
 
 # The keys Choices.to_dict() can write. from_dict() refuses any other
-# key, so a misspelled choice ("sense" for "senses") is an error
+# key, so a misspelled choice ("senses" for "sense") is an error
 # instead of a choice that is silently lost.
 CHOICES_KEYS = frozenset(
     {
         "entry_id",
         "reading",
-        "senses",
+        "sense",
         "duplicate",
         "downstep",
         "skipped_at",
@@ -595,8 +596,8 @@ OPTION_TYPE_FOR_KIND: dict[DecisionKind, type[Option]] = {
 }
 
 # The value a `suggested` field can hold: an entry id or a sense
-# number, a reading, or several sense numbers.
-Suggestion = int | str | SenseNumbers
+# number, or a reading.
+Suggestion = int | str
 
 
 # ---------------------------------------------------------------------
@@ -614,7 +615,6 @@ class Decision:
 
     kind: DecisionKind
     options: tuple[Option, ...]
-    allow_multiple: bool
     extras: tuple[Extra, ...]
     suggested: Suggestion | None = None
 
@@ -627,11 +627,10 @@ class Decision:
         result: JsonObject = {
             "kind": self.kind.value,
             "options": [option.to_dict() for option in self.options],
-            "allow_multiple": self.allow_multiple,
             "extras": [extra.value for extra in self.extras],
         }
         if self.suggested is not None:
-            result["suggested"] = suggestion_to_json(self.suggested)
+            result["suggested"] = self.suggested
         return result
 
     @classmethod
@@ -645,7 +644,6 @@ class Decision:
             options=tuple(
                 option_type.from_dict(option) for option in data["options"]
             ),
-            allow_multiple=data["allow_multiple"],
             extras=tuple(Extra(extra) for extra in data["extras"]),
             suggested=(
                 None if suggested is None else suggestion_from_json(suggested)
@@ -653,30 +651,16 @@ class Decision:
         )
 
 
-def suggestion_to_json(suggested: Suggestion) -> object:
-    """Return a suggestion as JSON: a tuple becomes a list."""
-    if isinstance(suggested, tuple):
-        return list(suggested)
-    return suggested
-
-
 def suggestion_from_json(suggested: object) -> Suggestion:
-    """Return a suggestion read from JSON: a list becomes a tuple.
+    """Return a suggestion read from JSON.
 
-    A suggestion is a number (not a boolean, which would read as 1),
-    a text, or a list of numbers. Anything else raises
-    InvalidChoicesError.
+    A suggestion is a number (not a boolean, which would read as 1)
+    or a text. Anything else raises InvalidChoicesError.
     """
-    if isinstance(suggested, list):
-        for item in suggested:
-            if not is_number(item):
-                message = f"a suggestion list must hold numbers, not {item!r}"
-                raise InvalidChoicesError(message)
-        return tuple(suggested)
     is_bool = isinstance(suggested, bool)
     if not is_bool and isinstance(suggested, (int, str)):
         return suggested
-    message = f"a suggestion must be a number, a text or a list: {suggested!r}"
+    message = f"a suggestion must be a number or a text: {suggested!r}"
     raise InvalidChoicesError(message)
 
 

@@ -28,16 +28,15 @@ from .decisions import (
     PitchChoice,
     PitchOption,
     ResolveResult,
-    SenseNumbers,
     Status,
     is_number,
 )
 from .duplicates import DeckLookup, RunCards, combine_lookups
 from .resolver import PitchCheck, go_back, resolve
 
-# The value of a choice: an entry id or a downstep, a reading, or the
-# sense numbers of the sense decision.
-AnswerValue = int | str | SenseNumbers
+# The value of a choice: an entry id, a sense number or a downstep,
+# or a reading.
+AnswerValue = int | str
 
 
 class AnswerAction(Enum):
@@ -66,8 +65,7 @@ class Answer:
     """One answer to a decision.
 
     Build one with the class methods. A choice carries the decision
-    kind it answers and the chosen value (for the sense decision, a
-    tuple of sense numbers).
+    kind it answers and the chosen value.
     """
 
     action: AnswerAction
@@ -212,8 +210,8 @@ def store_choice(
         assert isinstance(value, str)
         return replace(choices, reading=value)
     if decision.kind is DecisionKind.SENSE:
-        assert isinstance(value, tuple)
-        return replace(choices, senses=value)
+        assert isinstance(value, int)
+        return replace(choices, sense=value)
     if decision.kind is DecisionKind.ENTRY:
         assert isinstance(value, int)
         return replace(choices, entry_id=value)
@@ -276,8 +274,6 @@ def choice_problem(decision: Decision, answer: Answer) -> str | None:
             f"a {kind_name!r} answer was given, but the decision is "
             f"{decision.kind.value!r}"
         )
-    if decision.kind is DecisionKind.SENSE:
-        return sense_numbers_problem(decision, answer.value)
     if decision.kind is DecisionKind.PITCH:
         return downstep_problem(decision, answer.value)
     type_reason = value_type_problem(decision.kind, answer.value)
@@ -291,8 +287,8 @@ def value_type_problem(
 ) -> str | None:
     """Return why a single value has the wrong type, or None.
 
-    The reading decision takes a text; the entry decision takes a
-    number, never a boolean (True equals 1).
+    The reading decision takes a text; the entry and sense decisions
+    take a number, never a boolean (True equals 1).
     """
     if kind is DecisionKind.READING:
         if not isinstance(value, str):
@@ -300,30 +296,6 @@ def value_type_problem(
         return None
     if not is_number(value):
         return f"the answer must be a number, not {value!r}"
-    return None
-
-
-def sense_numbers_problem(
-    decision: Decision, value: AnswerValue | None
-) -> str | None:
-    """Return why the sense numbers cannot be chosen, or None.
-
-    The value is a tuple of one or more numbers that do not repeat,
-    and each is among the offered senses.
-    """
-    if not isinstance(value, tuple):
-        return f"the answer must be a tuple of numbers, not {value!r}"
-    if not value:
-        return "the sense choice holds no sense number"
-    for number in value:
-        if not is_number(number):
-            return f"each sense must be a number, not {number!r}"
-    if len(set(value)) != len(value):
-        return f"the sense numbers repeat: {list(value)}"
-    for number in value:
-        reason = not_offered_problem(decision, number)
-        if reason is not None:
-            return reason
     return None
 
 

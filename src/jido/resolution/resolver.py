@@ -41,7 +41,6 @@ from ..lookup.readings import offered_readings
 from .decisions import (
     DECISION_ORDER,
     LOWEST_DOWNSTEP,
-    SENSE_SEPARATOR,
     Choices,
     Decision,
     DecisionKind,
@@ -86,23 +85,23 @@ class PitchCheck(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class SenseSelection:
-    """The outcome of the sense stage.
+    """The outcome of the sense stage: the one chosen sense."""
 
-    `selected` holds the chosen senses in dictionary order, at least
-    one.
-    """
-
-    selected: tuple[SenseOption, ...]
+    sense: SenseOption
 
     @property
     def sense_numbers(self) -> SenseNumbers:
-        """Return the numbers of the selected senses, in order."""
-        return tuple(option.number for option in self.selected)
+        """Return the chosen sense number as a one-element tuple.
+
+        Resolved and the duplicate check still take a tuple of sense
+        numbers.
+        """
+        return (self.sense.number,)
 
     @property
     def card_meaning(self) -> str:
         """Return the Meaning field the card gets (design doc 5.1)."""
-        return SENSE_SEPARATOR.join(option.meaning for option in self.selected)
+        return self.sense.meaning
 
 
 def resolve(
@@ -136,7 +135,7 @@ def resolve(
     reading = choose_reading(match, choices)
     if isinstance(reading, ResolveResult):
         return reading
-    selection = choose_senses(match, reading, choices)
+    selection = choose_sense(match, reading, choices)
     if isinstance(selection, ResolveResult):
         return selection
     duplicate_result = check_duplicates(
@@ -197,21 +196,20 @@ def choose_reading(match: Match, choices: Choices) -> str | ResolveResult:
     return readings[0]
 
 
-def choose_senses(
+def choose_sense(
     match: Match, reading: str, choices: Choices
 ) -> SenseSelection | ResolveResult:
-    """Return the chosen senses, or the sense decision."""
+    """Return the chosen sense, or the sense decision."""
     sense_options = tuple(
         SenseOption(sense.number, sense.glosses)
         for sense in senses_for(match, reading)
     )
     if len(sense_options) > 1:
-        if choices.senses is None:
+        if choices.sense is None:
             return ask(DecisionKind.SENSE, sense_options, choices)
-        selected = chosen_senses(sense_options, choices.senses)
-        return SenseSelection(selected=selected)
+        return SenseSelection(chosen_sense(sense_options, choices.sense))
     reject_automatic_choice(choices, DecisionKind.SENSE)
-    return SenseSelection(selected=sense_options)
+    return SenseSelection(sense_options[0])
 
 
 def check_duplicates(
@@ -328,7 +326,6 @@ def ask(
     decision = Decision(
         kind=kind,
         options=options,
-        allow_multiple=kind is DecisionKind.SENSE,
         extras=extras_for(kind, choices),
     )
     return ResolveResult.needs_decision(decision)
@@ -412,22 +409,14 @@ def chosen_reading(readings: list[str], reading: str) -> str:
     return reading
 
 
-def chosen_senses(
-    options: tuple[SenseOption, ...], numbers: SenseNumbers | None
-) -> tuple[SenseOption, ...]:
-    """Return the chosen senses, in the order the options list them.
-
-    The numbers must be offered and must not repeat.
-    """
-    if numbers is None:
-        message = "no sense was chosen"
-        raise InvalidChoicesError(message)
+def chosen_sense(options: tuple[SenseOption, ...], number: int) -> SenseOption:
+    """Return the option with the chosen sense number."""
+    for option in options:
+        if option.number == number:
+            return option
     offered = [option.number for option in options]
-    for number in numbers:
-        if number not in offered:
-            message = f"sense {number} is not among the senses {offered}"
-            raise InvalidChoicesError(message)
-    return tuple(option for option in options if option.number in numbers)
+    message = f"sense {number} is not among the senses {offered}"
+    raise InvalidChoicesError(message)
 
 
 def chosen_downstep(downstep: int, max_downstep: int) -> int:
@@ -449,9 +438,8 @@ def chosen_downstep(downstep: int, max_downstep: int) -> int:
 def check_choice_shapes(choices: Choices) -> None:
     """Refuse choices that cannot be right for any word.
 
-    The sense numbers are not empty and do not repeat, and the skip
-    marker never names the pitch decision: a pitch skip is stored as
-    the pitch choice, because it does not end the word.
+    The skip marker never names the pitch decision: a pitch skip is
+    stored as the pitch choice, because it does not end the word.
     """
     if choices.skipped_at is DecisionKind.PITCH:
         message = (
@@ -459,13 +447,6 @@ def check_choice_shapes(choices: Choices) -> None:
             f"stored as 'downstep': {PitchChoice.SKIP.value!r}"
         )
         raise InvalidChoicesError(message)
-    if choices.senses is not None:
-        if not choices.senses:
-            message = "the sense choice holds no sense number"
-            raise InvalidChoicesError(message)
-        if len(set(choices.senses)) != len(choices.senses):
-            message = f"the sense numbers repeat: {list(choices.senses)}"
-            raise InvalidChoicesError(message)
 
 
 def reject_automatic_choice(choices: Choices, kind: DecisionKind) -> None:

@@ -135,14 +135,12 @@ def test_noboru_restricted_senses_two_and_four(indexes: LookupIndexes) -> None:
         ),
         SenseOption(4, ("to be promoted",)),
     )
-    assert decision.allow_multiple is True
     assert decision.extras == (Extra.SKIP,)
 
 
 def test_ue_ru_lists_noboru_first(indexes: LookupIndexes) -> None:
     decision = decision_of(resolve("上る", Choices(), indexes))
     assert decision.kind is DecisionKind.ENTRY
-    assert decision.allow_multiple is False
     assert decision.extras == (Extra.SKIP,)
     assert decision.options == (
         EntryOption(
@@ -208,7 +206,7 @@ def test_hiraku_after_the_entry_goes_to_senses(
     # Each entry has one reading, so the reading is automatic.
     assert decision.kind is DecisionKind.SENSE
     resolved = resolved_of(
-        resolve("開く", Choices(entry_id=entry_id, senses=(1,)), indexes)
+        resolve("開く", Choices(entry_id=entry_id, sense=1), indexes)
     )
     assert resolved.reading == reading
 
@@ -268,7 +266,7 @@ def test_benkyou_suru_gives_the_stem(indexes: LookupIndexes) -> None:
     decision = decision_of(resolve("勉強する", Choices(), indexes))
     assert decision.kind is DecisionKind.SENSE
     assert sense_numbers(decision) == [1, 2, 3, 4]
-    resolved = resolved_of(resolve("勉強する", Choices(senses=(1,)), indexes))
+    resolved = resolved_of(resolve("勉強する", Choices(sense=1), indexes))
     assert resolved.user_input == "勉強"
     assert resolved.entry_id == BENKYOU_ID
     assert resolved.meaning == "study"
@@ -289,7 +287,7 @@ def test_kana_for_a_kanji_word_is_a_no_match(
 
 
 def test_oishii_typed_in_kana_keeps_the_kana(indexes: LookupIndexes) -> None:
-    resolved = resolved_of(resolve("おいしい", Choices(senses=(1,)), indexes))
+    resolved = resolved_of(resolve("おいしい", Choices(sense=1), indexes))
     assert resolved.user_input == "おいしい"
     assert resolved.entry_id == OISHII_ID
     assert resolved.reading == "おいしい"
@@ -305,37 +303,15 @@ def test_oishii_in_kanji_hides_oishii_in_katakana(
 
 
 # ---------------------------------------------------------------------
-# The chosen senses and the Meaning
+# The chosen sense and the Meaning
 # ---------------------------------------------------------------------
 
 
 def test_one_sense_gives_its_meaning(indexes: LookupIndexes) -> None:
-    resolved = resolved_of(resolve("昇る", Choices(senses=(4,)), indexes))
+    resolved = resolved_of(resolve("昇る", Choices(sense=4), indexes))
     assert resolved.meaning == "to be promoted"
     assert resolved.sentence_meaning == "to be promoted"
     assert resolved.sense_numbers == (4,)
-
-
-def test_multi_sense_meaning_joins_senses(indexes: LookupIndexes) -> None:
-    resolved = resolved_of(resolve("昇る", Choices(senses=(2, 4)), indexes))
-    # Glosses joined by "; ", senses by " / " (task 10).
-    assert resolved.meaning == (
-        "to ascend (as a natural process, e.g. the Sun); to rise / "
-        "to be promoted"
-    )
-    # No follow-up asks for a sentence sense; the sentence meaning is
-    # the card's Meaning.
-    assert resolved.sentence_meaning == resolved.meaning
-    assert resolved.sense_numbers == (2, 4)
-
-
-def test_senses_given_out_of_order_keep_dictionary_order(
-    indexes: LookupIndexes,
-) -> None:
-    resolved = resolved_of(resolve("昇る", Choices(senses=(4, 2)), indexes))
-    assert resolved.sense_numbers == (2, 4)
-    assert resolved.meaning.startswith("to ascend")
-    assert resolved.sentence_meaning == resolved.meaning
 
 
 # ---------------------------------------------------------------------
@@ -362,7 +338,7 @@ def test_skip_marker_gives_skipped_with_the_stage(
     skipped = Choices(
         entry_id=choices.entry_id,
         reading=choices.reading,
-        senses=choices.senses,
+        sense=choices.sense,
         skipped_at=stage,
     )
     assert resolve(word, skipped, indexes) == ResolveResult.skipped(stage)
@@ -451,23 +427,21 @@ def test_other_entry_resolves_after_the_entry(made_up: LookupIndexes) -> None:
         # Not among the options.
         ("上る", Choices(entry_id=1), "not among the entries"),
         ("今日", Choices(reading="あした"), "not among"),
-        ("昇る", Choices(senses=(1,)), "sense 1 is not among"),
+        ("昇る", Choices(sense=1), "sense 1 is not among"),
         # Stored for an automatic decision.
         ("登る", Choices(entry_id=NOBORU_ID), "chosen automatically"),
         ("登る", Choices(reading="のぼる"), "chosen automatically"),
-        ("登る", Choices(senses=(1,)), "chosen automatically"),
+        ("登る", Choices(sense=1), "chosen automatically"),
         # A later choice while an earlier decision is open.
-        ("上る", Choices(senses=(1,)), "still open"),
-        ("今日", Choices(senses=(1,)), "still open"),
+        ("上る", Choices(sense=1), "still open"),
+        ("今日", Choices(sense=1), "still open"),
         # Impossible shapes.
-        ("昇る", Choices(senses=()), "no sense number"),
-        ("昇る", Choices(senses=(2, 2)), "repeat"),
         # A skip marker for a decision that is not next.
         ("上る", Choices(skipped_at=DecisionKind.READING), "skip marker"),
         ("登る", Choices(skipped_at=DecisionKind.SENSE), "skip marker"),
         (
             "昇る",
-            Choices(senses=(2, 4), skipped_at=DecisionKind.SENSE),
+            Choices(sense=4, skipped_at=DecisionKind.SENSE),
             "skip marker",
         ),
         # A choice for a word that matched nothing.
@@ -503,7 +477,7 @@ def test_invalid_choices_error_is_a_value_error() -> None:
         (Choices(reading="よみ"), Choices()),
         (Choices(entry_id=1, reading="よみ"), Choices(entry_id=1)),
         (
-            Choices(entry_id=1, reading="よみ", senses=(1, 2)),
+            Choices(entry_id=1, reading="よみ", sense=1),
             Choices(entry_id=1, reading="よみ"),
         ),
         (
@@ -523,9 +497,9 @@ def test_go_back_leaves_automatic_choices_alone(
     indexes: LookupIndexes,
 ) -> None:
     # 昇る: the entry and the reading are automatic and never stored.
-    # Going back from the senses removes them, not a reading or an
+    # Going back from the sense removes it, not a reading or an
     # entry.
-    choices = Choices(senses=(2, 4))
+    choices = Choices(sense=2)
     assert go_back(choices) == Choices()
     decision = decision_of(resolve("昇る", go_back(choices), indexes))
     assert decision.kind is DecisionKind.SENSE

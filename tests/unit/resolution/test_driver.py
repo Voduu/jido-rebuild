@@ -121,7 +121,7 @@ def test_noboru_needs_no_prompt(indexes: LookupIndexes) -> None:
 
 
 def test_shou_ru_senses_two_and_four(indexes: LookupIndexes) -> None:
-    result, front_end = run("昇る", indexes, [choose(SENSE, (4,))])
+    result, front_end = run("昇る", indexes, [choose(SENSE, 4)])
     assert kinds(front_end) == [SENSE]
     assert front_end.asked[0].option_values() == [2, 4]
     assert resolved_of(result).meaning == "to be promoted"
@@ -131,7 +131,7 @@ def test_ue_ru_full_resolution(indexes: LookupIndexes) -> None:
     result, front_end = run(
         "上る",
         indexes,
-        [choose(ENTRY, NOBORU_ID), choose(SENSE, (3,))],
+        [choose(ENTRY, NOBORU_ID), choose(SENSE, 3)],
     )
     assert kinds(front_end) == [ENTRY, SENSE]
     assert front_end.asked[0].option_values() == [NOBORU_ID, AGARU_ID]
@@ -148,7 +148,7 @@ def test_ue_ru_full_resolution(indexes: LookupIndexes) -> None:
 
 def test_ue_ru_agaru_entry(indexes: LookupIndexes) -> None:
     result, front_end = run(
-        "上る", indexes, [choose(ENTRY, AGARU_ID), choose(SENSE, (1,))]
+        "上る", indexes, [choose(ENTRY, AGARU_ID), choose(SENSE, 1)]
     )
     # アガる is hidden, so the reading is automatic.
     assert kinds(front_end) == [ENTRY, SENSE]
@@ -172,7 +172,7 @@ def test_hiraku_two_readings(
     indexes: LookupIndexes, entry_id: int, reading: str, meaning: str
 ) -> None:
     result, front_end = run(
-        "開く", indexes, [choose(ENTRY, entry_id), choose(SENSE, (1,))]
+        "開く", indexes, [choose(ENTRY, entry_id), choose(SENSE, 1)]
     )
     assert kinds(front_end) == [ENTRY, SENSE]
     entry_readings = [
@@ -218,7 +218,7 @@ def test_kore_two_entries(indexes: LookupIndexes) -> None:
 
 
 def test_benkyou_suru_gives_the_stem(indexes: LookupIndexes) -> None:
-    result, front_end = run("勉強する", indexes, [choose(SENSE, (1,))])
+    result, front_end = run("勉強する", indexes, [choose(SENSE, 1)])
     assert kinds(front_end) == [SENSE]
     assert resolved_of(result).user_input == "勉強"
     assert resolved_of(result).meaning == "study"
@@ -237,31 +237,6 @@ def test_kana_for_a_kanji_word_asks_nothing_and_is_a_no_match(
     result, front_end = run("にごす", indexes, [])
     assert front_end.asked == []
     assert result == ResolveResult.no_match("にごす")
-
-
-# ---------------------------------------------------------------------
-# Several senses
-# ---------------------------------------------------------------------
-
-
-def test_two_senses_resolve_after_the_sense_decision(
-    indexes: LookupIndexes,
-) -> None:
-    result, front_end = run(
-        "上る",
-        indexes,
-        [choose(ENTRY, NOBORU_ID), choose(SENSE, (1, 2))],
-    )
-    # No follow-up decision comes after the sense choice.
-    assert kinds(front_end) == [ENTRY, SENSE]
-    resolved = resolved_of(result)
-    # Glosses joined by "; ", senses by " / " (task 10).
-    assert resolved.meaning == (
-        "to ascend; to go up; to climb / "
-        "to ascend (as a natural process, e.g. the Sun); to rise"
-    )
-    assert resolved.sentence_meaning == resolved.meaning
-    assert resolved.sense_numbers == (1, 2)
 
 
 # ---------------------------------------------------------------------
@@ -304,13 +279,10 @@ def test_skip_at_the_reading_after_an_entry(made_up: LookupIndexes) -> None:
     [
         ("上る", [choose(ENTRY, 1)], "not among the options"),
         ("今日", [choose(READING, "あした")], "not among the options"),
-        ("昇る", [choose(SENSE, (1,))], "not among the options"),
-        ("昇る", [choose(SENSE, (2, 3))], "not among the options"),
-        ("上る", [choose(SENSE, (1,))], "the decision is 'entry'"),
+        ("昇る", [choose(SENSE, 1)], "not among the options"),
+        ("上る", [choose(SENSE, 1)], "the decision is 'entry'"),
         ("上る", [Answer.back()], "'back' is not offered"),
         ("上る", [Answer.continue_anyway()], "'continue' is not offered"),
-        ("昇る", [choose(SENSE, ())], "no sense number"),
-        ("昇る", [choose(SENSE, (2, 2))], "repeat"),
         ("昇る", [], "ran out"),
         ("上る", [choose(ENTRY, NOBORU_ID)], "ran out"),
     ],
@@ -369,7 +341,7 @@ def test_invalid_answer_is_rejected_and_asked_again(
     result, front_end = run_recording(
         "上る",
         indexes,
-        [choose(ENTRY, 1), choose(ENTRY, NOBORU_ID), choose(SENSE, (3,))],
+        [choose(ENTRY, 1), choose(ENTRY, NOBORU_ID), choose(SENSE, 3)],
     )
     assert len(front_end.reasons) == 1
     assert "not among" in front_end.reasons[0]
@@ -389,7 +361,7 @@ def test_invalid_answer_is_rejected_and_asked_again(
         (choose(ENTRY, 1), "not among"),
         (choose(ENTRY, True), "must be a number"),
         (choose(ENTRY, str(NOBORU_ID)), "must be a number"),
-        (choose(SENSE, (1,)), "the decision is 'entry'"),
+        (choose(SENSE, 1), "the decision is 'entry'"),
         (Answer.back(), "'back' is not offered"),
         (Answer.continue_anyway(), "'continue' is not offered"),
     ],
@@ -408,12 +380,9 @@ def test_each_invalid_entry_answer_is_asked_again(
 @pytest.mark.parametrize(
     ("invalid", "reason"),
     [
-        (choose(SENSE, ()), "no sense number"),
-        (choose(SENSE, (1,)), "not among"),
-        (choose(SENSE, (2, 3)), "not among"),
-        (choose(SENSE, (2, 2)), "repeat"),
-        (choose(SENSE, 2), "tuple of numbers"),
-        (choose(SENSE, (True,)), "must be a number"),
+        (choose(SENSE, 1), "not among"),
+        (choose(SENSE, (2,)), "must be a number"),
+        (choose(SENSE, True), "must be a number"),
         (Answer.continue_anyway(), "'continue' is not offered"),
     ],
 )
@@ -421,7 +390,7 @@ def test_each_invalid_sense_answer_is_asked_again(
     indexes: LookupIndexes, invalid: Answer, reason: str
 ) -> None:
     result, front_end = run_recording(
-        "昇る", indexes, [invalid, choose(SENSE, (2,))]
+        "昇る", indexes, [invalid, choose(SENSE, 2)]
     )
     assert resolved_of(result).sense_numbers == (2,)
     assert [decision.kind for decision in front_end.asked] == [SENSE, SENSE]
@@ -434,10 +403,10 @@ def test_several_invalid_answers_in_a_row(indexes: LookupIndexes) -> None:
         "昇る",
         indexes,
         [
-            choose(SENSE, (2, 2)),
-            choose(SENSE, ()),
-            choose(SENSE, (9,)),
             choose(SENSE, (2,)),
+            choose(SENSE, True),
+            choose(SENSE, 9),
+            choose(SENSE, 2),
         ],
     )
     assert len(front_end.reasons) == 3
@@ -446,7 +415,7 @@ def test_several_invalid_answers_in_a_row(indexes: LookupIndexes) -> None:
 
 def test_valid_answers_are_never_rejected(indexes: LookupIndexes) -> None:
     _, front_end = run_recording(
-        "上る", indexes, [choose(ENTRY, NOBORU_ID), choose(SENSE, (3,))]
+        "上る", indexes, [choose(ENTRY, NOBORU_ID), choose(SENSE, 3)]
     )
     assert front_end.reasons == []
 
@@ -478,7 +447,7 @@ def test_back_returns_to_the_entry_prompt(indexes: LookupIndexes) -> None:
             choose(ENTRY, NOBORU_ID),
             Answer.back(),
             choose(ENTRY, AGARU_ID),
-            choose(SENSE, (8,)),
+            choose(SENSE, 8),
         ],
     )
     assert kinds(front_end) == [ENTRY, SENSE, ENTRY, SENSE]
@@ -518,7 +487,7 @@ def test_back_after_a_sense_prompt_and_a_new_choice(
             choose(READING, "かぶと"),
             Answer.back(),
             choose(READING, "こう"),
-            choose(SENSE, (1,)),
+            choose(SENSE, 1),
         ],
     )
     assert kinds(front_end) == [ENTRY, READING, SENSE, READING, SENSE]
@@ -546,7 +515,6 @@ def sense_decision(
     return Decision(
         kind=SENSE,
         options=sense_options(*numbers),
-        allow_multiple=True,
         extras=extras,
     )
 
@@ -556,9 +524,7 @@ def entry_decision(*entry_ids: int) -> Decision:
         EntryOption(entry_id, ("上",), ("よみ",), "gloss", common=True)
         for entry_id in entry_ids
     )
-    return Decision(
-        kind=ENTRY, options=options, allow_multiple=False, extras=(Extra.SKIP,)
-    )
+    return Decision(kind=ENTRY, options=options, extras=(Extra.SKIP,))
 
 
 def reading_decision(*readings: str) -> Decision:
@@ -566,7 +532,6 @@ def reading_decision(*readings: str) -> Decision:
     return Decision(
         kind=READING,
         options=options,
-        allow_multiple=False,
         extras=(Extra.SKIP,),
     )
 
@@ -582,7 +547,6 @@ def duplicate_decision() -> Decision:
     return Decision(
         kind=DUPLICATE,
         options=(option,),
-        allow_multiple=False,
         extras=(Extra.SKIP, Extra.CONTINUE),
     )
 
@@ -595,7 +559,7 @@ def test_apply_choice_for_each_kind() -> None:
     for decision, value, expected in [
         (entry_decision(5, 6), 5, Choices(entry_id=5)),
         (reading_decision("よみ", "かな"), "よみ", Choices(reading="よみ")),
-        (sense_decision(()), (1, 2), Choices(senses=(1, 2))),
+        (sense_decision(()), 2, Choices(sense=2)),
     ]:
         answer = choose(decision.kind, value)
         assert apply_answer(choices, decision, answer) == expected
@@ -617,11 +581,11 @@ def test_apply_skip_sets_the_marker() -> None:
 
 
 def test_apply_continue() -> None:
-    choices = Choices(senses=(1,))
+    choices = Choices(sense=1)
     result = apply_answer(
         choices, duplicate_decision(), Answer.continue_anyway()
     )
-    assert result == Choices(senses=(1,), duplicate=DuplicateChoice.CONTINUE)
+    assert result == Choices(sense=1, duplicate=DuplicateChoice.CONTINUE)
 
 
 def test_apply_back() -> None:
@@ -652,12 +616,10 @@ def test_apply_refuses_extras_not_offered(
     [
         (choose(READING, "よみ"), "'reading' answer was given"),
         (Answer(AnswerAction.CHOOSE), "None"),
-        (choose(SENSE, 1), "tuple of numbers"),
-        (choose(SENSE, ("1",)), "must be a number"),
-        (choose(SENSE, (True,)), "must be a number"),
-        (choose(SENSE, ()), "no sense number"),
-        (choose(SENSE, (4,)), "not among"),
-        (choose(SENSE, (1, 1)), "repeat"),
+        (choose(SENSE, (1,)), "must be a number"),
+        (choose(SENSE, "1"), "must be a number"),
+        (choose(SENSE, True), "must be a number"),
+        (choose(SENSE, 4), "not among"),
     ],
 )
 def test_apply_refuses_wrong_choices(answer: Answer, message: str) -> None:
@@ -700,9 +662,7 @@ def test_answer_constructors() -> None:
     [
         (entry_decision(5, 6), choose(ENTRY, 6)),
         (reading_decision("よみ", "かな"), choose(READING, "かな")),
-        (sense_decision(()), choose(SENSE, (1,))),
-        (sense_decision(()), choose(SENSE, (3, 1))),
-        (sense_decision(()), choose(SENSE, (1, 2, 3))),
+        (sense_decision(()), choose(SENSE, 1)),
         (sense_decision(ALL_SENSE_EXTRAS), Answer.skip()),
         (sense_decision(ALL_SENSE_EXTRAS), Answer.back()),
         (duplicate_decision(), Answer.continue_anyway()),
@@ -719,11 +679,9 @@ def test_check_answer_accepts_valid_answers(
     ("decision", "answer", "reason"),
     [
         # An empty sense choice.
-        (sense_decision(()), choose(SENSE, ()), "no sense number"),
         # Values that were not offered.
-        (sense_decision(()), choose(SENSE, (4,)), "sense 4 is not among"),
-        (sense_decision(()), choose(SENSE, (1, 4)), "sense 4 is not among"),
-        (sense_decision((), (2, 4)), choose(SENSE, (3,)), "not among"),
+        (sense_decision(()), choose(SENSE, 4), "sense 4 is not among"),
+        (sense_decision((), (2, 4)), choose(SENSE, 3), "not among"),
         (entry_decision(5, 6), choose(ENTRY, 7), "entry 7 is not among"),
         (
             reading_decision("よみ", "かな"),
@@ -731,7 +689,6 @@ def test_check_answer_accepts_valid_answers(
             "reading 'カナ' is not among",
         ),
         # Repeated sense numbers.
-        (sense_decision(()), choose(SENSE, (2, 2)), "repeat"),
         # Values of the wrong type. True equals 1, so it would
         # otherwise pass as option 1.
         (entry_decision(1, 2), choose(ENTRY, True), "must be a number"),
@@ -739,14 +696,14 @@ def test_check_answer_accepts_valid_answers(
         (entry_decision(1, 2), choose(ENTRY, 1.0), "must be a number"),
         (entry_decision(1, 2), choose(ENTRY, None), "must be a number"),
         (reading_decision("よみ"), choose(READING, 1), "must be a text"),
-        (sense_decision(()), choose(SENSE, 1), "tuple of numbers"),
-        (sense_decision(()), choose(SENSE, [1]), "tuple of numbers"),
-        (sense_decision(()), choose(SENSE, (True,)), "must be a number"),
-        (sense_decision(()), choose(SENSE, ("1",)), "must be a number"),
+        (sense_decision(()), choose(SENSE, (1,)), "must be a number"),
+        (sense_decision(()), choose(SENSE, [1]), "must be a number"),
+        (sense_decision(()), choose(SENSE, True), "must be a number"),
+        (sense_decision(()), choose(SENSE, "1"), "must be a number"),
         (entry_decision(0, 1), choose(ENTRY, False), "must be a number"),
         (entry_decision(1, 2), choose(ENTRY, (1,)), "must be a number"),
         # A choice for another kind, or at the duplicate decision.
-        (entry_decision(5), choose(SENSE, (1,)), "the decision is 'entry'"),
+        (entry_decision(5), choose(SENSE, 1), "the decision is 'entry'"),
         (entry_decision(5), Answer(AnswerAction.CHOOSE), "None"),
         (duplicate_decision(), choose(DUPLICATE, 507), "skip or continue"),
         # Extras the decision does not offer.
@@ -793,7 +750,7 @@ def test_check_answer_refuses_back_without_a_user_choice(
 
 def test_check_answer_does_not_change_its_arguments() -> None:
     decision = sense_decision(ALL_SENSE_EXTRAS)
-    answer = choose(SENSE, (3, 1))
+    answer = choose(SENSE, 3)
     check_answer(decision, answer)
-    assert answer == choose(SENSE, (3, 1))
+    assert answer == choose(SENSE, 3)
     assert decision == sense_decision(ALL_SENSE_EXTRAS)
