@@ -6,7 +6,10 @@ from pathlib import Path
 import pytest
 
 from jido.settings import (
+    DEFAULT_AUDIO_FIRST_WAIT_SECONDS,
+    DEFAULT_AUDIO_RETRIES,
     DEFAULT_KANJI_MEANINGS,
+    DEFAULT_VOICE,
     KNOWN_KEYS,
     Settings,
     SettingsError,
@@ -15,7 +18,8 @@ from jido.settings import (
 )
 
 # A jido.toml with every setting of design doc 11.7, as Devonte's
-# file will have it. Only kanji_meanings is used by the loader yet.
+# file will have it. The loader uses kanji_meanings and the three
+# audio keys so far; the audio values here equal their defaults.
 FULL_FILE = """\
 # jido.toml
 
@@ -106,7 +110,7 @@ def test_value_with_a_trailing_comment_is_read(tmp_path: Path) -> None:
 
 
 def test_full_file_with_all_13_keys_loads(tmp_path: Path) -> None:
-    # The 12 keys the loader does not use yet are accepted.
+    # The 9 keys the loader does not use yet are accepted.
     write_settings(tmp_path, FULL_FILE)
     assert load_settings(tmp_path) == Settings(kanji_meanings=5)
 
@@ -168,6 +172,328 @@ def test_rejection_message_states_the_rule(tmp_path: Path) -> None:
 def test_settings_error_is_a_value_error(tmp_path: Path) -> None:
     write_settings(tmp_path, "kanji_meanings = -1\n")
     with pytest.raises(ValueError):
+        load_settings(tmp_path)
+
+
+# ---------------------------------------------------------------------
+# Audio settings: defaults
+# ---------------------------------------------------------------------
+
+
+def test_default_audio_retries_is_three() -> None:
+    # Design doc 11.7: audio_retries = 3.
+    assert DEFAULT_AUDIO_RETRIES == 3
+    assert Settings().audio_retries == 3
+
+
+def test_default_audio_first_wait_seconds_is_one() -> None:
+    # Design doc 11.7: audio_first_wait_seconds = 1, kept as a float.
+    assert DEFAULT_AUDIO_FIRST_WAIT_SECONDS == 1.0
+    assert type(DEFAULT_AUDIO_FIRST_WAIT_SECONDS) is float
+    assert Settings().audio_first_wait_seconds == 1.0
+
+
+def test_default_voice_is_nanami() -> None:
+    # Design doc 11.7: voice = "ja-JP-NanamiNeural".
+    assert DEFAULT_VOICE == "ja-JP-NanamiNeural"
+    assert Settings().voice == "ja-JP-NanamiNeural"
+
+
+def test_missing_file_gives_the_audio_defaults(tmp_path: Path) -> None:
+    settings = load_settings(tmp_path)
+    assert settings.audio_retries == 3
+    assert settings.audio_first_wait_seconds == 1.0
+    assert type(settings.audio_first_wait_seconds) is float
+    assert settings.voice == "ja-JP-NanamiNeural"
+
+
+def test_absent_audio_keys_give_the_defaults(tmp_path: Path) -> None:
+    write_settings(tmp_path, "kanji_meanings = 4\n")
+    settings = load_settings(tmp_path)
+    assert settings == Settings(kanji_meanings=4)
+    assert type(settings.audio_first_wait_seconds) is float
+
+
+def test_one_audio_key_leaves_the_others_at_default(tmp_path: Path) -> None:
+    write_settings(tmp_path, "audio_retries = 5\n")
+    settings = load_settings(tmp_path)
+    assert settings == Settings(audio_retries=5)
+    assert settings.audio_first_wait_seconds == 1.0
+    assert settings.voice == "ja-JP-NanamiNeural"
+
+
+def test_audio_settings_are_frozen() -> None:
+    settings = Settings()
+    with pytest.raises(AttributeError):
+        settings.voice = "ja-JP-KeitaNeural"  # type: ignore[misc]
+
+
+# ---------------------------------------------------------------------
+# Audio settings: valid values
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("retries", [0, 1, 3, 10])
+def test_audio_retries_value_is_read(tmp_path: Path, retries: int) -> None:
+    write_settings(tmp_path, f"audio_retries = {retries}\n")
+    assert load_settings(tmp_path).audio_retries == retries
+
+
+def test_zero_audio_retries_is_valid(tmp_path: Path) -> None:
+    # 0 retries: the first attempt is the only one.
+    write_settings(tmp_path, "audio_retries = 0\n")
+    settings = load_settings(tmp_path)
+    assert settings.audio_retries == 0
+    assert type(settings.audio_retries) is int
+
+
+@pytest.mark.parametrize(
+    ("toml_value", "expected"),
+    [
+        ("1", 1.0),
+        ("2", 2.0),
+        ("0.5", 0.5),
+        ("1.5", 1.5),
+        ("0.001", 0.001),
+        ("30", 30.0),
+    ],
+    ids=["one", "two", "half", "one-and-a-half", "tiny", "large"],
+)
+def test_audio_first_wait_seconds_value_is_read(
+    tmp_path: Path, toml_value: str, expected: float
+) -> None:
+    write_settings(tmp_path, f"audio_first_wait_seconds = {toml_value}\n")
+    assert load_settings(tmp_path).audio_first_wait_seconds == expected
+
+
+def test_integer_wait_is_stored_as_a_float(tmp_path: Path) -> None:
+    # TOML reads 2 as an int; the setting is always a float.
+    write_settings(tmp_path, "audio_first_wait_seconds = 2\n")
+    value = load_settings(tmp_path).audio_first_wait_seconds
+    assert value == 2.0
+    assert type(value) is float
+
+
+def test_float_wait_stays_a_float(tmp_path: Path) -> None:
+    write_settings(tmp_path, "audio_first_wait_seconds = 0.25\n")
+    value = load_settings(tmp_path).audio_first_wait_seconds
+    assert value == 0.25
+    assert type(value) is float
+
+
+@pytest.mark.parametrize(
+    "voice",
+    ["ja-JP-KeitaNeural", "ja-JP-NanamiNeural", "x"],
+    ids=["other-voice", "default-voice", "one-character"],
+)
+def test_voice_value_is_read(tmp_path: Path, voice: str) -> None:
+    write_settings(tmp_path, f'voice = "{voice}"\n')
+    assert load_settings(tmp_path).voice == voice
+
+
+def test_voice_is_kept_as_written(tmp_path: Path) -> None:
+    # The loader does not trim or check the voice name against Azure.
+    # A string of spaces is non-empty, so it is accepted.
+    write_settings(tmp_path, 'voice = "  "\n')
+    assert load_settings(tmp_path).voice == "  "
+
+
+def test_audio_values_with_trailing_comments_are_read(
+    tmp_path: Path,
+) -> None:
+    write_settings(
+        tmp_path,
+        "audio_retries            = 2   # starting value\n"
+        "audio_first_wait_seconds = 1   # doubles on each retry (8)\n",
+    )
+    settings = load_settings(tmp_path)
+    assert settings.audio_retries == 2
+    assert settings.audio_first_wait_seconds == 1.0
+
+
+def test_file_with_all_four_used_keys(tmp_path: Path) -> None:
+    write_settings(
+        tmp_path,
+        "kanji_meanings           = 2\n"
+        "audio_retries            = 5\n"
+        "audio_first_wait_seconds = 0.5\n"
+        'voice                    = "ja-JP-KeitaNeural"\n',
+    )
+    assert load_settings(tmp_path) == Settings(
+        kanji_meanings=2,
+        audio_retries=5,
+        audio_first_wait_seconds=0.5,
+        voice="ja-JP-KeitaNeural",
+    )
+
+
+def test_file_with_only_the_audio_keys(tmp_path: Path) -> None:
+    write_settings(
+        tmp_path,
+        "audio_retries            = 1\n"
+        "audio_first_wait_seconds = 3\n"
+        'voice                    = "ja-JP-AoiNeural"\n',
+    )
+    settings = load_settings(tmp_path)
+    assert settings == Settings(
+        kanji_meanings=3,
+        audio_retries=1,
+        audio_first_wait_seconds=3.0,
+        voice="ja-JP-AoiNeural",
+    )
+    assert type(settings.audio_first_wait_seconds) is float
+
+
+def test_full_file_gives_the_audio_values(tmp_path: Path) -> None:
+    write_settings(tmp_path, FULL_FILE)
+    settings = load_settings(tmp_path)
+    assert settings.audio_retries == 3
+    assert settings.audio_first_wait_seconds == 1.0
+    assert type(settings.audio_first_wait_seconds) is float
+    assert settings.voice == "ja-JP-NanamiNeural"
+
+
+# ---------------------------------------------------------------------
+# Audio settings: rejected values
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("toml_value", "shown"),
+    [
+        ('"3"', "'3'"),
+        ("3.0", "3.0"),
+        ("2.5", "2.5"),
+        ("true", "True"),
+        ("false", "False"),
+        ("-1", "-1"),
+        ("[3]", "[3]"),
+    ],
+    ids=[
+        "string",
+        "whole-float",
+        "float",
+        "true",
+        "false",
+        "negative",
+        "array",
+    ],
+)
+def test_invalid_audio_retries_is_rejected(
+    tmp_path: Path, toml_value: str, shown: str
+) -> None:
+    path = write_settings(tmp_path, f"audio_retries = {toml_value}\n")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert str(raised.value) == (
+        f"{path}: audio_retries must be an integer of 0 or more, found {shown}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("toml_value", "shown"),
+    [
+        ('"1"', "'1'"),
+        ("true", "True"),
+        ("false", "False"),
+        ("0", "0"),
+        ("0.0", "0.0"),
+        ("-1", "-1"),
+        ("-0.5", "-0.5"),
+        ("nan", "nan"),
+        ("[1]", "[1]"),
+    ],
+    ids=[
+        "string",
+        "true",
+        "false",
+        "zero",
+        "zero-float",
+        "negative",
+        "negative-float",
+        "nan",
+        "array",
+    ],
+)
+def test_invalid_audio_first_wait_seconds_is_rejected(
+    tmp_path: Path, toml_value: str, shown: str
+) -> None:
+    path = write_settings(
+        tmp_path, f"audio_first_wait_seconds = {toml_value}\n"
+    )
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert str(raised.value) == (
+        f"{path}: audio_first_wait_seconds must be a number greater "
+        f"than 0, found {shown}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("toml_value", "shown"),
+    [
+        ('""', "''"),
+        ("3", "3"),
+        ("true", "True"),
+        ('["ja-JP-NanamiNeural"]', "['ja-JP-NanamiNeural']"),
+    ],
+    ids=["empty", "integer", "bool", "array"],
+)
+def test_invalid_voice_is_rejected(
+    tmp_path: Path, toml_value: str, shown: str
+) -> None:
+    path = write_settings(tmp_path, f"voice = {toml_value}\n")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert str(raised.value) == (
+        f"{path}: voice must be a non-empty string, found {shown}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "key"),
+    [
+        ("[audio_retries]\nx = 1\n", "audio_retries"),
+        (
+            "[audio_first_wait_seconds]\nx = 1\n",
+            "audio_first_wait_seconds",
+        ),
+        ("[voice]\nx = 1\n", "voice"),
+    ],
+    ids=["audio_retries", "audio_first_wait_seconds", "voice"],
+)
+def test_audio_key_as_a_table_is_rejected_by_the_value_check(
+    tmp_path: Path, toml_text: str, key: str
+) -> None:
+    # A table is a known key with an invalid value, as for
+    # kanji_meanings.
+    write_settings(tmp_path, toml_text)
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    message = str(raised.value)
+    assert f": {key} must be " in message
+    assert message.endswith("found {'x': 1}")
+
+
+def test_first_invalid_value_in_check_order_is_reported(
+    tmp_path: Path,
+) -> None:
+    # The values are checked in the order of design doc 11.7:
+    # kanji_meanings, audio_retries, audio_first_wait_seconds, voice.
+    # Only the first invalid one is reported.
+    write_settings(
+        tmp_path,
+        'voice = ""\naudio_first_wait_seconds = 0\naudio_retries = -1\n',
+    )
+    with pytest.raises(SettingsError, match="audio_retries must be"):
+        load_settings(tmp_path)
+
+
+def test_unknown_key_is_reported_before_an_invalid_audio_value(
+    tmp_path: Path,
+) -> None:
+    write_settings(tmp_path, "audio_retries = -1\nvoices = 1\n")
+    with pytest.raises(SettingsError, match="unknown keys: voices"):
         load_settings(tmp_path)
 
 
