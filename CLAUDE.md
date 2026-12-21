@@ -106,6 +106,8 @@ result can be reviewed.
 
 ## Secrets and data
 
-Never commit `.env`, the database, backups, audio files or the
-hand-edited files (`known_grammar.txt` contains textbook text). Never
-print or log an API key.
+Never commit `.env`, the database, backups, card audio files or the
+hand-edited files (`known_grammar.txt` contains textbook text). The
+one exception for audio: the saved test clips in
+`tests/fixtures/audio/` are committed (design doc 14.6). Never print
+or log an API key.

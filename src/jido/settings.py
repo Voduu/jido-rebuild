@@ -31,8 +31,23 @@ DEFAULT_KANJI_MEANINGS = 3
 # A kanji line with no meaning would say nothing.
 MINIMUM_KANJI_MEANINGS = 1
 
-# Every top-level key of design doc 11.7. Only kanji_meanings is
-# used so far; the others are accepted until their slice reads them.
+AUDIO_RETRIES_KEY = "audio_retries"
+# Design doc 11.7: retries after the first attempt (8).
+DEFAULT_AUDIO_RETRIES = 3
+# No retry at all is allowed: the first attempt is then the only one.
+MINIMUM_AUDIO_RETRIES = 0
+
+AUDIO_FIRST_WAIT_SECONDS_KEY = "audio_first_wait_seconds"
+# Design doc 11.7: the first wait, which doubles on each retry (8).
+DEFAULT_AUDIO_FIRST_WAIT_SECONDS = 1.0
+
+VOICE_KEY = "voice"
+# Design doc 11.7: the Azure voice that speaks the audio.
+DEFAULT_VOICE = "ja-JP-NanamiNeural"
+
+# Every top-level key of design doc 11.7. kanji_meanings and the
+# three audio keys are used so far; the others are accepted until
+# their slice reads them.
 KNOWN_KEYS = frozenset(
     {
         "window_days",
@@ -42,11 +57,11 @@ KNOWN_KEYS = frozenset(
         "deck_name",
         "input_delimiter",
         KANJI_MEANINGS_KEY,
-        "audio_retries",
-        "audio_first_wait_seconds",
+        AUDIO_RETRIES_KEY,
+        AUDIO_FIRST_WAIT_SECONDS_KEY,
         "model",
         "max_tokens",
-        "voice",
+        VOICE_KEY,
         "timezone",
     }
 )
@@ -61,10 +76,17 @@ class Settings:
     """The settings the program uses, with their defaults.
 
     `kanji_meanings` is the most meanings shown per kanji in the
-    kanji info block (design doc 9).
+    kanji info block (design doc 9). `audio_retries` is the number
+    of retries after the first audio attempt, and
+    `audio_first_wait_seconds` is the wait before the first retry,
+    which doubles on each later retry (design doc 8). `voice` is the
+    Azure voice that speaks the audio.
     """
 
     kanji_meanings: int = DEFAULT_KANJI_MEANINGS
+    audio_retries: int = DEFAULT_AUDIO_RETRIES
+    audio_first_wait_seconds: float = DEFAULT_AUDIO_FIRST_WAIT_SECONDS
+    voice: str = DEFAULT_VOICE
 
 
 def resolve_data_dir(environ: Mapping[str, str] | None = None) -> Path:
@@ -99,7 +121,21 @@ def load_settings(data_dir: Path) -> Settings:
     check_known_keys(path, table)
     kanji_meanings = table.get(KANJI_MEANINGS_KEY, DEFAULT_KANJI_MEANINGS)
     check_kanji_meanings(path, kanji_meanings)
-    return Settings(kanji_meanings=kanji_meanings)
+    audio_retries = table.get(AUDIO_RETRIES_KEY, DEFAULT_AUDIO_RETRIES)
+    check_audio_retries(path, audio_retries)
+    audio_first_wait_seconds = table.get(
+        AUDIO_FIRST_WAIT_SECONDS_KEY, DEFAULT_AUDIO_FIRST_WAIT_SECONDS
+    )
+    check_audio_first_wait_seconds(path, audio_first_wait_seconds)
+    voice = table.get(VOICE_KEY, DEFAULT_VOICE)
+    check_voice(path, voice)
+    return Settings(
+        kanji_meanings=kanji_meanings,
+        audio_retries=audio_retries,
+        # TOML keeps 1 and 1.0 apart; the wait is always a float.
+        audio_first_wait_seconds=float(audio_first_wait_seconds),
+        voice=voice,
+    )
 
 
 def check_data_dir(data_dir: Path) -> None:
@@ -189,5 +225,48 @@ def check_kanji_meanings(path: Path, value: object) -> None:
     message = (
         f"{path}: {KANJI_MEANINGS_KEY} must be an integer of "
         f"{MINIMUM_KANJI_MEANINGS} or more, found {value!r}"
+    )
+    raise SettingsError(message)
+
+
+def check_audio_retries(path: Path, value: object) -> None:
+    """Raise SettingsError unless the value is an integer of 0 or more.
+
+    bool is rejected by name, as in check_kanji_meanings.
+    """
+    is_integer = isinstance(value, int) and not isinstance(value, bool)
+    if is_integer and value >= MINIMUM_AUDIO_RETRIES:
+        return
+    message = (
+        f"{path}: {AUDIO_RETRIES_KEY} must be an integer of "
+        f"{MINIMUM_AUDIO_RETRIES} or more, found {value!r}"
+    )
+    raise SettingsError(message)
+
+
+def check_audio_first_wait_seconds(path: Path, value: object) -> None:
+    """Raise SettingsError unless the value is a number above 0.
+
+    An integer or a float is accepted. bool is rejected by name,
+    because it is a subclass of int. NaN fails the comparison, so it
+    is rejected too.
+    """
+    is_number = isinstance(value, int | float) and not isinstance(value, bool)
+    # A wait of 0 would double to 0 forever, so it must be positive.
+    if is_number and value > 0:
+        return
+    message = (
+        f"{path}: {AUDIO_FIRST_WAIT_SECONDS_KEY} must be a number "
+        f"greater than 0, found {value!r}"
+    )
+    raise SettingsError(message)
+
+
+def check_voice(path: Path, value: object) -> None:
+    """Raise SettingsError unless the value is a non-empty string."""
+    if isinstance(value, str) and value:
+        return
+    message = (
+        f"{path}: {VOICE_KEY} must be a non-empty string, found {value!r}"
     )
     raise SettingsError(message)

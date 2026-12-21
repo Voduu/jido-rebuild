@@ -9,6 +9,7 @@ description = "Generates Anki Japanese vocabulary cards."
 requires-python = ">=3.12"
 dependencies = [
     "anthropic==2.23.0",
+    "azure-cognitiveservices-speech==1.50.0",
     "fugashi==1.5.2",
     "unidic==1.1.0",
 ]
