@@ -270,6 +270,18 @@ def test_error_text_with_empty_service_details() -> None:
     assert outcome.error == "Error, ServiceTimeout"
 
 
+def test_error_text_with_none_service_details() -> None:
+    # The SDK returns None for a null pointer (Task 83).
+    details = FakeCancellationDetails(
+        CANCEL_ERROR,
+        SERVICE_TIMEOUT,
+        None,  # type: ignore[arg-type]
+    )
+    failed = FakeResult(reason=CANCELED, cancellation_details=details)
+    outcome, _, _ = run([failed], retries=0)
+    assert outcome.error == "Error, ServiceTimeout"
+
+
 def test_error_text_with_whitespace_only_service_details() -> None:
     details = FakeCancellationDetails(CANCEL_ERROR, SERVICE_TIMEOUT, " \t\n")
     failed = FakeResult(reason=CANCELED, cancellation_details=details)
@@ -301,18 +313,33 @@ def test_success_after_a_failure_has_no_error() -> None:
 # ---------------------------------------------------------------------
 
 
-def test_exception_from_the_sdk_propagates() -> None:
-    error = RuntimeError("SDK failure")
-    with pytest.raises(RuntimeError) as raised:
+def test_value_error_from_the_sdk_propagates() -> None:
+    error = ValueError("unknown enum value")
+    with pytest.raises(ValueError) as raised:
         run([error])
     assert raised.value is error
 
 
-def test_exception_on_a_retry_propagates_without_more_calls() -> None:
-    error = RuntimeError("SDK failure on retry")
+def test_value_error_is_not_retried() -> None:
+    synthesizer = FakeSynthesizer([ValueError("unknown"), success()])
+    sleep = FakeSleep()
+    with pytest.raises(ValueError):
+        synthesize(
+            synthesizer,  # type: ignore[arg-type]
+            TEXT,
+            3,
+            1.0,
+            sleep,
+        )
+    assert len(synthesizer.texts) == 1
+    assert sleep.waits == []
+
+
+def test_value_error_on_a_retry_propagates_without_more_calls() -> None:
+    error = ValueError("unknown enum value on retry")
     synthesizer = FakeSynthesizer([rate_limited(), error, success()])
     sleep = FakeSleep()
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError):
         synthesize(
             synthesizer,  # type: ignore[arg-type]
             TEXT,
@@ -324,7 +351,7 @@ def test_exception_on_a_retry_propagates_without_more_calls() -> None:
     assert sleep.waits == [1.0]
 
 
-def test_exception_from_speak_text_async_itself_propagates() -> None:
+def test_value_error_from_speak_text_async_itself_propagates() -> None:
     class BrokenSynthesizer:
         def speak_text_async(self, text: str) -> FakeFuture:
             raise ValueError("bad handle")
@@ -352,6 +379,104 @@ def test_exception_from_sleep_propagates() -> None:
             1.0,
             broken_sleep,
         )
+
+
+# ---------------------------------------------------------------------
+# RuntimeError from the SDK counts as a failed attempt
+# ---------------------------------------------------------------------
+
+SDK_MESSAGE = "Exception with error code: SPXERR_RUNTIME_ERROR"
+
+
+class RaisingOnceSynthesizer:
+    """Raises from speak_text_async itself on the first call only."""
+
+    def __init__(self, error: Exception, then: FakeResult) -> None:
+        self.error = error
+        self.then = then
+        self.texts: list[str] = []
+
+    def speak_text_async(self, text: str) -> FakeFuture:
+        self.texts.append(text)
+        if len(self.texts) == 1:
+            raise self.error
+        return FakeFuture(self.then)
+
+
+def test_runtime_error_from_get_then_success() -> None:
+    outcome, synthesizer, sleep = run(
+        [RuntimeError(SDK_MESSAGE), success()], first_wait_seconds=1.5
+    )
+    assert outcome == SynthesisResult(audio=CLIP, attempts=2, error=None)
+    assert sleep.waits == [1.5]
+    assert synthesizer.texts == [TEXT, TEXT]
+
+
+def test_runtime_error_from_speak_text_async_then_success() -> None:
+    synthesizer = RaisingOnceSynthesizer(RuntimeError(SDK_MESSAGE), success())
+    sleep = FakeSleep()
+    outcome = synthesize(
+        synthesizer,  # type: ignore[arg-type]
+        TEXT,
+        3,
+        1.5,
+        sleep,
+    )
+    assert outcome == SynthesisResult(audio=CLIP, attempts=2, error=None)
+    assert sleep.waits == [1.5]
+    assert synthesizer.texts == [TEXT, TEXT]
+
+
+def test_runtime_error_on_every_attempt() -> None:
+    outcome, synthesizer, sleep = run(
+        [RuntimeError(SDK_MESSAGE)] * 4, retries=3, first_wait_seconds=1.0
+    )
+    assert outcome == SynthesisResult(
+        audio=None, attempts=4, error=f"RuntimeError: {SDK_MESSAGE}"
+    )
+    assert len(synthesizer.texts) == 4
+    # Three sleeps, before retries 1, 2 and 3; none after the last.
+    assert sleep.waits == [1.0, 2.0, 4.0]
+
+
+def test_runtime_error_with_zero_retries_makes_one_attempt() -> None:
+    outcome, synthesizer, sleep = run([RuntimeError(SDK_MESSAGE)], retries=0)
+    assert outcome == SynthesisResult(
+        audio=None, attempts=1, error=f"RuntimeError: {SDK_MESSAGE}"
+    )
+    assert len(synthesizer.texts) == 1
+    assert sleep.waits == []
+
+
+def test_runtime_error_text_trims_the_message() -> None:
+    error = RuntimeError(f"  {SDK_MESSAGE}\n")
+    outcome, _, _ = run([error], retries=0)
+    assert outcome.error == f"RuntimeError: {SDK_MESSAGE}"
+
+
+@pytest.mark.parametrize(
+    "message", ["", " \t\n"], ids=["empty", "whitespace-only"]
+)
+def test_runtime_error_without_a_message_gives_the_label(
+    message: str,
+) -> None:
+    outcome, _, _ = run([RuntimeError(message)], retries=0)
+    assert outcome.error == "RuntimeError"
+
+
+def test_runtime_error_with_a_numeric_code() -> None:
+    # interop.py:56 raises RuntimeError(hr) when no message exists.
+    outcome, _, _ = run([RuntimeError(21)], retries=0)
+    assert outcome.error == "RuntimeError: 21"
+
+
+def test_runtime_error_then_canceled_then_success() -> None:
+    outcome, synthesizer, sleep = run(
+        [RuntimeError(SDK_MESSAGE), rate_limited(), success()]
+    )
+    assert outcome == SynthesisResult(audio=CLIP, attempts=3, error=None)
+    assert len(synthesizer.texts) == 3
+    assert sleep.waits == [1.0, 2.0]
 
 
 # ---------------------------------------------------------------------

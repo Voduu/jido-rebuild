@@ -19,6 +19,9 @@ OUTPUT_FORMAT = (
 )
 # Each retry waits twice as long as the one before.
 BACKOFF_FACTOR = 2
+# The error text for an attempt that raised RuntimeError starts with
+# this label, before the exception's message.
+RUNTIME_ERROR_LABEL = "RuntimeError"
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,14 +67,21 @@ def synthesize(
     2, ...) the function waits `first_wait_seconds * 2 ** (n - 1)`,
     and it does not wait after the last failed attempt. Every result
     that is not completed audio counts as a failure, so a 429 needs
-    no special case. Exceptions from the SDK are not caught.
+    no special case. A RuntimeError from the SDK, which it raises when
+    a native call returns an error code, also counts as a failed
+    attempt. Every other exception, and any exception from `sleep`,
+    is not caught.
     """
     max_attempts = 1 + retries
     error = None
     for attempt in range(1, max_attempts + 1):
         if attempt > 1:
             sleep(retry_wait_seconds(first_wait_seconds, attempt - 1))
-        result = synthesizer.speak_text_async(text).get()
+        try:
+            result = synthesizer.speak_text_async(text).get()
+        except RuntimeError as exception:
+            error = label_with_message(RUNTIME_ERROR_LABEL, str(exception))
+            continue
         if result.reason == speechsdk.ResultReason.SynthesizingAudioCompleted:
             return SynthesisResult(
                 audio=bytes(result.audio_data), attempts=attempt, error=None
@@ -90,15 +100,24 @@ def failure_text(result: speechsdk.SpeechSynthesisResult) -> str:
 
     A canceled result carries cancellation details with a reason, an
     error code and the service's message. Any other result has none,
-    and its own reason name is used instead. The message is trimmed
-    of surrounding whitespace, and a message that is then empty is
-    left out, with its colon.
+    and its own reason name is used instead. The message follows the
+    rule of `label_with_message`, so a message of None, which the SDK
+    can return for a missing message, counts as empty.
     """
     details = result.cancellation_details
     if details is None:
         return result.reason.name
     reason_and_code = f"{details.reason.name}, {details.error_code.name}"
-    message = details.error_details.strip()
-    if not message:
-        return reason_and_code
-    return f"{reason_and_code}: {message}"
+    return label_with_message(reason_and_code, details.error_details)
+
+
+def label_with_message(label: str, message: str | None) -> str:
+    """Return `label`, then ": " and the message, if there is one.
+
+    The message is trimmed of surrounding whitespace. A message that
+    is None, or empty after trimming, is left out with its colon.
+    """
+    trimmed = message.strip() if message is not None else ""
+    if not trimmed:
+        return label
+    return f"{label}: {trimmed}"
