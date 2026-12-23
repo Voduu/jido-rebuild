@@ -15,17 +15,20 @@ from jido.export.template_files import (
     load_template_text,
 )
 
-# SHA-1 of each reference file at commit 65acd37 (Task 98 survey).
-# A match shows the copy is byte-for-byte unchanged (design doc 5.2).
-REFERENCE_SHA1 = {
+# SHA-1 of each shipped file. The four HTML files are the reference
+# files at commit 65acd37, byte-for-byte (Task 98 survey). model_css.txt
+# differs from the reference by one removed duplicate .screenshot img
+# block (Task 103); the reference file's SHA-1 is
+# 1445457deb377d3cc7dfccb908afd4e2a9c0930f.
+SHIPPED_SHA1 = {
     CARD1_FRONT_FILE_NAME: "5bf60a4a3a4e4e88e4597b098c6b4f66564ff873",
     CARD1_BACK_FILE_NAME: "2e51354ff60566ec2292fcfb2773ab092be98fd6",
     CARD2_FRONT_FILE_NAME: "8f326044d8bf1577b4929fc673cd1c1e4b0ffb94",
     CARD2_BACK_FILE_NAME: "a5a1cf4573c26861d91ef2254753ecc8d08d0767",
-    MODEL_CSS_FILE_NAME: "1445457deb377d3cc7dfccb908afd4e2a9c0930f",
+    MODEL_CSS_FILE_NAME: "fa88cf56d8016c06715dfe48dd87b33acd994ccb",
 }
 
-ALL_FILE_NAMES = list(REFERENCE_SHA1)
+ALL_FILE_NAMES = list(SHIPPED_SHA1)
 
 EN_DASH = "\u2013"
 
@@ -36,9 +39,9 @@ def packaged_bytes(file_name: str) -> bytes:
 
 
 @pytest.mark.parametrize("file_name", ALL_FILE_NAMES)
-def test_shipped_file_matches_the_reference_sha1(file_name: str) -> None:
+def test_shipped_file_matches_its_sha1(file_name: str) -> None:
     digest = hashlib.sha1(packaged_bytes(file_name)).hexdigest()
-    assert digest == REFERENCE_SHA1[file_name]
+    assert digest == SHIPPED_SHA1[file_name]
 
 
 @pytest.mark.parametrize("file_name", ALL_FILE_NAMES)

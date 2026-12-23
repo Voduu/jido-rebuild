@@ -77,14 +77,6 @@
   opacity: 0.85;
 }
 
-.screenshot img {
-  max-width: 90%;
-  max-height: 280px;
-  border-radius: 8px;
-  margin-top: 10px;
-  opacity: 0.85;
-}
-
 .notes {
   font-size: 20px;
   color: var(--dim-dark);
