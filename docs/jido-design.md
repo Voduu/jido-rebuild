@@ -17,7 +17,7 @@ Dated 2026-12-22.
 - `synthesize` in `jido.audio.synthesis` retries every failed synthesis, a 429 included, up to `audio_retries` times after the first attempt, with waits of `first_wait * 2 ** (n - 1)` before retry n and no wait after the last attempt. A completed result without audio and a `RuntimeError` from the SDK count as failed attempts, and other exception types propagate. After the last retry it returns no audio and the last error text, and the empty Audio field and the failed-step log are checked in slice 6 (8, 14.3).
 - The sentence audio text strips HTML tags first and then unescapes HTML entities, and 699 of 704 deck notes with a `jido-` name reproduce their stored name (5.1, 8).
 - `write_audio` in `jido.audio.files` writes a file under its `jido-` name and replaces an existing one. It does not create the `audio/` folder, and the code that runs the batch creates it (11.10).
-- The two saved clips, `scripts/save_audio_clips.py`, the fakes with a canceled `TooManyRequests` result, and the hand-run live test of 60 calls from 5 threads are recorded. The saved clips are committed, and Appendix A copies the current "Secrets and data" rule (14.3, 14.6, Appendix A).
+- The two saved clips, `scripts/save_audio_clips.py`, the fakes with a canceled `TooManyRequests` result, and the hand-run live test of 60 calls from 5 threads are recorded. The live test was run by hand on 2026-12-22: every call returned audio with no error, and the run took 8.12 s. The saved clips are committed, and Appendix A copies the current "Secrets and data" rule (8, 14.3, 14.6, Appendix A).
 - The clip-length check is dropped, because the reference had none and no bad clip has turned up in the deck (8, 14.3, 14.6).
 
 ## Changes in Draft 23
@@ -848,6 +848,7 @@ The lookup key is the Expression on the card (4.2). The card keeps its Expressio
 - Custom lexicons are PLS XML files at a public URI, with a 100 KB limit, one locale per lexicon, and no phrase-level pronunciation. Per-locale support is listed in footnotes, and support for `ja-JP-NanamiNeural` could not be confirmed.
 - Switching to `speak_ssml_async` requires XML escaping of the text and handling of HTTP 400 responses.
 - The reference shares one `SpeechSynthesizer` across its 5 worker threads. A burst test on 2026-11-27 (60 calls from 5 threads on one shared synthesizer) finished in 21.0 s (172 calls per minute) with every call succeeding. The test records only that each call completed.
+- The slice 4 live test (`tests/live/test_audio_call_live.py`) was run by hand on 2026-12-22. It sent 60 synthesize calls from 5 threads on one shared synthesizer, every call returned audio with no error, and the run took 8.12 s.
 - fugashi with UniDic gives readings without Sudachi or MeCab. UniDic readings can be wrong, and a kana alias may change accent phrasing.
 
 **Voice (Decided 2026-11-27).** One voice, `ja-JP-NanamiNeural`, for every card, set by `voice` in `jido.toml` (11.7). About 10 existing cards carry another voice. Considered and not adopted: a random voice per card from a list, and several recordings per card with a template script that picks one at review. The Anki forum documents the script technique (it clicks a randomly chosen replay button) and one user reports a slight delay on AnkiMobile. The extra recordings need extra note fields and a larger audio repair action (10, item 6). The research on talker variability (high variability phonetic training, with a 2025 meta-analysis of 79 studies) uses human talkers and trained sound contrasts. A study of synthetic voices on vocabulary cards was not found, so no benefit is established for this use. Revisit only if proven evidence appears. The Azure ja-JP neural voices include Nanami, Aoi, Mayu, and Shiori (female) and Keita, Daichi, and Naoki (male). No comparison of their pitch accent handling was found.
@@ -1487,7 +1488,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
 4. **Audio**, including retry with backoff on every failed synthesis, a 429 included, and a test of concurrent speech synthesis. **Finished 2026-12-22.** Done when:
    - Expression audio and sentence audio are written under the `jido-` names of section 8, and a rerun overwrites the same file.
    - With a simulated canceled result with `TooManyRequests`, the call retries with backoff, and after the last retry `synthesize` returns no audio and the last error text. A completed result without audio counts as a failed attempt.
-   - The hand-run live test sends 60 calls from 5 threads on one shared synthesizer, and every call succeeds.
+   - The hand-run live test sends 60 calls from 5 threads on one shared synthesizer, and every call succeeds. Run by hand 2026-12-22 (8).
 5. **Export through genanki.** Done when:
    - An `.apkg` made from a saved card imports into Anki on Devonte's machine, the fields are in the order of 5.1, and both cards render as in `assets/sample_card.png`.
    - The model ID is 1098463829, and a second import of the same card creates no note type with a suffixed name.
@@ -1631,7 +1632,7 @@ Status as of Draft 24: 24 items are resolved. 3 are checked during the build (27
 18. **[Later]** Known-word senses: the prompt's known list has no meanings, so a sentence can use a sense of a known word that Devonte has not learned. Accepted until it appears (6.5).
 19. **[Resolved]** The 嘘をつく card has its Expression in kana. The first lookup does not match it, so the Expression is edited to 嘘をつく by hand before the browser button regenerates it; 19 notes of the export are in this state.
 20. **[Resolved]** Resolved in Draft 9: the log layout is decided (12.2, 12.3).
-21. **[Resolved]** Whether one speech synthesizer can serve concurrent threads: a burst test passed 60 calls from 5 threads on one shared synthesizer (8). Slice 4 adds a check that each clip matches its text.
+21. **[Resolved]** Whether one speech synthesizer can serve concurrent threads: a burst test passed 60 calls from 5 threads on one shared synthesizer (8). Resolved in Draft 24: slice 4 has no clip-length check, decided 2026-12-22 (8).
 22. **[Resolved]** Resolved in Draft 12: no crash recovery. A crashed run is redone from the beginning (12.5).
 23. **[Resolved]** The window N is 14 as a setting (6.5). Resolved in Draft 16: an unwanted word that keeps appearing in sentences goes in `avoid_words.txt` (6.5).
 24. **[Resolved]** Resolved in Draft 12: the architecture, the calls, the sentence action's checks, the summary dialog, the known-word sync, the info function, the recolor action, the build order, and the configuration layout are decided (10).
