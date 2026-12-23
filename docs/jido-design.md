@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 23 · 2026-12-20 · Basis for the rebuild of Jido (自動)
+Draft 24 · 2026-12-22 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -8,6 +8,17 @@ Status tags used throughout:
 - **Open**: unresolved.
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes in Draft 24
+
+Dated 2026-12-22.
+
+- Slice 4 is recorded as built. The settings `voice`, `audio_retries` (default 3) and `audio_first_wait_seconds` (default 1.0) are read from `jido.toml` (8, 11.7).
+- `synthesize` in `jido.audio.synthesis` retries every failed synthesis, a 429 included, up to `audio_retries` times after the first attempt, with waits of `first_wait * 2 ** (n - 1)` before retry n and no wait after the last attempt. A completed result without audio and a `RuntimeError` from the SDK count as failed attempts, and other exception types propagate. After the last retry it returns no audio and the last error text, and the empty Audio field and the failed-step log are checked in slice 6 (8, 14.3).
+- The sentence audio text strips HTML tags first and then unescapes HTML entities, and 699 of 704 deck notes with a `jido-` name reproduce their stored name (5.1, 8).
+- `write_audio` in `jido.audio.files` writes a file under its `jido-` name and replaces an existing one. It does not create the `audio/` folder, and the code that runs the batch creates it (11.10).
+- The two saved clips, `scripts/save_audio_clips.py`, the fakes with a canceled `TooManyRequests` result, and the hand-run live test of 60 calls from 5 threads are recorded. The live test was run by hand on 2026-12-22: every call returned audio with no error, and the run took 8.12 s. The saved clips are committed, and Appendix A copies the current "Secrets and data" rule (8, 14.3, 14.6, Appendix A).
+- The clip-length check is dropped, because the reference had none and no bad clip has turned up in the deck (8, 14.3, 14.6).
 
 ## Changes in Draft 23
 
@@ -477,7 +488,7 @@ The lookup uses the JMdict-simplified JSON release (scriptin/jmdict-simplified),
 | Pitch Accent | Inline SVG | Generated from Kanjium or manual entry |
 | Pitch Type | 0 unknown or skipped, 1 heiban, 2 atamadaka, 3 nakadaka, 4 odaka | Derived |
 | Audio | `[sound:...]` for the expression | Azure TTS |
-| Sentence Audio | `[sound:...]` for the sentence, tags stripped before synthesis | Azure TTS |
+| Sentence Audio | `[sound:...]` for the sentence, HTML tags stripped and HTML entities unescaped before synthesis (8) | Azure TTS |
 | Notes | Part-of-speech labels in Japanese joined by `／` (for example 一段動詞／他動詞), then the kanji info block (section 9) | JMdict, KANJIDIC2 |
 
 Color by pitch type: 0 `rgb(177, 156, 217)`, 1 `rgb(141, 211, 111)`, 2 `rgb(255, 105, 97)`, 3 `rgb(111, 168, 220)`, 4 `rgb(255, 179, 71)`.
@@ -825,10 +836,10 @@ The lookup key is the Expression on the card (4.2). The card keeps its Expressio
 ## 8. Audio
 
 - Azure TTS voice `ja-JP-NanamiNeural`, mp3 at 24 kHz, 160 kbps, mono.
-- **Expression audio (Decided).** Synthesized from the Expression on the card (4.2), which the engine receives as written. The reference sends the Jisho slug, which can be a different spelling from the typed word. **Decided 2026-12-13:** the file name is `jido-` plus the SHA-1 of `Expression_reading`: the Expression on the card, which is the typed form (`user_input`, 4.4), an underscore, and the chosen reading. The key uses the raw Expression, the text the speech engine receives, and HTML escaping (5.1) applies only to the field text. It equals the key the reference used (`user_input_reading`) for every card, so existing audio files stay valid. After a stripped する or な, the reference's typed text was already the stripped form, so those names match too. A mispronounced card is repaired afterward with the add-on action in section 10 (item 6), which sends the card's reading as `<sub alias>`.
-- Sentence audio is synthesized from the sentence with tags stripped. The file name is `jido-` plus the SHA-1 of that text.
+- **Expression audio (Decided).** Synthesized from the Expression on the card (4.2), which the engine receives as written. The reference sends the Jisho slug, which can be a different spelling from the typed word. **Decided 2026-12-13:** the file name is `jido-` plus the SHA-1 of `Expression_reading`: the Expression on the card, which is the typed form (`user_input`, 4.4), an underscore, and the chosen reading. The key uses the raw Expression, the text the speech engine receives, and HTML escaping (5.1) applies only to the field text. It is the key the reference used (`user_input_reading`), and 699 of 704 deck notes with a `jido-` name reproduce their stored name, so existing audio files stay valid. The other 5 differ from their stored name: four were edited after their audio was made (the typed form of 下ろす, 日ごろ and 御来光, and the reading of ゴミ箱), and the cause for 話の種 is unknown. After a stripped する or な, the reference's typed text was already the stripped form, so those names match too. A mispronounced card is repaired afterward with the add-on action in section 10 (item 6), which sends the card's reading as `<sub alias>`.
+- Sentence audio is synthesized from the cleaned sentence. The cleaning strips the sentence's HTML tags first, with the pattern `<.*?>` in `jido.audio.names`, and then unescapes HTML entities with `html.unescape`. The cleaned text is what Azure speaks and what the file name hashes: the file name is `jido-` plus the SHA-1 of that text. This order keeps an escaped `&lt;b&gt;` as the literal text `<b>`. A sentence that contains an HTML entity gets a different file name than the reference gave it, because the cleaning unescapes the entities after it strips the tags.
 - **Writing audio in the add-on (Decided 2026-11-30).** The add-on keeps the decoded audio in memory and writes the files with `col.media.write_data` after the final check of the summary dialog (10). Anki leaves an existing file of the same name and different contents in place and stores the new one under a changed name (the original plus a hash), and `write_data` returns the name it used. The note always receives that returned name. A repaired recording therefore has a new name, and the old file stays unused until Anki's Check Media removes it. A file with identical contents keeps its name. Media files are written outside Undo (10).
-- Up to `audio_retries` retries after the first attempt (11.7), with a wait that starts at `audio_first_wait_seconds` and doubles on each retry. A failure leaves the field empty on a new card and logs the step as failed. In the add-on, a failed step leaves the field as it was (10).
+- `synthesize` (`jido.audio.synthesis`) makes up to `audio_retries` retries after the first attempt (11.7), and every failed synthesis, a 429 included, is retried. Before retry n it waits `first_wait * 2 ** (n - 1)` seconds, where `first_wait` is `audio_first_wait_seconds`, and no wait follows the last attempt. A completed result without audio counts as a failed attempt. A `RuntimeError` from the SDK counts as a failed attempt and is retried like any other failure. Other exception types propagate. A failure leaves the field empty on a new card and logs the step as failed. In the add-on, a failed step leaves the field as it was (10).
 - Known limitation: rare mispronunciation for kanji with several readings (the investigation started from 三ヶ月 read as みこぜ).
 
 **Findings from the Azure documentation.**
@@ -836,12 +847,13 @@ The lookup key is the Expression on the card (4.2). The card keeps its Expressio
 - `<phoneme alphabet="sapi" ph="...">` is defined for ja-JP with a katakana-based phone set. The documentation does not describe pitch accent or downstep marking for Japanese. Its examples show a `'` stress marker, and in the sapi alphabet the stress symbol goes after the syllable. A phone the engine does not recognize returns HTTP 400.
 - Custom lexicons are PLS XML files at a public URI, with a 100 KB limit, one locale per lexicon, and no phrase-level pronunciation. Per-locale support is listed in footnotes, and support for `ja-JP-NanamiNeural` could not be confirmed.
 - Switching to `speak_ssml_async` requires XML escaping of the text and handling of HTTP 400 responses.
-- The reference shares one `SpeechSynthesizer` across its 5 worker threads. A burst test on 2026-11-27 (60 calls from 5 threads on one shared synthesizer) finished in 21.0 s (172 calls per minute) with every call succeeding. The test records only that each call completed. Slice 4 adds a check that each clip matches its text, for example by comparing the clip's duration with the length of the text.
+- The reference shares one `SpeechSynthesizer` across its 5 worker threads. A burst test on 2026-11-27 (60 calls from 5 threads on one shared synthesizer) finished in 21.0 s (172 calls per minute) with every call succeeding. The test records only that each call completed.
+- The slice 4 live test (`tests/live/test_audio_call_live.py`) was run by hand on 2026-12-22. It sent 60 synthesize calls from 5 threads on one shared synthesizer, every call returned audio with no error, and the run took 8.12 s.
 - fugashi with UniDic gives readings without Sudachi or MeCab. UniDic readings can be wrong, and a kana alias may change accent phrasing.
 
 **Voice (Decided 2026-11-27).** One voice, `ja-JP-NanamiNeural`, for every card, set by `voice` in `jido.toml` (11.7). About 10 existing cards carry another voice. Considered and not adopted: a random voice per card from a list, and several recordings per card with a template script that picks one at review. The Anki forum documents the script technique (it clicks a randomly chosen replay button) and one user reports a slight delay on AnkiMobile. The extra recordings need extra note fields and a larger audio repair action (10, item 6). The research on talker variability (high variability phonetic training, with a 2025 meta-analysis of 79 studies) uses human talkers and trained sound contrasts. A study of synthetic voices on vocabulary cards was not found, so no benefit is established for this use. Revisit only if proven evidence appears. The Azure ja-JP neural voices include Nanami, Aoi, Mayu, and Shiori (female) and Keita, Daichi, and Naoki (male). No comparison of their pitch accent handling was found.
 
-**Rate limits (Decided 2026-11-27).** The Speech quotas page lists real-time text to speech on the Free (F0) tier at 20 transactions per 60 seconds, not adjustable, and on Standard (S0) at 30 transactions per second by default. Devonte's resource shows the Free tier in the portal. The burst test ran 60 calls in 21 s with no failure, and his runs of up to 150 words finish in under 10 minutes, so the documented F0 limit is not observed on this resource. The audio step has a retry with backoff on HTTP 429, because Microsoft states that most 429 errors for standard voices come from voice capacity in the region, not from quota limits, and that applies on any tier. It has no rate limiter by default. At the measured 172 calls per minute, 200 calls (a 100-word chapter) take about 70 s. The free tier includes 0.5 million neural characters per month, which covers the deck, and usage on the free tier is throttled at the limit with no overage charge.
+**Rate limits (Decided 2026-11-27).** The Speech quotas page lists real-time text to speech on the Free (F0) tier at 20 transactions per 60 seconds, not adjustable, and on Standard (S0) at 30 transactions per second by default. Devonte's resource shows the Free tier in the portal. The burst test ran 60 calls in 21 s with no failure, and his runs of up to 150 words finish in under 10 minutes, so the documented F0 limit is not observed on this resource. The audio step retries with backoff on every failed synthesis, a 429 included, because Microsoft states that most 429 errors for standard voices come from voice capacity in the region, not from quota limits, and that applies on any tier. It has no rate limiter by default. At the measured 172 calls per minute, 200 calls (a 100-word chapter) take about 70 s. The free tier includes 0.5 million neural characters per month, which covers the deck, and usage on the free tier is throttled at the limit with no overage charge.
 
 **Expression audio decisions (Decided)**
 - The default stays the written word. An automatic alias was considered and rejected. Counted over the Genki and Quartet lists in the reference repository, 120 of 2,350 words with kanji (5.1%) have more than one common reading in JMdict. That is more than the 10 to 20 mispronunciations Devonte has heard, and the engine reads most of those words correctly today. A kana alias removes the kanji context the engine uses for accent, and Azure's documentation does not say how the accent turns out. A test that flags words whose card reading is not marked common flags about 25% of words, because the common flag is absent from many ordinary readings (一分 いっぷん, 九時 くじ).
@@ -851,6 +863,8 @@ The lookup key is the Expression on the card (4.2). The card keeps its Expressio
 **Sentence audio (Decided).** Jido has no tooling for a mispronounced word inside a sentence. The occurrence is extremely rare, and single-character words with several readings are mostly read correctly in a sentence. When it happens, Devonte retypes the mispronounced word in hiragana within the sentence and regenerates the audio with the HyperTTS add-on, as he does today. A word-to-reading override list is not built.
 
 **`<phoneme>` test (Decided 2026-11-30).** A throwaway script (`phoneme_test.py`) synthesized the pairs 雨 and 飴, 橋 and 箸, and 札 read two ways, with a `'` after the downstep mora, in katakana and in spaced notation. Devonte listened on his machine. The pitch did not change in either notation, so the `'` marker has no effect on ja-JP-NanamiNeural (hiragana notation was not tested). The tag does control the reading: 札 with `ph` for ふだ and for さつ read as written. The plain 札 reads ふだ when spoken alone and さつ inside a sentence. Decided: expression audio stays on `<sub alias>` (section 10, item 6), and no `<phoneme>` is used for sentence audio. A pitch control for the audio is not built (15, item 14).
+
+**Clip check (Decided 2026-12-22).** Slice 4 has no clip-length check, because the reference had none and no bad clip has turned up in the deck.
 
 ---
 
@@ -1162,7 +1176,8 @@ jido/
 │   ├── compare_pitch_with_deck.py  compares pitch with the deck export (slice 2)
 │   ├── parity_check.py          parity test on the real deck, 14.4 (slice 1)
 │   ├── seed_known_grammar.py    (slice 3)
-│   └── save_api_replies.py      saves real API replies as fixtures (slice 3)
+│   ├── save_api_replies.py      saves real API replies as fixtures (slice 3)
+│   └── save_audio_clips.py      saves real Azure clips as fixtures (slice 4)
 ├── src/
 │   └── jido/
 │       ├── settings.py          jido.toml loader (slice 1)
@@ -1176,7 +1191,7 @@ jido/
 │       ├── sentences/           grammar, prompt, reply, color, tokens (slice 3);
 │       │                        checker, vocabulary, loop (slice 7)
 │       ├── prompts/             system_prompt.txt (slice 3)
-│       ├── audio/               azure, files, clip_check (slice 4)
+│       ├── audio/               names, synthesis, files (slice 4)
 │       ├── export/              genanki package (slice 5)
 │       ├── templates/           card HTML and CSS (slice 5)
 │       ├── db/                  connection, migrate, known_words, attempts (slice 6)
@@ -1221,6 +1236,8 @@ jido-data/
 ├── input/                       word files placed by the user
 └── exports/                     .apkg files and import logs
 ```
+
+The code that runs the batch creates the `audio/` folder when it is missing. `write_audio` does not create it.
 
 **Locations (Proposed).**
 
@@ -1468,11 +1485,10 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - A reply with invalid JSON, a missing field or no span fails the structural check with its reason code (6.6, 6.9). Slice 7 tests how these failures use the retries.
    - The hand-run live test returns a reply of the expected shape.
    - Devonte reviews 30 sentences from the app's own prompt, using the Quartet seed words of the v4 runs, with the tags of 6.11. The review findings are compared with the v4 findings (6.13). The review is one sitting and needs no code. Done by hand 2026-12-20 (6.13). The first-attempt pass-rate comparison with v4 needs the vocabulary checker and moves to slice 7.
-4. **Audio**, including retry with backoff on HTTP 429, a test of concurrent speech synthesis, and a check that each clip matches its text. Done when:
+4. **Audio**, including retry with backoff on every failed synthesis, a 429 included, and a test of concurrent speech synthesis. **Finished 2026-12-22.** Done when:
    - Expression audio and sentence audio are written under the `jido-` names of section 8, and a rerun overwrites the same file.
-   - With a simulated HTTP 429, the call retries with backoff, and after the last retry the field stays empty and the step is logged as failed.
-   - The clip-length check compares each clip with the length of its text.
-   - The hand-run live test sends 60 calls from 5 threads on one shared synthesizer, and every call succeeds.
+   - With a simulated canceled result with `TooManyRequests`, the call retries with backoff, and after the last retry `synthesize` returns no audio and the last error text. A completed result without audio counts as a failed attempt.
+   - The hand-run live test sends 60 calls from 5 threads on one shared synthesizer, and every call succeeds. Run by hand 2026-12-22 (8).
 5. **Export through genanki.** Done when:
    - An `.apkg` made from a saved card imports into Anki on Devonte's machine, the fields are in the order of 5.1, and both cards render as in `assets/sample_card.png`.
    - The model ID is 1098463829, and a second import of the same card creates no note type with a suffixed name.
@@ -1482,6 +1498,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - Ten workers inserting attempt rows at the same time finish with no "database is locked" error.
    - The endpoints of 11.5 answer, and resolve and generate return the shapes in 4.4.
    - A run writes the summary and the detailed log in the layouts of 12.2 and 12.3.
+   - A failed audio synthesis leaves the Audio field empty on a new card and logs the step as failed (8), and both are checked here.
    - The container (11.8) starts on Unraid with the data folder mapped to `/data` and `JIDO_DATA_DIR` set in the Dockerfile (11.10), and a request from the PC returns a response.
    - After the first scheduled Appdata Backup, the archive of the Jido container contains `jido.db` and `jido.toml` (11.9).
    - The generate call validates the whole resolved object from a client against the lookup, the API layer assembles the 4.4 resolved object from Resolved and CardData, and `CardData.from_dict` is added when something reads card data back.
@@ -1567,7 +1584,7 @@ A throwaway standalone script (`haiku_test.py`, outside the Jido repository), ru
 Tests do not call Anthropic or Azure. A real call costs money, takes seconds, and returns a different sentence each time, so a test could not check for a fixed result. Tests replay saved replies.
 
 - **Anthropic.** A short script calls the API and saves the replies as text files in `tests/fixtures`. Three replies are saved: a sentence that passes (`reply_ok.json`), a reply with no `<span` (`reply_no_span.json`), and a reply that is not valid JSON (`reply_invalid_json.json`). A sentence with unknown words (for the retry loop) is added in slice 7, when the retry loop is built.
-- **Azure.** A small saved mp3 for each case, and a simulated HTTP 429 reply for the retry with backoff (8). The test does not play the audio. A fake Azure returns the saved file's bytes in place of a real recording, and the test checks the code's behavior: a file appears under the right `jido-` name, the Audio field holds `[sound:jido-....mp3]`, and after the last retry a failure leaves the field empty and logs the step as failed. The clip-length test (8) uses a real saved clip with a known length.
+- **Azure.** Two saved clips, `tests/fixtures/audio/expression_clip.mp3` (the text 登る) and `tests/fixtures/audio/sentence_clip.mp3` (the text 毎朝、近くの山に登ります。), saved by `scripts/save_audio_clips.py` and both committed, and a simulated canceled result with `TooManyRequests` for the retry with backoff (8). The Azure fakes keep their audio bytes in memory. The test does not play the audio. In slice 4 a fake synthesizer returns the saved clip's bytes in place of a real recording, and the tests check the code's behavior: the file appears under the right `jido-` name, a rerun overwrites it, and a simulated canceled result with `TooManyRequests` drives the retry with backoff. The checks that the Audio field holds `[sound:jido-....mp3]` and that a failure leaves the field empty and logs the step as failed belong to slice 6.
 - **Dictionary.** The pinned JMdict extract (4.5).
 - **Fake clients.** The code receives the Anthropic and Azure clients as parameters, so a test passes a fake client that returns the saved file.
 - **Live tests.** One hand-run test per service makes a real call and checks the shape of the reply. It runs when the prompt, the model, or the voice changes, and a `live` marker keeps it out of normal runs.
@@ -1593,7 +1610,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 23: 24 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 24: 24 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
@@ -1615,7 +1632,7 @@ Status as of Draft 23: 24 items are resolved. 3 are checked during the build (27
 18. **[Later]** Known-word senses: the prompt's known list has no meanings, so a sentence can use a sense of a known word that Devonte has not learned. Accepted until it appears (6.5).
 19. **[Resolved]** The 嘘をつく card has its Expression in kana. The first lookup does not match it, so the Expression is edited to 嘘をつく by hand before the browser button regenerates it; 19 notes of the export are in this state.
 20. **[Resolved]** Resolved in Draft 9: the log layout is decided (12.2, 12.3).
-21. **[Resolved]** Whether one speech synthesizer can serve concurrent threads: a burst test passed 60 calls from 5 threads on one shared synthesizer (8). Slice 4 adds a check that each clip matches its text.
+21. **[Resolved]** Whether one speech synthesizer can serve concurrent threads: a burst test passed 60 calls from 5 threads on one shared synthesizer (8). Resolved in Draft 24: slice 4 has no clip-length check, decided 2026-12-22 (8).
 22. **[Resolved]** Resolved in Draft 12: no crash recovery. A crashed run is redone from the beginning (12.5).
 23. **[Resolved]** The window N is 14 as a setting (6.5). Resolved in Draft 16: an unwanted word that keeps appearing in sentences goes in `avoid_words.txt` (6.5).
 24. **[Resolved]** Resolved in Draft 12: the architecture, the calls, the sentence action's checks, the summary dialog, the known-word sync, the info function, the recolor action, the build order, and the configuration layout are decided (10).
@@ -1765,7 +1782,9 @@ result can be reviewed.
 
 ## Secrets and data
 
-Never commit `.env`, the database, backups, audio files or the
-hand-edited files (`known_grammar.txt` contains textbook text). Never
-print or log an API key.
+Never commit `.env`, the database, backups, card audio files or the
+hand-edited files (`known_grammar.txt` contains textbook text). The
+one exception for audio: the saved test clips in
+`tests/fixtures/audio/` are committed (design doc 14.6). Never print
+or log an API key.
 ```
