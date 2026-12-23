@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 24 · 2026-12-22 · Basis for the rebuild of Jido (自動)
+Draft 25 · 2026-12-22 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -8,6 +8,17 @@ Status tags used throughout:
 - **Open**: unresolved.
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes in Draft 25
+
+Dated 2026-12-22.
+
+- The card templates are named "Card 1" and "Card 2", and the five template and CSS files are copied unchanged from the reference into `src/jido/templates/`, with no fallback for a missing file. The `furigana:` filters on Expression, Sentence and Notes stay. Card 2's `_silence.mp3` lives in Devonte's Anki media folder and the export does not ship it (5.2).
+- The note type keeps its ID, name, field names and order, and template names. Anki's import matching by ID and name, the "Update notetypes" import option set to Never because genanki 0.13.1 marks the note type as newer on every export, the deck ID taken from the deck name as in the reference, and genanki's default note GUID are recorded. The CSS tidy waits for a spare-profile import test (4.6, 5.3, 15).
+- Slice 5 adds `deck_name` to `Settings` with the default `日本語：単語` (11.7).
+- The tree lists `scripts/make_sample_apkg.py` and the five files under `templates/` (11.10).
+- The slice 5 done-when list is decided: an export function that takes finished cards, checks every audio path and sound tag before it writes, and writes straight to the output path, a read-only check of the live note type in Anki's debug console (run by hand 2026-12-22), the sample `.apkg` import with 登る, its sentence and the saved clips, the second import, the unchanged templates and CSS, the `genanki` 0.13.1 pin with its partial-file behavior, and the `deck_name` setting (14.3).
+- Open item 42 is added: a changed-CSS import tested in a spare profile decides whether the CSS tidy is made (5.3, 14.3, 15).
 
 ## Changes in Draft 24
 
@@ -510,9 +521,22 @@ The genanki model ID is 1098463829.
 
 In the reference, templates and CSS live in `data/templates/` (`card1_front.html`, `card1_back.html`, `card2_front.html`, `card2_back.html`, `model_css.txt`). A sample card is in `assets/sample_card.png`. The rebuild's repository layout is settled at slice 1. The templates ship with the code, and only user data lives in the mapped data folder (11.8).
 
+**Template files (Decided 2026-12-22).**
+- The templates are named "Card 1" and "Card 2". The files are `card1_front.html`, `card1_back.html`, `card2_front.html`, `card2_back.html` and `model_css.txt` in `src/jido/templates/`, copied unchanged from the reference at commit 65acd37. A missing file raises an error, with no fallback to a built-in default.
+- The templates keep the `furigana:` filters on Expression, Sentence and Notes, because Notes of older cards still hold furigana brackets and the filter does nothing to text without brackets. New cards carry furigana only in the Reading field.
+- Card 2's front plays `_silence.mp3`. The file lives in the Anki media folder of Devonte's collection, the export does not ship it, and Anki's Check Media ignores media names that start with an underscore.
+
 ### 5.3 Note type changes
 
 Anki matches note types by ID on import. Forum reports say existing notes cannot update when a note type's fields have changed, and a name clash creates a suffixed duplicate note type. The genanki model has a fixed ID. Adding a field through `.apkg` import risks either result. For this reason kanji info goes inside Notes (section 9). **Open:** a separate field added in place by the add-on later (the Anki Python API has `models.add_field`).
+
+**Import and identity (Decided 2026-12-22).**
+- The note type keeps the ID 1098463829, the name "Jido Model", the ten field names in the order of 5.1 and the two template names.
+- Anki matches note types by ID on import. Anki's documentation says it adds characters to a name to avoid merging or overwriting an existing note type, and forum reports say an imported note type whose name matches an existing note type with a different ID gets a "+" appended. Existing cards update only when the name, number and order of fields and templates are unchanged (Anki manual, "Some updates were ignored because the note type has changed"). With the ID and name fixed, an import creates no second note type.
+- The import dialog's "Update notetypes" option (If newer, Always, Never) decides whether an existing note type takes the package's template and CSS text. genanki 0.13.1 writes the `timestamp` argument of `write_to_file`, which defaults to the export time, as the note type's modification time ("mod") on every write. The package's note type therefore always counts as newer, so the default "If newer" replaces the live templates and CSS on every import. Devonte sets the option to Never (Decided 2026-12-22).
+- The deck ID is `int(hashlib.sha1(deck_name.encode()).hexdigest(), 16) % (1 << 31)`, as in the reference, so the same deck name gives the same deck.
+- The genanki note GUID stays at genanki's default (4.6).
+- The CSS tidy (removing the `.screenshot` rules, which belong to a field the model does not have) waits until a spare-profile import shows that changed CSS creates no new note type on Devonte's Anki version (15, item 42). Until then the CSS stays as copied.
 
 ### 5.4 Fields that stay the same between runs (Decided 2026-11-28)
 
@@ -1127,6 +1151,8 @@ timezone   = "America/Los_Angeles"   # time zone for times shown in logs (11.2)
 
 **Data file names (Decided 2026-12-12).** The data files in `dictionaries/` (11.10) get stable names, `jmdict.json` and `kanjidic2.json`, and the program reads each file's version and dictDate from its header. The names apply when the data-folder and config step is built. Until then, the loaders take a path. The other data files follow the same rule (`furigana.json` and `accents.txt` inside `dictionaries/`), and the development data folder's current names (`JmdictFurigana.json` at the top level) are temporary until the data-folder and config step.
 
+**`deck_name` (Decided 2026-12-22).** Slice 5 adds `deck_name` to `Settings` with the default `日本語：単語` (14.3).
+
 ### 11.8 Deployment (Decided 2026-11-28)
 
 The server runs as a Docker container on the Unraid machine, which is reached on the home network. Devonte has not built a container before, and he learns the steps as the build proceeds.
@@ -1177,7 +1203,8 @@ jido/
 │   ├── parity_check.py          parity test on the real deck, 14.4 (slice 1)
 │   ├── seed_known_grammar.py    (slice 3)
 │   ├── save_api_replies.py      saves real API replies as fixtures (slice 3)
-│   └── save_audio_clips.py      saves real Azure clips as fixtures (slice 4)
+│   ├── save_audio_clips.py      saves real Azure clips as fixtures (slice 4)
+│   └── make_sample_apkg.py      writes a sample .apkg from a saved card for the import check (slice 5)
 ├── src/
 │   └── jido/
 │       ├── settings.py          jido.toml loader (slice 1)
@@ -1193,7 +1220,9 @@ jido/
 │       ├── prompts/             system_prompt.txt (slice 3)
 │       ├── audio/               names, synthesis, files (slice 4)
 │       ├── export/              genanki package (slice 5)
-│       ├── templates/           card HTML and CSS (slice 5)
+│       ├── templates/           card1_front.html, card1_back.html,
+│       │                        card2_front.html, card2_back.html,
+│       │                        model_css.txt (slice 5)
 │       ├── db/                  connection, migrate, known_words, attempts (slice 6)
 │       ├── runlog/              summary and detailed log builders (slice 6)
 │       ├── pipeline.py          per-word generation and worker pool (slice 6)
@@ -1489,9 +1518,14 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - Expression audio and sentence audio are written under the `jido-` names of section 8, and a rerun overwrites the same file.
    - With a simulated canceled result with `TooManyRequests`, the call retries with backoff, and after the last retry `synthesize` returns no audio and the last error text. A completed result without audio counts as a failed attempt.
    - The hand-run live test sends 60 calls from 5 threads on one shared synthesizer, and every call succeeds. Run by hand 2026-12-22 (8).
-5. **Export through genanki.** Done when:
-   - An `.apkg` made from a saved card imports into Anki on Devonte's machine, the fields are in the order of 5.1, and both cards render as in `assets/sample_card.png`.
-   - The model ID is 1098463829, and a second import of the same card creates no note type with a suffixed name.
+5. **Export through genanki.** Done when (Decided 2026-12-22):
+   - An export function takes a list of cards (the ten field strings in the order of 5.1 and the audio file paths), a deck name and an output path, and writes an `.apkg`. It does not create the output folder and writes no log. Assembling a card from `CardData`, the sentence reply and the audio names belongs to slice 6 (11.10). Before it writes anything, the function checks that every audio path exists as a file, and that every `[sound:name]` tag in the Audio and Sentence Audio fields names the base name of one of the audio paths. Otherwise it raises an error that names the card and the file or tag. A card whose audio failed (8) passes an empty field and no path, and the export treats it like any other card. A path shared by two cards, such as the expression audio of two senses of one word, goes into the package once. The function writes straight to the output path. A failure after the checks leaves a partial file at that path. The error names the path, and the default output name is a timestamp (13.1), so the next export writes a new file and the partial file stays until Devonte deletes it.
+   - Before the import check, a read-only check in Anki's debug console (Ctrl+Shift+;) shows that the live "Jido Model" has the ID 1098463829, the ten field names in the order of 5.1 and the templates "Card 1" and "Card 2", and that no "Jido Model+" note type exists. Run by hand 2026-12-22: the live note type matches.
+   - A sample `.apkg` made from a saved card (登る, the lookup golden of 14.1, entry 1352570, sense 1, with the sentence 毎朝、近くの山に登ります。 and the saved clips of `tests/fixtures/audio/`, which were made from 登る and that sentence) imports into Anki on Devonte's machine. The sample script takes the field values for 登る from the slice 2 card data, writes the English sentence by hand, and copies the clips under their `jido-` names (8) so the sound tags match the files. The fields are in the order of 5.1, and both cards show the content and order of `assets/sample_card.png`, with Notes as 5.1 defines it (the `jido-pos` line and the kanji block, with no furigana brackets). The sample predates that Notes layout.
+   - The package's model ID is 1098463829, and a second import of the same package creates no note type with a suffixed name and no second deck.
+   - The templates and the CSS are the reference's files, unchanged.
+   - `genanki` is pinned at 0.13.1, and genanki's leftover temporary file on each export is a known limitation. In genanki 0.13.1, `write_to_file` creates the output file and writes the collection and the media list into it before it reads the first media file, so a missing media file raises an error after the output file exists, and the closed package at that path lacks that file and every media file after it.
+   - `deck_name` is a `Settings` field with the default `日本語：単語`.
 6. **Database, API, and generation log.** Done when:
    - Migrations apply to an empty database in order, the version is stored in `PRAGMA user_version`, and the backup before a migration is made with `sqlite3.Connection.backup`.
    - The `known_words` and `generation_attempts` tables match 11.2, a snapshot upload replaces the previous copy in one transaction, and an empty snapshot is rejected.
@@ -1610,7 +1644,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 24: 24 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 25: 24 items are resolved. 4 are checked during the build (27, 28, 34, 42). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
@@ -1653,6 +1687,7 @@ Status as of Draft 24: 24 items are resolved. 3 are checked during the build (27
 39. **[Later]** Handling of a reply with `stop_reason` `max_tokens` and of many `invalid_json` replies, at slice 7 (6.14).
 40. **[Later]** An optional `.env` loader. Until then scripts read `ANTHROPIC_API_KEY` from the environment (14.6).
 41. **[Later]** A random setting word chosen by the code, only if repeated scenes bother Devonte on real batches (6.13).
+42. **[Build-time check]** The CSS tidy of the note type: a package whose CSS has the `.screenshot` rules removed is imported into a spare profile on Devonte's Anki version, and the result decides whether the tidy is made. Until then the CSS stays as copied from the reference (5.3, 14.3 slice 5).
 
 ---
 
