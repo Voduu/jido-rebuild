@@ -364,8 +364,9 @@ def duplicate_option(note: ExistingNote) -> DuplicateOption:
     """Return the duplicate prompt line for one existing note.
 
     The meaning is shown as plain text, like the glosses of the other
-    decisions: a deck note's Meaning is unescaped (R&amp;D), and a
-    card from this run is shown as it is (plain_meaning).
+    decisions: a deck note's Meaning arrives as field text (design doc
+    5.1), and it is shown as it is, like that of a card from this run
+    (plain_meaning).
     """
     return DuplicateOption(
         note_id=note.note_id,

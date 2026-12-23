@@ -16,7 +16,6 @@ The notes come from a DeckLookup: the deck mirror (slice 6; a stub in
 the tests until then) and the cards made earlier in this run.
 """
 
-import html
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
@@ -36,8 +35,9 @@ class ExistingNote:
 
     `note_id` is the Anki note id, or None for a card made earlier in
     this run, which has no note yet; `this_run` is True exactly then.
-    `meaning` is the Meaning field as stored, HTML-escaped for a note
-    from Anki (R&amp;D).
+    For a note from the deck, `meaning` is the field text of its
+    Meaning (R&D, not R&amp;D; design doc 5.1). For a card from this
+    run it is the plain JMdict glosses.
     """
 
     note_id: int | None
@@ -216,15 +216,12 @@ def is_sense_duplicate(
 def plain_meaning(note: ExistingNote) -> str:
     """Return the note's Meaning as plain text.
 
-    Anki stores glosses HTML-escaped (R&amp;D for R&D), so the
-    Meaning of a deck note is unescaped. A card made in this run
-    holds the plain JMdict glosses, which are not an Anki field, so
-    its text is returned as it is: a gloss with the literal text
-    "&lt;" keeps it.
+    The text is returned as it is. A deck note arrives as field text
+    (design doc 5.1), and a card made in this run holds the plain
+    JMdict glosses, so neither is unescaped here: a Meaning with the
+    literal text "&lt;" keeps it.
     """
-    if note.this_run:
-        return note.meaning
-    return html.unescape(note.meaning)
+    return note.meaning
 
 
 def stored_meaning(note: ExistingNote) -> str:

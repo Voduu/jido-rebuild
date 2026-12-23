@@ -703,6 +703,14 @@ def test_meaning_as_stored_unescapes_and_trims() -> None:
     assert stored == "R&D"
 
 
+def test_meaning_as_stored_returns_the_field_text() -> None:
+    # The export holds the raw field, so its tags are cleaned too.
+    stored = PARITY.meaning_as_stored(
+        "to be<br><br>R&amp;D", "研究開発", "けんきゅう"
+    )
+    assert stored == "to be R&D"
+
+
 def test_meaning_as_stored_calls_the_duplicate_checks_function(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -720,7 +728,8 @@ def test_meaning_as_stored_calls_the_duplicate_checks_function(
     assert len(received) == 1
     note = received[0]
     assert isinstance(note, PARITY.ExistingNote)
-    assert note.meaning == " R&amp;D "
+    # The note holds field text, like a note of the deck mirror.
+    assert note.meaning == "R&D"
     assert note.expression == "研究開発"
     assert note.reading == "けんきゅう"
     # A deck note: it has a note id and is not from this run.
@@ -785,10 +794,10 @@ def test_meaning_entities_are_unescaped(indexes: LookupIndexes) -> None:
         "Jido Model", "食べる", "to&nbsp;eat", "たべる", JIDO_AUDIO
     )
     result = checked(row, indexes)
-    # plain_meaning unescapes &nbsp; to a non-breaking space, which no
-    # sense text holds, so the meaning is free text.
-    assert result.meaning == "to eat"
-    assert result.meaning_class is PARITY.MeaningClass.FREE_TEXT
+    # field_text turns &nbsp; into an ordinary space, so the meaning
+    # equals the sense text.
+    assert result.meaning == "to eat"
+    assert result.meaning_class is PARITY.MeaningClass.MATCH
 
 
 def test_other_audio_skips_the_meaning_check(indexes: LookupIndexes) -> None:
