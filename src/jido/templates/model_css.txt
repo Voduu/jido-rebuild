@@ -15,12 +15,8 @@
   --bg-dark: #1e1e1e;
   --text-light: #222;
   --text-dark: #e8e8e8;
-  --muted-light: #555;
   --muted-dark: #b7b7b7;
-  --dim-light: #888;
   --dim-dark: #999;
-  --accent-light: #005bbb;
-  --accent-dark: #6aa8ff; /* available if ever needed */
 }
 
 /* Light mode defaults */
@@ -69,14 +65,6 @@
   margin-top: 10px;
 }
 
-.screenshot img {
-  max-width: 90%;
-  max-height: 280px;
-  border-radius: 8px;
-  margin-top: 10px;
-  opacity: 0.85;
-}
-
 .notes {
   font-size: 20px;
   color: var(--dim-dark);
@@ -102,13 +90,11 @@ hr {
 /* (Intentionally empty to keep Card 1 and Card 2 backs identical) */
 
 /* ---- Pitch Accent graph color fix (Japanese Pitch Accent add-on) ---- */
-.nightMode .pitch svg.pitch,
 .nightMode .pitch img,
 .nightMode svg.pitch {
   filter: invert(1) brightness(1.15) contrast(0.9);
 }
 @media (prefers-color-scheme: dark) {
-  .pitch svg.pitch,
   .pitch img,
   svg.pitch {
     filter: invert(1) brightness(1.15) contrast(0.9);
@@ -122,19 +108,6 @@ hr {
 .accent-2 { color: #ff6961; }  /* Atamadaka */
 .accent-3 { color: #6fa8dc; }  /* Nakadaka */
 .accent-4 { color: #ffb347; }  /* Odaka */
-
-/* Optional underline using current accent color (disabled)
-.expression::after {
-  content: '';
-  display: block;
-  height: 3px;
-  margin: 6px auto 0;
-  width: 60%;
-  border-radius: 2px;
-  background-color: currentColor;
-  opacity: 0.85;
-}
-*/
 
 /* Reveal button */
 .reveal-btn {

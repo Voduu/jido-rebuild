@@ -1,10 +1,14 @@
 """Read the card template and CSS files shipped with the package.
 
 The five files live in `jido/templates/` (design doc 5.2, 11.10) and
-are copies of the reference files at commit 65acd37, unchanged. Two
-of them have no final newline, so the text is returned exactly as
-stored. A missing file raises, with no fallback to a built-in
-default (5.2).
+are copies of the reference files at commit 65acd37. The four HTML
+files are unchanged. model_css.txt differs by removed rules that no
+template uses: the duplicate .screenshot block, the remaining
+.screenshot block, four unused custom properties, two selectors that
+a broader selector in the same rule covers, and a commented-out
+rule. Two of the files have no final newline, so the text is
+returned exactly as stored. A missing file raises, with no fallback
+to a built-in default (5.2).
 """
 
 from importlib.resources import files
