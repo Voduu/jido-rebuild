@@ -273,6 +273,27 @@ def test_fenced_reply_with_missing_field_is_a_missing_field() -> None:
     assert parse_reply(text) == ParsedReply("", "", PROBLEM_MISSING_FIELD)
 
 
+def test_empty_sentences_are_a_missing_field() -> None:
+    result = parse_reply(reply_text(japanese="", english=""))
+    assert result == ParsedReply("", "", PROBLEM_MISSING_FIELD)
+
+
+def test_empty_japanese_is_a_missing_field() -> None:
+    # The English sentence is dropped too: a card needs both.
+    result = parse_reply(reply_text(japanese="", english=ENGLISH))
+    assert result == ParsedReply("", "", PROBLEM_MISSING_FIELD)
+
+
+def test_empty_english_is_a_missing_field() -> None:
+    result = parse_reply(reply_text(japanese=JAPANESE, english=""))
+    assert result == ParsedReply("", "", PROBLEM_MISSING_FIELD)
+
+
+def test_whitespace_only_japanese_is_a_missing_field() -> None:
+    result = parse_reply(reply_text(japanese="  ", english=ENGLISH))
+    assert result == ParsedReply("", "", PROBLEM_MISSING_FIELD)
+
+
 # --- parse_reply: no_span --------------------------------------------
 
 
@@ -293,13 +314,6 @@ def test_span_missing_from_both_is_no_span() -> None:
     english = "The alarm clock rings every morning."
     result = parse_reply(reply_text(japanese=japanese, english=english))
     assert result == ParsedReply(japanese, english, PROBLEM_NO_SPAN)
-
-
-def test_empty_sentences_are_no_span() -> None:
-    # Two empty strings are present and are strings, so the field
-    # check passes and the span check fails.
-    result = parse_reply(reply_text(japanese="", english=""))
-    assert result == ParsedReply("", "", PROBLEM_NO_SPAN)
 
 
 def test_closing_tag_alone_is_no_span() -> None:

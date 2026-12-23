@@ -9,6 +9,8 @@ doc 11.2), and the retry loop names the problem in its next
 instruction (6.6 item 5).
 
 There are three codes: `invalid_json`, `missing_field` and `no_span`.
+A sentence that is absent, not a string, or empty (whitespace only
+included) counts as a missing field.
 The functions are pure: they read no file and never call the network.
 """
 
@@ -85,10 +87,11 @@ def parse_reply(text: str) -> ParsedReply:
 
     The checks run in order: fence markers are removed and the text
     trimmed; text that is not a JSON object is `invalid_json`; an
-    object without a string `japanese` and `english` is
-    `missing_field`; a pair where either sentence lacks a span is
-    `no_span`. Extra keys are ignored, and the sentences are returned
-    exactly as the JSON holds them.
+    object whose `japanese` or `english` is absent, not a string, or
+    empty (whitespace only included) is `missing_field`; a pair where
+    either sentence lacks a span is `no_span`. Extra keys are
+    ignored, and the sentences are returned exactly as the JSON holds
+    them.
     """
     data = load_json_object(remove_fences(text))
     if data is None:
@@ -97,6 +100,9 @@ def parse_reply(text: str) -> ParsedReply:
     japanese = data.get(JAPANESE_KEY)
     english = data.get(ENGLISH_KEY)
     if not isinstance(japanese, str) or not isinstance(english, str):
+        return empty_reply(PROBLEM_MISSING_FIELD)
+    # An empty sentence is no sentence, and a card needs both.
+    if not japanese.strip() or not english.strip():
         return empty_reply(PROBLEM_MISSING_FIELD)
 
     if SPAN_OPENING not in japanese or SPAN_OPENING not in english:
