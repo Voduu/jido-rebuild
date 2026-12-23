@@ -15,6 +15,7 @@ from types import ModuleType
 import azure.cognitiveservices.speech as speechsdk
 import pytest
 
+from jido.audio.synthesis import EMPTY_AUDIO_TEXT
 from jido.settings import (
     DEFAULT_AUDIO_FIRST_WAIT_SECONDS,
     DEFAULT_AUDIO_RETRIES,
@@ -469,12 +470,13 @@ def test_main_empty_expression_audio_writes_nothing(
     fixture_dir: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    factory = install(monkeypatch, [success(b""), success(SENTENCE_AUDIO)])
+    empty_clip = [success(b"")] * ATTEMPTS_PER_CLIP
+    factory = install(monkeypatch, [*empty_clip, success(SENTENCE_AUDIO)])
     assert SAVE.main(FakeSleep()) == SAVE.EXIT_NO_AUDIO
     assert not fixture_dir.exists()
-    assert factory.synthesizer.texts == ["登る"]
+    assert factory.synthesizer.texts == ["登る"] * ATTEMPTS_PER_CLIP
     assert capsys.readouterr().err == (
-        "expression_clip.mp3: the audio is empty; no file written\n"
+        f"expression_clip.mp3: {EMPTY_AUDIO_TEXT}; no file written\n"
     )
 
 
@@ -483,11 +485,12 @@ def test_main_empty_sentence_audio_writes_nothing(
     fixture_dir: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    install(monkeypatch, [success(EXPRESSION_AUDIO), success(b"")])
+    empty_clip = [success(b"")] * ATTEMPTS_PER_CLIP
+    install(monkeypatch, [success(EXPRESSION_AUDIO), *empty_clip])
     assert SAVE.main(FakeSleep()) == SAVE.EXIT_NO_AUDIO
     assert not fixture_dir.exists()
     assert capsys.readouterr().err == (
-        "sentence_clip.mp3: the audio is empty; no file written\n"
+        f"sentence_clip.mp3: {EMPTY_AUDIO_TEXT}; no file written\n"
     )
 
 

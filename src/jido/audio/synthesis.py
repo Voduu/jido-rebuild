@@ -22,6 +22,8 @@ BACKOFF_FACTOR = 2
 # The error text for an attempt that raised RuntimeError starts with
 # this label, before the exception's message.
 RUNTIME_ERROR_LABEL = "RuntimeError"
+# The error text for a completed result whose audio is empty.
+EMPTY_AUDIO_TEXT = "Completed result without audio"
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,8 +69,9 @@ def synthesize(
     2, ...) the function waits `first_wait_seconds * 2 ** (n - 1)`,
     and it does not wait after the last failed attempt. Every result
     that is not completed audio counts as a failure, so a 429 needs
-    no special case. A RuntimeError from the SDK, which it raises when
-    a native call returns an error code, also counts as a failed
+    no special case. A completed result without audio also counts
+    as a failed attempt. A RuntimeError from the SDK, which it raises
+    when a native call returns an error code, also counts as a failed
     attempt. Every other exception, and any exception from `sleep`,
     is not caught.
     """
@@ -82,11 +85,14 @@ def synthesize(
         except RuntimeError as exception:
             error = label_with_message(RUNTIME_ERROR_LABEL, str(exception))
             continue
-        if result.reason == speechsdk.ResultReason.SynthesizingAudioCompleted:
-            return SynthesisResult(
-                audio=bytes(result.audio_data), attempts=attempt, error=None
-            )
-        error = failure_text(result)
+        if result.reason != speechsdk.ResultReason.SynthesizingAudioCompleted:
+            error = failure_text(result)
+            continue
+        audio = bytes(result.audio_data)
+        if not audio:
+            error = EMPTY_AUDIO_TEXT
+            continue
+        return SynthesisResult(audio=audio, attempts=attempt, error=None)
     return SynthesisResult(audio=None, attempts=max_attempts, error=error)
 
 

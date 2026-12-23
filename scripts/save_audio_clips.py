@@ -128,8 +128,6 @@ def make_clips(
         )
         if result.audio is None:
             raise NoAudioError(f"{file_name}: {result.error}")
-        if not result.audio:
-            raise NoAudioError(f"{file_name}: the audio is empty")
         clips[file_name] = result.audio
     return clips
 
