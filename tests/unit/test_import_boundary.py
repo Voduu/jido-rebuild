@@ -79,7 +79,6 @@ OTHER_MODULES = (
 # test_every_top_level_name_is_classified fails until the name is
 # removed from this list; the package is scanned either way.
 NOT_YET_BUILT = (
-    "jido.db",  # slice 6
     "jido.runlog",  # slice 6
     "jido.pipeline",  # slice 6
     "jido.server",  # slice 6
