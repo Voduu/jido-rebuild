@@ -1570,7 +1570,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
 
    **Slice 6a.** Done when:
    - Migrations apply to an empty database in order, the version is stored in `PRAGMA user_version`, and the backup before a migration is made with `sqlite3.Connection.backup`.
-   - The `known_words` and `generation_attempts` tables match 11.2, a snapshot upload replaces the previous copy in one transaction, and an empty snapshot is rejected.
+   - The `known_words` and `generation_attempts` tables match 11.2, a snapshot write replaces the previous copy in one transaction, and an empty snapshot is rejected.
    - Ten workers inserting attempt rows at the same time finish with no "database is locked" error.
    - The deck mirror implements `DeckLookup` (`matching(expression, reading)`) over `known_words`. A snapshot stores the Expression and the Meaning as field text (5.1) with the field-text function of a core module, and the db layer takes rows whose readings are already converted to kana, since the conversion belongs to the sync endpoint. `duplicates.py` stops calling `html.unescape` on deck notes, with a failing test first (Appendix A).
    - A card is assembled from Resolved, CardData, the sentence reply and the audio names as an `ExportCard`: the ten fields in the order of 5.1, Pitch Type as a string, `[sound:name]` tags in Audio and Sentence Audio, the sentences recolored for the Pitch Type (6.9), and the audio paths.
