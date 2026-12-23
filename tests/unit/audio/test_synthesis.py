@@ -29,6 +29,7 @@ from support.fake_speech import (
 
 from jido.audio.synthesis import (
     BACKOFF_FACTOR,
+    EMPTY_AUDIO_TEXT,
     OUTPUT_FORMAT,
     SynthesisResult,
     make_synthesizer,
@@ -99,10 +100,39 @@ def test_audio_is_returned_as_bytes() -> None:
     assert outcome.audio == CLIP
 
 
-def test_empty_audio_on_a_completed_result_is_still_a_success() -> None:
-    # The clip check is a later step; this function trusts the reason.
-    outcome, _, _ = run([success(b"")])
-    assert outcome == SynthesisResult(audio=b"", attempts=1, error=None)
+# ---------------------------------------------------------------------
+# A completed result without audio
+# ---------------------------------------------------------------------
+
+
+def test_empty_completed_result_then_success() -> None:
+    outcome, synthesizer, sleep = run(
+        [success(b""), success()], first_wait_seconds=1.5
+    )
+    assert outcome == SynthesisResult(audio=CLIP, attempts=2, error=None)
+    assert sleep.waits == [1.5]
+    assert synthesizer.texts == [TEXT, TEXT]
+
+
+def test_empty_audio_on_every_attempt() -> None:
+    outcome, synthesizer, sleep = run(
+        [success(b"")] * 4, retries=3, first_wait_seconds=1.0
+    )
+    assert outcome == SynthesisResult(
+        audio=None, attempts=4, error=EMPTY_AUDIO_TEXT
+    )
+    assert len(synthesizer.texts) == 4
+    # Three sleeps, before retries 1, 2 and 3; none after the last.
+    assert sleep.waits == [1.0, 2.0, 4.0]
+
+
+def test_empty_audio_with_zero_retries_makes_one_attempt() -> None:
+    outcome, synthesizer, sleep = run([success(b"")], retries=0)
+    assert outcome == SynthesisResult(
+        audio=None, attempts=1, error=EMPTY_AUDIO_TEXT
+    )
+    assert len(synthesizer.texts) == 1
+    assert sleep.waits == []
 
 
 # ---------------------------------------------------------------------
