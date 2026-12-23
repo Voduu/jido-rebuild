@@ -58,6 +58,9 @@ CORE_PACKAGES = (
     # The settings loader reads jido.toml. It is shared code, so it
     # must not import Japanese-specific modules.
     "jido.settings",
+    # The field text of a stored Anki field is the same for every
+    # language.
+    "jido.field_text",
 )
 
 # Not scanned: these wire the pieces together, so they may import
