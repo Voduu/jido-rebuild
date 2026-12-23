@@ -19,9 +19,9 @@ from jido.settings import (
 )
 
 # A jido.toml with every setting of design doc 11.7, as Devonte's
-# file will have it. The loader uses deck_name, kanji_meanings and
-# the three audio keys so far; the deck_name and audio values here
-# equal their defaults.
+# file will have it. The loader uses every key except
+# sentence_retries, continue_every and input_delimiter so far; every
+# value here except kanji_meanings equals its default.
 FULL_FILE = """\
 # jido.toml
 
@@ -112,7 +112,7 @@ def test_value_with_a_trailing_comment_is_read(tmp_path: Path) -> None:
 
 
 def test_full_file_with_all_13_keys_loads(tmp_path: Path) -> None:
-    # The 9 keys the loader does not use yet are accepted.
+    # The 3 keys the loader does not use yet are accepted.
     write_settings(tmp_path, FULL_FILE)
     assert load_settings(tmp_path) == Settings(kanji_meanings=5)
 
@@ -313,21 +313,31 @@ def test_audio_values_with_trailing_comments_are_read(
     assert settings.audio_first_wait_seconds == 1.0
 
 
-def test_file_with_all_five_used_keys(tmp_path: Path) -> None:
+def test_file_with_all_ten_used_keys(tmp_path: Path) -> None:
     write_settings(
         tmp_path,
+        "window_days              = 7\n"
+        "worker_count             = 4\n"
         'deck_name                = "Test Deck"\n'
         "kanji_meanings           = 2\n"
         "audio_retries            = 5\n"
         "audio_first_wait_seconds = 0.5\n"
-        'voice                    = "ja-JP-KeitaNeural"\n',
+        'model                    = "claude-opus-5-5"\n'
+        "max_tokens               = 2000\n"
+        'voice                    = "ja-JP-KeitaNeural"\n'
+        'timezone                 = "Asia/Tokyo"\n',
     )
     assert load_settings(tmp_path) == Settings(
+        window_days=7,
+        worker_count=4,
         deck_name="Test Deck",
         kanji_meanings=2,
         audio_retries=5,
         audio_first_wait_seconds=0.5,
+        model="claude-opus-5-5",
+        max_tokens=2000,
         voice="ja-JP-KeitaNeural",
+        timezone="Asia/Tokyo",
     )
 
 
@@ -479,18 +489,27 @@ def test_audio_key_as_a_table_is_rejected_by_the_value_check(
     assert message.endswith("found {'x': 1}")
 
 
+@pytest.mark.parametrize(
+    ("toml_text", "first_key"),
+    [
+        (
+            'voice = ""\naudio_first_wait_seconds = 0\naudio_retries = -1\n',
+            "audio_retries",
+        ),
+        ("worker_count = 0\nwindow_days = -1\n", "window_days"),
+    ],
+    ids=["audio", "slice-6a"],
+)
 def test_first_invalid_value_in_check_order_is_reported(
-    tmp_path: Path,
+    tmp_path: Path, toml_text: str, first_key: str
 ) -> None:
     # The values are checked in the order of design doc 11.7:
-    # deck_name, kanji_meanings, audio_retries,
-    # audio_first_wait_seconds, voice.
+    # window_days, worker_count, deck_name, kanji_meanings,
+    # audio_retries, audio_first_wait_seconds, model, max_tokens,
+    # voice, timezone.
     # Only the first invalid one is reported.
-    write_settings(
-        tmp_path,
-        'voice = ""\naudio_first_wait_seconds = 0\naudio_retries = -1\n',
-    )
-    with pytest.raises(SettingsError, match="audio_retries must be"):
+    write_settings(tmp_path, toml_text)
+    with pytest.raises(SettingsError, match=f"{first_key} must be"):
         load_settings(tmp_path)
 
 
@@ -546,6 +565,92 @@ def test_invalid_deck_name_is_rejected(
     assert str(raised.value) == (
         f"{path}: deck_name must be a non-empty string, found {shown}"
     )
+
+
+# ---------------------------------------------------------------------
+# Settings of slice 6a
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("key", "default"),
+    [
+        ("window_days", 14),
+        ("worker_count", 10),
+        ("model", "claude-sonnet-5-5"),
+        ("max_tokens", 4000),
+        ("timezone", "America/Los_Angeles"),
+    ],
+)
+def test_absent_slice_6a_key_gives_the_default(
+    tmp_path: Path, key: str, default: object
+) -> None:
+    # The defaults of design doc 11.7. The file holds another key, so
+    # the loader reads it instead of returning Settings() at once.
+    write_settings(tmp_path, "kanji_meanings = 2\n")
+    assert getattr(load_settings(tmp_path), key) == default
+
+
+@pytest.mark.parametrize(
+    ("key", "toml_value", "expected"),
+    [
+        ("window_days", "7", 7),
+        ("worker_count", "4", 4),
+        ("model", '"claude-opus-5-5"', "claude-opus-5-5"),
+        ("max_tokens", "2000", 2000),
+        ("timezone", '"Asia/Tokyo"', "Asia/Tokyo"),
+    ],
+)
+def test_slice_6a_value_is_read(
+    tmp_path: Path, key: str, toml_value: str, expected: object
+) -> None:
+    write_settings(tmp_path, f"{key} = {toml_value}\n")
+    assert getattr(load_settings(tmp_path), key) == expected
+
+
+@pytest.mark.parametrize(
+    ("key", "toml_value", "expected"),
+    [
+        ("window_days", "0", 0),
+        ("worker_count", "1", 1),
+        ("max_tokens", "1", 1),
+        # Only an empty string is rejected; a blank one is kept
+        # without trimming, as for voice.
+        ("model", '"  "', "  "),
+        ("timezone", '"UTC"', "UTC"),
+    ],
+)
+def test_slice_6a_edge_value_is_accepted(
+    tmp_path: Path, key: str, toml_value: str, expected: object
+) -> None:
+    write_settings(tmp_path, f"{key} = {toml_value}\n")
+    assert getattr(load_settings(tmp_path), key) == expected
+
+
+@pytest.mark.parametrize(
+    ("key", "toml_value", "rule", "shown"),
+    [
+        ("window_days", "-1", "an integer of 0 or more", "-1"),
+        ("window_days", "true", "an integer of 0 or more", "True"),
+        ("window_days", '"14"', "an integer of 0 or more", "'14'"),
+        ("worker_count", "0", "an integer of 1 or more", "0"),
+        ("worker_count", "true", "an integer of 1 or more", "True"),
+        ("max_tokens", "0", "an integer of 1 or more", "0"),
+        ("max_tokens", "true", "an integer of 1 or more", "True"),
+        ("model", '""', "a non-empty string", "''"),
+        ("model", "3", "a non-empty string", "3"),
+        ("timezone", '"Not/AZone"', "a valid time zone name", "'Not/AZone'"),
+        ("timezone", '""', "a valid time zone name", "''"),
+        ("timezone", "3", "a valid time zone name", "3"),
+    ],
+)
+def test_invalid_slice_6a_value_is_rejected(
+    tmp_path: Path, key: str, toml_value: str, rule: str, shown: str
+) -> None:
+    path = write_settings(tmp_path, f"{key} = {toml_value}\n")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert str(raised.value) == f"{path}: {key} must be {rule}, found {shown}"
 
 
 # ---------------------------------------------------------------------
