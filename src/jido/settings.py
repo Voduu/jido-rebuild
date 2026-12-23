@@ -25,6 +25,11 @@ SETTINGS_FILE_NAME = "jido.toml"
 # editors write at the start of the file.
 SETTINGS_FILE_ENCODING = "utf-8-sig"
 
+DECK_NAME_KEY = "deck_name"
+# Design doc 11.7: the default deck name in the .apkg (13.1). The
+# colon is the full-width colon U+FF1A.
+DEFAULT_DECK_NAME = "日本語：単語"
+
 KANJI_MEANINGS_KEY = "kanji_meanings"
 # Design doc 9: at most 3 meanings per kanji.
 DEFAULT_KANJI_MEANINGS = 3
@@ -45,16 +50,16 @@ VOICE_KEY = "voice"
 # Design doc 11.7: the Azure voice that speaks the audio.
 DEFAULT_VOICE = "ja-JP-NanamiNeural"
 
-# Every top-level key of design doc 11.7. kanji_meanings and the
-# three audio keys are used so far; the others are accepted until
-# their slice reads them.
+# Every top-level key of design doc 11.7. deck_name, kanji_meanings
+# and the three audio keys are used so far; the others are accepted
+# until their slice reads them.
 KNOWN_KEYS = frozenset(
     {
         "window_days",
         "sentence_retries",
         "worker_count",
         "continue_every",
-        "deck_name",
+        DECK_NAME_KEY,
         "input_delimiter",
         KANJI_MEANINGS_KEY,
         AUDIO_RETRIES_KEY,
@@ -75,7 +80,8 @@ class SettingsError(ValueError):
 class Settings:
     """The settings the program uses, with their defaults.
 
-    `kanji_meanings` is the most meanings shown per kanji in the
+    `deck_name` is the default deck name in the .apkg (design doc
+    13.1). `kanji_meanings` is the most meanings shown per kanji in the
     kanji info block (design doc 9). `audio_retries` is the number
     of retries after the first audio attempt, and
     `audio_first_wait_seconds` is the wait before the first retry,
@@ -83,6 +89,7 @@ class Settings:
     Azure voice that speaks the audio.
     """
 
+    deck_name: str = DEFAULT_DECK_NAME
     kanji_meanings: int = DEFAULT_KANJI_MEANINGS
     audio_retries: int = DEFAULT_AUDIO_RETRIES
     audio_first_wait_seconds: float = DEFAULT_AUDIO_FIRST_WAIT_SECONDS
@@ -119,6 +126,8 @@ def load_settings(data_dir: Path) -> Settings:
     if table is None:
         return Settings()
     check_known_keys(path, table)
+    deck_name = table.get(DECK_NAME_KEY, DEFAULT_DECK_NAME)
+    check_deck_name(path, deck_name)
     kanji_meanings = table.get(KANJI_MEANINGS_KEY, DEFAULT_KANJI_MEANINGS)
     check_kanji_meanings(path, kanji_meanings)
     audio_retries = table.get(AUDIO_RETRIES_KEY, DEFAULT_AUDIO_RETRIES)
@@ -130,6 +139,7 @@ def load_settings(data_dir: Path) -> Settings:
     voice = table.get(VOICE_KEY, DEFAULT_VOICE)
     check_voice(path, voice)
     return Settings(
+        deck_name=deck_name,
         kanji_meanings=kanji_meanings,
         audio_retries=audio_retries,
         # TOML keeps 1 and 1.0 apart; the wait is always a float.
@@ -209,6 +219,20 @@ def check_known_keys(path: Path, table: Mapping[str, object]) -> None:
     message = (
         f"{path}: unknown keys: {', '.join(unknown)}. "
         f"The known keys are: {', '.join(sorted(KNOWN_KEYS))}"
+    )
+    raise SettingsError(message)
+
+
+def check_deck_name(path: Path, value: object) -> None:
+    """Raise SettingsError unless the value is a non-empty string.
+
+    The rule is the one of check_voice: a blank name is kept as
+    written.
+    """
+    if isinstance(value, str) and value:
+        return
+    message = (
+        f"{path}: {DECK_NAME_KEY} must be a non-empty string, found {value!r}"
     )
     raise SettingsError(message)
 

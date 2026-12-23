@@ -8,6 +8,7 @@ import pytest
 from jido.settings import (
     DEFAULT_AUDIO_FIRST_WAIT_SECONDS,
     DEFAULT_AUDIO_RETRIES,
+    DEFAULT_DECK_NAME,
     DEFAULT_KANJI_MEANINGS,
     DEFAULT_VOICE,
     KNOWN_KEYS,
@@ -18,8 +19,9 @@ from jido.settings import (
 )
 
 # A jido.toml with every setting of design doc 11.7, as Devonte's
-# file will have it. The loader uses kanji_meanings and the three
-# audio keys so far; the audio values here equal their defaults.
+# file will have it. The loader uses deck_name, kanji_meanings and
+# the three audio keys so far; the deck_name and audio values here
+# equal their defaults.
 FULL_FILE = """\
 # jido.toml
 
@@ -311,15 +313,17 @@ def test_audio_values_with_trailing_comments_are_read(
     assert settings.audio_first_wait_seconds == 1.0
 
 
-def test_file_with_all_four_used_keys(tmp_path: Path) -> None:
+def test_file_with_all_five_used_keys(tmp_path: Path) -> None:
     write_settings(
         tmp_path,
+        'deck_name                = "Test Deck"\n'
         "kanji_meanings           = 2\n"
         "audio_retries            = 5\n"
         "audio_first_wait_seconds = 0.5\n"
         'voice                    = "ja-JP-KeitaNeural"\n',
     )
     assert load_settings(tmp_path) == Settings(
+        deck_name="Test Deck",
         kanji_meanings=2,
         audio_retries=5,
         audio_first_wait_seconds=0.5,
@@ -479,7 +483,8 @@ def test_first_invalid_value_in_check_order_is_reported(
     tmp_path: Path,
 ) -> None:
     # The values are checked in the order of design doc 11.7:
-    # kanji_meanings, audio_retries, audio_first_wait_seconds, voice.
+    # deck_name, kanji_meanings, audio_retries,
+    # audio_first_wait_seconds, voice.
     # Only the first invalid one is reported.
     write_settings(
         tmp_path,
@@ -495,6 +500,52 @@ def test_unknown_key_is_reported_before_an_invalid_audio_value(
     write_settings(tmp_path, "audio_retries = -1\nvoices = 1\n")
     with pytest.raises(SettingsError, match="unknown keys: voices"):
         load_settings(tmp_path)
+
+
+# ---------------------------------------------------------------------
+# Deck name
+# ---------------------------------------------------------------------
+
+
+def test_default_deck_name_has_the_full_width_colon() -> None:
+    # Design doc 11.7: deck_name = "日本語：単語". The colon is
+    # U+FF1A, not the ASCII colon U+003A.
+    assert DEFAULT_DECK_NAME == "日本語\uff1a単語"
+    assert DEFAULT_DECK_NAME != "日本語:単語"
+
+
+def test_absent_deck_name_gives_the_default(tmp_path: Path) -> None:
+    write_settings(tmp_path, "kanji_meanings = 2\n")
+    assert load_settings(tmp_path).deck_name == "日本語\uff1a単語"
+
+
+def test_deck_name_value_is_read(tmp_path: Path) -> None:
+    write_settings(tmp_path, 'deck_name = "日本語：テスト"\n')
+    assert load_settings(tmp_path).deck_name == "日本語：テスト"
+
+
+def test_blank_deck_name_is_kept_as_written(tmp_path: Path) -> None:
+    # The same rule as voice: only an empty string is rejected, and a
+    # blank one is kept without trimming.
+    write_settings(tmp_path, 'deck_name = "  "\n')
+    assert load_settings(tmp_path).deck_name == "  "
+
+
+@pytest.mark.parametrize(
+    ("toml_value", "shown"),
+    [('""', "''"), ("3", "3")],
+    ids=["empty", "integer"],
+)
+def test_invalid_deck_name_is_rejected(
+    tmp_path: Path, toml_value: str, shown: str
+) -> None:
+    # The same error type and message form as voice.
+    path = write_settings(tmp_path, f"deck_name = {toml_value}\n")
+    with pytest.raises(SettingsError) as raised:
+        load_settings(tmp_path)
+    assert str(raised.value) == (
+        f"{path}: deck_name must be a non-empty string, found {shown}"
+    )
 
 
 # ---------------------------------------------------------------------
