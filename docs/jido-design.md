@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 26 · 2026-12-22 · Basis for the rebuild of Jido (自動)
+Draft 27 · 2026-12-23 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -8,6 +8,21 @@ Status tags used throughout:
 - **Open**: unresolved.
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes in Draft 27
+
+Dated 2026-12-23.
+
+- Slice 6 is split in two branches. Slice 6a holds the database and migrations, the deck mirror, the generation log, card assembly, the run log and the per-word pipeline with its worker pool. Slice 6b holds the HTTP routes, the container on Unraid and the Appdata Backup check, and it comes before the add-on. The done-when list is split to match (11.10, 14.3).
+- The sentence step of slice 6a makes one attempt per word with the structural check of the reply and no vocabulary checker. The step sits behind one function that the slice 7 loop replaces, and the known-word list is a parameter of the pipeline (14.3).
+- The pipeline boundary is recorded: `generate_card(resolved, card_data, deps)` returns a `CardResult` with the `ExportCard`, the step outcomes and the attempt rows, the pool collects the results, `jido.runlog` builds the log text and writes it with `write_log(path, text)`, and the front end chooses the paths and calls `write_package` (14.3).
+- An `anthropic.APIError` or a failed audio call marks its step ✗ and the card is still made. Any other exception propagates through `future.result()`. The "No sentence" group also covers an API error, and a word with no sentence skips the sentence audio call (12.2, 12.3, 14.3).
+- The detailed log lists the words in input order (12.3).
+- The deck mirror stores the Expression and the Meaning as field text, the field-text function lives in a core module, and the duplicate check stops unescaping deck notes (5.1, 14.3).
+- Slice 6 attempt rows store `unknown_words` as NULL, and `attempt_number` and `kept` are always 1. The schema uses CHECK constraints and INTEGER types (11.2).
+- Slice 6a adds the settings `worker_count`, `model`, `max_tokens`, `timezone` and `window_days` (11.7).
+- The prompt version is the constant `PROMPT_VERSION`, and one function formats the JMdict version with its dictDate (6.13, 11.2).
+- The run log has its own language-neutral step record (11.10, 14.3).
 
 ## Changes in Draft 26
 
@@ -520,7 +535,7 @@ The genanki model ID is 1098463829.
 
 **Expression and Meaning escaping (Decided 2026-12-13).** The Expression and the Meaning fields are HTML-escaped for `&`, `<`, and `>`. Quote marks stay as typed, since they need no escaping between tags. No JMdict written form contains `&`, `<`, `>`, or a quote mark (measured over 500,216 forms), so ordinary cards are unchanged. The lookups use the raw typed text.
 
-**Field text (Decided 2026-12-13).** The field text of a stored field is its content with each HTML tag replaced by one space, HTML entities unescaped, every run of whitespace (non-breaking spaces included) collapsed to one space, and the ends trimmed. `勉強&nbsp;` gives `勉強`. Every comparison with a stored Expression or Meaning, and every use of one, works on its field text. The Reading field keeps its own rule, the reading conversion in 6.5, and the Sentence field keeps its own rule (10, item 9). The code's Expression and Meaning comparisons in the duplicate check (`src/jido/resolution/duplicates.py`) compare the stored text with at most `html.unescape`: the Expression comparison is exact, with no unescaping, and the Meaning comparison uses `html.unescape` and trims the ends. Both are brought in line when the deck mirror is built (slice 6).
+**Field text (Decided 2026-12-13).** The field text of a stored field is its content with each HTML tag replaced by one space, HTML entities unescaped, every run of whitespace (non-breaking spaces included) collapsed to one space, and the ends trimmed. `勉強&nbsp;` gives `勉強`. Every comparison with a stored Expression or Meaning, and every use of one, works on its field text. The Reading field keeps its own rule, the reading conversion in 6.5, and the Sentence field keeps its own rule (10, item 9). The code's Expression and Meaning comparisons in the duplicate check (`src/jido/resolution/duplicates.py`) compare the stored text with at most `html.unescape`: the Expression comparison is exact, with no unescaping, and the Meaning comparison uses `html.unescape` and trims the ends. Both are brought in line when the deck mirror is built (slice 6a): the field-text function lives in a core module, `known_words` stores the Expression and the Meaning as field text when a snapshot is written (11.2), and the duplicate check compares the stored text as it is and no longer calls `html.unescape` on deck notes (Decided 2026-12-23). The change gets a failing test first (Appendix A).
 
 **Notes field (Decided 2026-12-13).** The Notes field holds up to two blocks: the part-of-speech line, `<div class="jido-pos" style="margin-bottom:0.6em">…</div>`, followed by the kanji block (section 9). A block that has no content is left out, and Notes is empty when both are empty. Every block in Notes carries a 0.6em bottom margin as an inline style, so a block spaces itself from the content below it. The subtitle-import source line (13.2) becomes a `div` with class `jido-source` and the same style.
 
@@ -773,7 +788,7 @@ The Quartet 12 run had a span in both fields and the type-0 color on every sente
 
 "- Katakana loanwords are also allowed, even when they are not on the Known words list, if an English speaker would understand them by ear (for example チーズ, タクシー, エレベーター). Do not use a katakana word whose meaning differs from its English source."
 
-It is the line decided in 6.5. No test pins the whole prompt text. The tests check its structure (the sections, their order, the Meaning line, the highlight format, the single type-0 color, and the katakana line's place), and other prompt changes are covered by `git diff` and `/code-review` before each pull request.
+It is the line decided in 6.5. The constant `PROMPT_VERSION = "v5"` in `jido.sentences.prompt` names this version in the log header and the `prompt_version` column of the attempt rows (11.2, 12.2; Decided 2026-12-23). No test pins the whole prompt text. The tests check its structure (the sections, their order, the Meaning line, the highlight format, the single type-0 color, and the katakana line's place), and other prompt changes are covered by `git diff` and `/code-review` before each pull request.
 
 **Rejected: a v6 test line (Decided 2026-12-20).** The line tested was: "The learner hears this sentence without seeing it, and must work out the meaning of the target expression from the other words alone. Build the sentence around a situation, cause or result that only this meaning completes." It went into the sentence requirements for one 30-word run and gave 11 of 30 `no context` tags against 8 of 29 for v5, which is inside the spread between runs. It is not adopted.
 
@@ -1099,10 +1114,10 @@ The known list for the prompt and the checker is the rows with `is_known` of 1. 
 | meaning | The sense glosses sent to the model (generation input) |
 | attempt_number | 1 to 4 |
 | japanese, english | The full sentence with its spans. Both are empty when the reply held no sentence. |
-| unknown_words | JSON list of the words the checker rejected. Empty when the attempt passed. "Which words cause the most retries" is a query over this column with SQLite's `json_each`. |
+| unknown_words | JSON list of the words the checker rejected. NULL when the attempt was not checked (slice 6 rows) and `[]` when it passed. "Which words cause the most retries" is a query over this column with SQLite's `json_each`. |
 | kept | 1 for the attempt that went onto the card, 0 for the others. When the retries run out, the kept attempt is chosen by the order in 6.6 (valid structure first, then the fewest unknown words), and its unknown words and problem stay in their columns. A card with no sentence keeps the last attempt, whose `japanese` and `english` are empty, so every created card has one kept row and contributes its target to the window. |
 | problem | Nullable. A short code for a structural failure of the reply: `invalid_json`, `missing_field`, or `no_span`. Empty when the structure passed. |
-| prompt_version, model, jmdict_version | For comparing results across prompt, model, and dictionary changes. `jmdict_version` holds the version and the dictDate, for example `3.6.2 (2026-11-23)`. |
+| prompt_version, model, jmdict_version | For comparing results across prompt, model, and dictionary changes. `prompt_version` comes from `PROMPT_VERSION` (6.13). `jmdict_version` holds the version and the dictDate, for example `3.6.2 (2026-11-23)`, written by the one function that also formats the log header (12.2). |
 | created_at | The window in 6.5 takes the distinct `word` and `reading` pairs of `kept` rows created within the last N days |
 
 An example (illustrative):
@@ -1116,6 +1131,8 @@ unknown_words []
 kept 1   prompt_version v4   model claude-sonnet-5-5   jmdict_version 3.6.2 (2026-11-23)
 created_at 2026-11-27 23:14:09
 ```
+
+**Slice 6 rows and the schema (Decided 2026-12-23).** Slice 6a makes one attempt per word and has no vocabulary checker (14.3), so each of its rows has `attempt_number` 1, `kept` 1 and `unknown_words` NULL. Slice 7 writes the retries and the unknown-word lists. A network error that remains after the SDK's retries (6.14) returns no reply and writes no row. The schema uses CHECK constraints for `kept` (0 or 1) and for `problem` (NULL or one of the three codes), stores timestamps as INTEGER Unix seconds, and makes `note_id` the INTEGER PRIMARY KEY of `known_words`.
 
 ### 11.3 Sentence cache (Decided: none)
 
@@ -1165,6 +1182,15 @@ timezone   = "America/Los_Angeles"   # time zone for times shown in logs (11.2)
 **Data file names (Decided 2026-12-12).** The data files in `dictionaries/` (11.10) get stable names, `jmdict.json` and `kanjidic2.json`, and the program reads each file's version and dictDate from its header. The names apply when the data-folder and config step is built. Until then, the loaders take a path. The other data files follow the same rule (`furigana.json` and `accents.txt` inside `dictionaries/`), and the development data folder's current names (`JmdictFurigana.json` at the top level) are temporary until the data-folder and config step.
 
 **`deck_name` (Decided 2026-12-22).** Slice 5 adds `deck_name` to `Settings` with the default `日本語：単語` (14.3). The default is the constant `DEFAULT_DECK_NAME`, written with the full-width colon U+FF1A, and the value follows the `voice` rule: a non-empty string, with a blank string such as `"  "` kept as written. The loader checks it first, because it comes first of the built settings in the block above.
+
+**Settings of slice 6a (Decided 2026-12-23).** Slice 6a adds five settings to `Settings`, with the defaults of the block above:
+- `worker_count`: an integer of 1 or more, the number of generation workers (6.14).
+- `model`: a non-empty string, following the `voice` rule.
+- `max_tokens`: an integer of 1 or more.
+- `timezone`: a valid `zoneinfo` time zone name, used for the times shown in the logs (11.2).
+- `window_days`: an integer of 0 or more. It feeds the "Window: N days" line of the summary header (12.2), and slice 7 reads it for the recent-words window (6.5).
+
+A bool is refused for the integer settings, as for `kanji_meanings` and `audio_retries`. `sentence_retries` waits for slice 7.
 
 ### 11.8 Deployment (Decided 2026-11-28)
 
@@ -1225,7 +1251,7 @@ jido/
 │       ├── lookup/              jmdict, index, matching, readings, ordering,
 │       │                        suffix, chain (slice 1)
 │       ├── resolution/          decisions, driver, resolver, duplicates (slice 1);
-│       │                        deck_mirror (not built yet, slice 6)
+│       │                        deck_mirror (not built yet, slice 6a)
 │       ├── cards/               furigana, pitch, pitch_diagram, kanji, notes,
 │       │                        card_data (slice 2)
 │       ├── sentences/           grammar, prompt, reply, color, tokens (slice 3);
@@ -1236,15 +1262,15 @@ jido/
 │       ├── templates/           card1_front.html, card1_back.html,
 │       │                        card2_front.html, card2_back.html,
 │       │                        model_css.txt (slice 5)
-│       ├── db/                  connection, migrate, known_words, attempts (slice 6)
-│       ├── runlog/              summary and detailed log builders (slice 6)
-│       ├── pipeline.py          per-word generation and worker pool (slice 6)
-│       ├── server/              app, routes, schemas (slice 6)
+│       ├── db/                  connection, migrate, known_words, attempts (slice 6a)
+│       ├── runlog/              summary and detailed log builders, step record (slice 6a)
+│       ├── pipeline.py          per-word generation and worker pool (slice 6a)
+│       ├── server/              app, routes, schemas (slice 6b)
 │       └── cli/                 main, session, screen, answers (slice 8)
 ├── addon/                       the Anki add-on, a thin client (10)
 ├── tests/
 │   ├── unit/                    mirrors the packages under src/jido/
-│   ├── db/                      empty until slice 6
+│   ├── db/                      empty until slice 6a
 │   ├── integration/
 │   ├── support/                 helpers such as the scripted answerer
 │   ├── fixtures/                saved API replies, pinned JMdict extract
@@ -1316,7 +1342,7 @@ The summary has two groups.
 - **Data gap:** a kanji word whose furigana data is missing from the data sets or does not match the chosen reading. Over the full dictionary, of 250,206 written-form and reading pairs, 7,048 return no furigana data (2.8%) and 4,000 return a mismatched reading (1.6%). Pitch is not a data gap: a pitch with no row after all four steps in section 7 always reaches the manual prompt, so it ends as ✎ (entered by you) or – (skipped by you), and 13.1 does not count either as an issue.
 - **Sentence has unknown words:** a sentence kept after the retries ran out (6.6), listed with its unknown words.
 - **Sentence highlight problem:** a sentence kept because no attempt had a valid structure (6.6), listed with its problem (`no colored span`). The card works, and the highlight is the only fault.
-- **No sentence:** every attempt failed to return both sentences, through invalid JSON or a missing field (6.6). The card has empty Sentence, Sentence Meaning, and Sentence Audio fields and needs the add-on's sentence action (10, item 8).
+- **No sentence:** every attempt failed to return both sentences, through invalid JSON, a missing field, or an API error (an `anthropic.APIError` that remains after the SDK's retries, Decided 2026-12-23) (6.6). The card has empty Sentence, Sentence Meaning, and Sentence Audio fields and needs the add-on's sentence action (10, item 8).
 
 Kana-only words count as complete, and furigana is recorded as not applicable in the detailed log only.
 
@@ -1356,7 +1382,7 @@ The header lines show the model, prompt version, JMdict version with its dictDat
 
 ### 12.3 Detailed log
 
-One block per word with a line per step, using the marks above. A word with no dictionary match gets one lookup line (`✗ Dictionary lookup (no match found)`) followed by "Remaining steps not run". The furigana step shows `✓ Furigana`, `– Furigana (not applicable)`, `✗ Furigana (no data found)`, or `✗ Furigana (mismatched reading)`. The pitch step shows `✓ Pitch accent`, `✓ Pitch accent (from ごみ箱)` for a value taken from a sibling spelling, which the line names, `✎ Pitch accent (entered manually)`, or `– Pitch accent (no data found, skipped)`. The log records the JMdict version and dictDate.
+One block per word with a line per step, using the marks above. The blocks follow the input order of the words (Decided 2026-12-23). A word with no dictionary match gets one lookup line (`✗ Dictionary lookup (no match found)`) followed by "Remaining steps not run". The furigana step shows `✓ Furigana`, `– Furigana (not applicable)`, `✗ Furigana (no data found)`, or `✗ Furigana (mismatched reading)`. The pitch step shows `✓ Pitch accent`, `✓ Pitch accent (from ごみ箱)` for a value taken from a sibling spelling, which the line names, `✎ Pitch accent (entered manually)`, or `– Pitch accent (no data found, skipped)`. A word with no sentence makes no sentence audio call, and the step shows `– Sentence audio (no sentence)` (Decided 2026-12-23). The log records the JMdict version and dictDate.
 
 **Sentence line (Decided).** A sentence that passes on the first attempt shows `✓ Sentence generation`. A sentence that needed retries shows the attempt count and one line per rejected attempt with its unknown words, then the accepted attempt, and any phrase rescue (6.6). When the retries run out, the line is `✗ Sentence generation (kept best of 4 attempts; unknown words: ...)`, followed by the rejections and the attempt that was kept. The rejected sentences stay in the database, and the log file lists only attempts and words. Structural problems show as `invalid JSON`, `missing field`, and `no colored span` (a span is missing in either language, 6.9). A kept sentence with a structural problem shows `✗ Sentence generation (kept attempt N with a highlight problem: ...)`. When no attempt returned both sentences, the line is `✗ Sentence generation (no sentence after 4 attempts: ...)` and the card has empty sentence fields.
 
@@ -1540,13 +1566,21 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - `genanki` is pinned at 0.13.1, and genanki's leftover temporary file on each export is a known limitation. In genanki 0.13.1, `write_to_file` creates the output file and writes the collection and the media list into it before it reads the first media file, so a missing media file raises an error after the output file exists, and the closed package at that path lacks that file and every media file after it. `genanki==0.13.1` is pinned in `pyproject.toml`.
    - Accepted gaps (Decided 2026-12-22), next to the partial-file limit above: (1) the export function does not check audio file names across cards. Two paths from different folders with the same file name would collide in the package, and the program writes all audio to one folder under hash names (8), so one name is one file. (2) genanki 0.13.1 leaves its temporary collection file after every export, successful or not, one small file per export in the container's `/tmp` (5.3). (3) `_silence.mp3` stays in the Anki media folder and is not shipped (5.2).
    - `deck_name` is a `Settings` field with the default `日本語：単語`. Built with the constant `DEFAULT_DECK_NAME` and checked as 11.7 describes. The suite stood at 3587 passed at the start of the slice and 3632 passed, 158 deselected at the end.
-6. **Database, API, and generation log.** Done when:
+6. **Database, API, and generation log**, built in two branches (Decided 2026-12-23). Slice 6a is the database and migrations, the deck mirror, the generation log, card assembly, the run log and the per-word pipeline with its worker pool. Slice 6b is the HTTP routes of 11.5, the container on Unraid and the Appdata Backup check, and it comes before slice 9. The CLI of slice 8 calls the slice 6a code in the same process and needs no route.
+
+   **Slice 6a.** Done when:
    - Migrations apply to an empty database in order, the version is stored in `PRAGMA user_version`, and the backup before a migration is made with `sqlite3.Connection.backup`.
    - The `known_words` and `generation_attempts` tables match 11.2, a snapshot upload replaces the previous copy in one transaction, and an empty snapshot is rejected.
    - Ten workers inserting attempt rows at the same time finish with no "database is locked" error.
-   - The endpoints of 11.5 answer, and resolve and generate return the shapes in 4.4.
-   - A run writes the summary and the detailed log in the layouts of 12.2 and 12.3.
+   - The deck mirror implements `DeckLookup` (`matching(expression, reading)`) over `known_words`. A snapshot stores the Expression and the Meaning as field text (5.1) with the field-text function of a core module, and the db layer takes rows whose readings are already converted to kana, since the conversion belongs to the sync endpoint. `duplicates.py` stops calling `html.unescape` on deck notes, with a failing test first (Appendix A).
+   - A card is assembled from Resolved, CardData, the sentence reply and the audio names as an `ExportCard`: the ten fields in the order of 5.1, Pitch Type as a string, `[sound:name]` tags in Audio and Sentence Audio, the sentences recolored for the Pitch Type (6.9), and the audio paths.
+   - `generate_card(resolved, card_data, deps)` returns a `CardResult` that holds the `ExportCard`, the step outcomes and the attempt rows, and the worker pool runs `worker_count` workers and collects the results. The sentence step makes one attempt with the structural check of the reply (`parse_reply` and its problem codes) and no vocabulary checker, sits behind one function that the slice 7 loop replaces, and receives the known-word list as a parameter, which slice 7 fills from the database. An `anthropic.APIError` or a failed audio call marks that step ✗ and the card is still made, with empty sentence fields as in 6.6. Any other exception propagates through `future.result()`, and an `OSError` from `write_audio` propagates. A word with no sentence skips the sentence audio call. The front end (the slice 8 CLI or the slice 6b server) chooses the paths and calls `write_package`, and the tests drive the pool and the writers directly.
+   - A run writes the summary and the detailed log in the layouts of 12.2 and 12.3. `jido.runlog` builds the text and writes it with `write_log(path, text)`, the detailed log follows the input order, and the run log has its own language-neutral step record, into which the pipeline converts each step, so `jido.runlog` imports nothing from `jido.cards` or `jido.sentences`. `PROMPT_VERSION` and one formatter of the JMdict version with its dictDate feed the header and the attempt rows.
    - A failed audio synthesis leaves the Audio field empty on a new card and logs the step as failed (8), and both are checked here.
+   - `worker_count`, `model`, `max_tokens`, `timezone` and `window_days` are `Settings` fields, checked as 11.7 describes.
+
+   **Slice 6b.** Done when:
+   - The endpoints of 11.5 answer, and resolve and generate return the shapes in 4.4.
    - The container (11.8) starts on Unraid with the data folder mapped to `/data` and `JIDO_DATA_DIR` set in the Dockerfile (11.10), and a request from the PC returns a response.
    - After the first scheduled Appdata Backup, the archive of the Jido container contains `jido.db` and `jido.toml` (11.9).
    - The generate call validates the whole resolved object from a client against the lookup, the API layer assembles the 4.4 resolved object from Resolved and CardData, and `CardData.from_dict` is added when something reads card data back.
@@ -1578,7 +1612,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    7. Sentence check: a note whose sentence has an unknown word gets the tag, a passing note gets none, a second run removes the tag from a note that now passes, the target word, `avoid_words.txt`, and the recent-words window follow the generation rules (a recently generated batch passes while it is inside the window), the report lists the unknown words by the number of sentences affected, and a note with an empty Sentence is skipped and listed.
 10. **Subtitle import, then the web app.** The done-when lists are written when each is designed (15, item 29).
 
-**Why this order.** Lookup comes first, because every later step starts from a resolved word. Card data follows, since it needs the chosen entry and reading. Sentence generation needs the resolved sense and the Pitch Type for the color, so it follows card data. Audio comes before export, and export needs the card fields and the audio. The database and API come after the pieces they serve, and the validation loop needs the known words the database holds, so until then generation runs only in tests and live checks. The CLI joins the pieces. The add-on calls the server's endpoints, so it comes last.
+**Why this order.** Lookup comes first, because every later step starts from a resolved word. Card data follows, since it needs the chosen entry and reading. Sentence generation needs the resolved sense and the Pitch Type for the color, so it follows card data. Audio comes before export, and export needs the card fields and the audio. The database and API come after the pieces they serve, and the validation loop needs the known words the database holds, so until then generation runs only in tests and live checks. The routes, the container and the backup check form slice 6b, which comes before the add-on. The CLI joins the pieces. The add-on calls the server's endpoints, so it comes last.
 
 **Working rules.**
 - One feature is in progress at a time.
@@ -1658,7 +1692,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 26: 25 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 27: 25 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
