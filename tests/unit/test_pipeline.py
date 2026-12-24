@@ -5,11 +5,11 @@ here reaches the network.
 """
 
 import json
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event, Lock
 
 import anthropic
 import httpx2
@@ -39,6 +39,7 @@ from jido.db.migrate import apply_migrations
 from jido.export.package import ExportCard
 from jido.pipeline import (
     AudioResult,
+    CardPool,
     CardResult,
     Deps,
     SentenceResult,
@@ -613,8 +614,8 @@ MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
 # The default worker_count of design doc 11.7.
 WORKER_COUNT = 10
 WORDS_PER_WORKER = 6
-# A worker that never arrives fails the test instead of hanging it.
-BARRIER_TIMEOUT_SECONDS = 10
+# A wait that never ends fails the test instead of hanging it.
+WAIT_TIMEOUT_SECONDS = 10
 
 
 @pytest.fixture
@@ -640,9 +641,13 @@ def stored_rows(database_path: Path) -> list[AttemptRow]:
     return [AttemptRow(*row) for row in rows]
 
 
+def word_of(user_message: str) -> str:
+    return user_message.removeprefix("Expression: ").split("; Meaning: ")[0]
+
+
 def reply_with_the_word(user_message: str) -> str:
     # Each word gets a sentence of its own, and so its own file name.
-    word = user_message.removeprefix("Expression: ").split("; Meaning: ")[0]
+    word = word_of(user_message)
     return reply_text(
         japanese=f"{SPAN}{word}</span>です。",
         english=f"It is {SPAN}{word}</span>.",
@@ -675,7 +680,7 @@ def test_ten_workers_record_at_the_same_time(
 ) -> None:
     client = FakeClient(reply_with_the_word)
     deps = make_deps(client, SameResultSynthesizer(success()), tmp_path)
-    barrier = Barrier(WORKER_COUNT, timeout=BARRIER_TIMEOUT_SECONDS)
+    barrier = Barrier(WORKER_COUNT, timeout=WAIT_TIMEOUT_SECONDS)
     words = [f"単語{n}" for n in range(WORKER_COUNT * WORDS_PER_WORKER)]
 
     def record_words(worker_words: list[str]) -> None:
@@ -696,3 +701,154 @@ def test_ten_workers_record_at_the_same_time(
     stored_words = [row.word for row in stored_rows(database_path)]
     assert len(stored_words) == len(words)
     assert set(stored_words) == set(words)
+
+
+# ---------------------------------------------------------------------
+# The pool
+# ---------------------------------------------------------------------
+
+
+def pool_deps(client: FakeClient, audio_dir: Path) -> Deps:
+    return make_deps(client, SameResultSynthesizer(success()), audio_dir)
+
+
+def submit_word(pool: CardPool, word: str) -> Future[CardResult]:
+    return pool.submit(
+        replace(NOBORU, user_input=word), replace(NOBORU_DATA, expression=word)
+    )
+
+
+def words_of(results: list[CardResult]) -> list[str]:
+    return [result.word.word for result in results]
+
+
+def wait_for(event: Event) -> None:
+    assert event.wait(WAIT_TIMEOUT_SECONDS), "the event was never set"
+
+
+def test_pool_results_are_in_submission_order(
+    tmp_path: Path, database_path: Path
+) -> None:
+    second_done = Event()
+    third_done = Event()
+
+    def handler(user_message: str) -> str:
+        if word_of(user_message) == "一":
+            wait_for(second_done)
+            wait_for(third_done)
+        return reply_with_the_word(user_message)
+
+    deps = pool_deps(FakeClient(handler), tmp_path)
+    with CardPool(deps, database_path, worker_count=3) as pool:
+        submit_word(pool, "一")
+        second = submit_word(pool, "二")
+        third = submit_word(pool, "三")
+        second.add_done_callback(lambda future: second_done.set())
+        third.add_done_callback(lambda future: third_done.set())
+        assert words_of(pool.results()) == ["一", "二", "三"]
+
+
+def test_pool_runs_at_most_worker_count_words(
+    tmp_path: Path, database_path: Path
+) -> None:
+    lock = Lock()
+    in_flight = 0
+    highest = 0
+    # The calls are held until every word is queued, so a worker too
+    # many would have a word to start on.
+    all_queued = Event()
+    # Each call waits here for a second one, so two are in flight.
+    pair = Barrier(2, timeout=WAIT_TIMEOUT_SECONDS)
+
+    def handler(user_message: str) -> str:
+        nonlocal in_flight, highest
+        with lock:
+            in_flight += 1
+            highest = max(highest, in_flight)
+        wait_for(all_queued)
+        pair.wait()
+        with lock:
+            in_flight -= 1
+        return reply_with_the_word(user_message)
+
+    deps = pool_deps(FakeClient(handler), tmp_path)
+    words = ["一", "二", "三", "四", "五", "六"]
+    with CardPool(deps, database_path, worker_count=2) as pool:
+        for word in words:
+            submit_word(pool, word)
+        all_queued.set()
+        assert words_of(pool.results()) == words
+    assert highest == 2
+
+
+def test_pool_results_can_be_read_twice(
+    tmp_path: Path, database_path: Path
+) -> None:
+    deps = pool_deps(FakeClient(reply_with_the_word), tmp_path)
+    words = ["一", "二", "三"]
+    with CardPool(deps, database_path, worker_count=2) as pool:
+        for word in words:
+            submit_word(pool, word)
+        first_read = pool.results()
+        assert pool.results() == first_read
+    assert words_of(first_read) == words
+    stored_words = [row.word for row in stored_rows(database_path)]
+    assert sorted(stored_words) == sorted(words)
+
+
+def test_pool_raises_the_error_of_the_first_failed_word(
+    tmp_path: Path, database_path: Path
+) -> None:
+    fourth_done = Event()
+
+    def handler(user_message: str) -> str:
+        word = word_of(user_message)
+        if word == "二":
+            # Word 4 fails first in time, word 2 first in order.
+            wait_for(fourth_done)
+            raise ValueError("error of word 2")
+        if word == "四":
+            raise ValueError("error of word 4")
+        return reply_with_the_word(user_message)
+
+    deps = pool_deps(FakeClient(handler), tmp_path)
+    with CardPool(deps, database_path, worker_count=2) as pool:
+        first = submit_word(pool, "一")
+        submit_word(pool, "二")
+        third = submit_word(pool, "三")
+        fourth = submit_word(pool, "四")
+        fourth.add_done_callback(lambda future: fourth_done.set())
+        with pytest.raises(ValueError, match="error of word 2"):
+            pool.results()
+    cards = [future.result(WAIT_TIMEOUT_SECONDS) for future in (first, third)]
+    assert words_of(cards) == ["一", "三"]
+
+
+def test_leaving_the_pool_cancels_the_words_not_started(
+    tmp_path: Path, database_path: Path
+) -> None:
+    first_started = Event()
+    last_cancelled = Event()
+
+    def handler(user_message: str) -> str:
+        first_started.set()
+        # The pool cancels in queue order, so the running word is
+        # released only after both waiting words were cancelled.
+        wait_for(last_cancelled)
+        return reply_with_the_word(user_message)
+
+    client = FakeClient(handler)
+    deps = pool_deps(client, tmp_path)
+    with (
+        pytest.raises(RuntimeError, match="the front end stopped"),
+        CardPool(deps, database_path, worker_count=1) as pool,
+    ):
+        running = submit_word(pool, "一")
+        waiting = [submit_word(pool, "二"), submit_word(pool, "三")]
+        waiting[-1].add_done_callback(lambda future: last_cancelled.set())
+        wait_for(first_started)
+        raise RuntimeError("the front end stopped")
+    assert [future.cancelled() for future in waiting] == [True, True]
+    assert [word_of(call.user_message) for call in client.calls] == ["一"]
+    # The finished card stays reachable after the pool is closed.
+    assert words_of([running.result(WAIT_TIMEOUT_SECONDS)]) == ["一"]

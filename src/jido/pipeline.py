@@ -6,14 +6,17 @@ step of slice 6a: one attempt per word, with the structural check of
 the reply and no vocabulary checker (design doc 6.6, 12.3). It also
 holds the two audio steps (design doc 8), the log records of the
 furigana and pitch steps, and generate_card, which runs every step of
-one word. The worker threads call generate_and_record, which also
-stores the attempt rows (design doc 11.4).
+one word. The worker threads of CardPool call generate_and_record,
+which also stores the attempt rows (design doc 11.4).
 """
 
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
+from types import TracebackType
+from typing import Self
 
 import anthropic
 import azure.cognitiveservices.speech as speechsdk
@@ -157,15 +160,79 @@ class CardResult:
     attempts: tuple[AttemptRow, ...]
 
 
+class CardPool:
+    """Generates cards on worker threads (design doc 6.14, 14.3).
+
+    Use it as a context manager, submit each word as soon as it is
+    resolved, and call results() inside the with block. Leaving the
+    block, normally or through an exception, cancels the words that
+    have not started and waits for the running ones.
+
+    The audio folder must exist before the first submit, and
+    `worker_count` is not checked here: the settings loader does it.
+    """
+
+    def __init__(
+        self, deps: Deps, database_path: Path, worker_count: int
+    ) -> None:
+        """Create the pool; the threads start with the first words."""
+        self._deps = deps
+        self._database_path = database_path
+        self._executor = ThreadPoolExecutor(max_workers=worker_count)
+        # In submission order, which is the order of the results.
+        self._futures: list[Future[CardResult]] = []
+
+    def __enter__(self) -> Self:
+        """Return the pool itself."""
+        return self
+
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        """Cancel the waiting words and wait for the running ones.
+
+        An exception from the with block propagates. A card that was
+        finished stays reachable through its future.
+        """
+        self._executor.shutdown(wait=True, cancel_futures=True)
+
+    def submit(
+        self, resolved: Resolved, card_data: CardData
+    ) -> Future[CardResult]:
+        """Queue one word and return the future of its card."""
+        future = self._executor.submit(
+            generate_and_record,
+            resolved,
+            card_data,
+            self._deps,
+            self._database_path,
+        )
+        self._futures.append(future)
+        return future
+
+    def results(self) -> list[CardResult]:
+        """Wait for the words and return the cards as submitted.
+
+        When a worker raised, the exception of the first failed word
+        in submission order is raised here. It is raised without
+        waiting for the words after that one, so that leaving the
+        pool can still cancel those that have not started.
+        """
+        return [future.result() for future in self._futures]
+
+
 def generate_and_record(
     resolved: Resolved, card_data: CardData, deps: Deps, database_path: Path
 ) -> CardResult:
     """Generate the card and store its attempt rows.
 
-    The worker threads call this. The connection belongs to the
-    calling thread, and it is opened only after the card is made, so
-    a word whose generation raises stores nothing. An error from the
-    insert propagates. The database must be migrated already.
+    The worker threads of CardPool call this. The connection belongs
+    to the calling thread, and it is opened only after the card is
+    made, so a word whose generation raises stores nothing. An error
+    from the insert propagates. The database must be migrated already.
     """
     result = generate_card(resolved, card_data, deps)
     with closing(open_connection(database_path)) as connection:
