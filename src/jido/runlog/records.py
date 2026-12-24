@@ -81,3 +81,26 @@ class WordRecord:
     skip_reason: str = ""
     steps: tuple[StepRecord, ...] = ()
     has_sentence: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class RunRecord:
+    """One run: the values of the log header, and its words.
+
+    The front end fills it when the log is written. `deck_name` is
+    the deck name used for the export. `created_at` is the time of
+    the run in UTC Unix seconds; the run log never reads the clock.
+    `timezone` (a zoneinfo key), `model` and `window_days` come from
+    Settings. `prompt_version` is PROMPT_VERSION, and
+    `jmdict_version` is the finished text of format_jmdict_version.
+    `words` keeps the input order.
+    """
+
+    deck_name: str
+    created_at: int
+    timezone: str
+    model: str
+    prompt_version: str
+    jmdict_version: str
+    window_days: int
+    words: tuple[WordRecord, ...]
