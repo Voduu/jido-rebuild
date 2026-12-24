@@ -136,6 +136,16 @@ class Dictionary:
             raise KeyError(message) from None
 
 
+def format_jmdict_version(version: str, dict_date: str) -> str:
+    """Return the version with its dictDate: "3.6.2 (2026-11-23)".
+
+    The log header and every attempt row use this text (design doc
+    11.2, 12.2). The date is part of it because two files with the
+    same version can hold different entries (4.5).
+    """
+    return f"{version} ({dict_date})"
+
+
 def load_jmdict(path: Path) -> Dictionary:
     """Read a JMdict-simplified JSON file and return its contents.
 
