@@ -1,7 +1,7 @@
 r"""Hand-run live burst test of Azure speech synthesis (8, 14.3).
 
 It builds one synthesizer with the app's default voice and sends 60
-real synthesize calls from 5 worker threads, all on that one shared
+real synthesize calls from 10 worker threads, all on that one shared
 synthesizer, as the reference and the app do. The texts alternate
 between the expression and the sentence of
 scripts/save_audio_clips.py. Every call must return audio and no
@@ -44,9 +44,9 @@ SCRIPT_PATH = PROJECT_ROOT / "scripts" / "save_audio_clips.py"
 KEY_VARIABLE = "AZURE_SPEECH_KEY"
 ENDPOINT_VARIABLE = "AZURE_SPEECH_ENDPOINT"
 
-# The burst of design 8: 60 calls from 5 threads.
+# The burst of design 8: 60 calls from 10 threads.
 CALL_COUNT = 60
-WORKER_COUNT = 5
+WORKER_COUNT = 10
 
 
 def load_script() -> ModuleType:
@@ -84,7 +84,7 @@ def failure_lines(
     ]
 
 
-def test_sixty_calls_from_five_threads_on_one_synthesizer() -> None:
+def test_sixty_calls_from_ten_threads_on_one_synthesizer() -> None:
     # The skips live in the test, not at import: a plain pytest
     # deselects the module by its marker and never runs this.
     api_key = os.environ.get(KEY_VARIABLE, "").strip()
