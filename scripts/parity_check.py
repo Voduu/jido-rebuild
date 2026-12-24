@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+from jido.field_text import field_text
 from jido.kana import katakana_to_hiragana, reading_to_kana
 from jido.lookup.chain import find_word_matches
 from jido.lookup.index import LookupIndexes, build_indexes
@@ -588,14 +589,17 @@ def meaning_as_stored(
 ) -> str:
     """Return the Meaning as the duplicate check reads a deck note.
 
-    The duplicate check's own stored_meaning does the work, so the
-    script measures what that check really compares.
+    `meaning_field` is the raw text of the export. field_text turns
+    it into field text, as the sync does before the deck mirror
+    stores a note (design doc 5.1). The duplicate check's own
+    stored_meaning does the rest, so the script measures what that
+    check really compares.
     """
     note = ExistingNote(
         note_id=PLACEHOLDER_NOTE_ID,
         expression=expression,
         reading=reading,
-        meaning=meaning_field,
+        meaning=field_text(meaning_field),
         this_run=False,
     )
     return stored_meaning(note)

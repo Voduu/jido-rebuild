@@ -8,7 +8,8 @@ build_card_data makes the card data, as the card-data goldens do.
 
 The Japanese sentence 毎朝、近くの山に登ります。 and its English
 translation are written here, with the target in the span of the
-prompt (design doc 6.13) recolored for the card's Pitch Type (6.9).
+prompt (design doc 6.13). assemble_card builds the ten fields and
+recolors the spans for the card's Pitch Type (6.9).
 The two saved clips of tests/fixtures/audio/ were made from 登る and
 that sentence. They are copied into a temporary folder under their
 jido- names (design doc 8), so the sound tags match the files.
@@ -35,23 +36,18 @@ from jido.audio.names import (
     expression_audio_name,
     sentence_audio_name,
 )
+from jido.cards.assembly import assemble_card
 from jido.cards.card_data import CardData, CardSources, build_card_data
 from jido.cards.furigana import load_furigana
 from jido.cards.kanji import load_kanjidic
 from jido.cards.pitch import load_pitch
 from jido.export.model import FIELD_NAMES
-from jido.export.package import (
-    ExportCard,
-    ExportError,
-    deck_id_for,
-    write_package,
-)
+from jido.export.package import ExportError, deck_id_for, write_package
 from jido.lookup.index import build_indexes
 from jido.lookup.jmdict import load_jmdict
 from jido.resolution.decisions import Decision, DecisionKind, Status
 from jido.resolution.driver import Answer, resolve_word
 from jido.resolution.duplicates import ExistingNote
-from jido.sentences.color import recolor
 from jido.settings import DEFAULT_DECK_NAME, resolve_data_dir
 
 # This file is scripts/make_sample_apkg.py: parents[1] is the root.
@@ -78,8 +74,8 @@ SENSE_NUMBER = 1
 # Design doc 9: at most 3 meanings per kanji (kanji_meanings).
 MAX_MEANINGS = 3
 
-# The span the prompt asks for, always in the type-0 color; recolor
-# sets the color of the card's Pitch Type (design doc 6.9).
+# The span the prompt asks for, always in the type-0 color;
+# assemble_card sets the color of the card's Pitch Type (6.9).
 SPAN_OPEN = '<span style="color: rgb(177, 156, 217);"><b>'
 SPAN_CLOSE = "</b></span>"
 JAPANESE_BEFORE, JAPANESE_TARGET, JAPANESE_AFTER = (
@@ -165,29 +161,9 @@ def build_noboru_card(sources: CardSources) -> tuple[str, CardData]:
     return resolved.user_input, card
 
 
-def highlighted(before: str, target: str, after: str, pitch: int) -> str:
-    """Return the sentence with the target in a colored span."""
-    text = before + SPAN_OPEN + target + SPAN_CLOSE + after
-    return recolor(text, pitch)
-
-
-def sample_fields(
-    card: CardData, japanese: str, english: str, names: tuple[str, str]
-) -> tuple[str, ...]:
-    """Return the ten field values in the order of FIELD_NAMES."""
-    expression_name, sentence_name = names
-    return (
-        card.expression,
-        card.meaning,
-        card.reading_field,
-        japanese,
-        english,
-        card.pitch_accent,
-        str(card.pitch_type),
-        f"[sound:{expression_name}]",
-        f"[sound:{sentence_name}]",
-        card.notes,
-    )
+def highlighted(before: str, target: str, after: str) -> str:
+    """Return the sentence with the target in the prompt's span."""
+    return before + SPAN_OPEN + target + SPAN_CLOSE + after
 
 
 def print_summary(
@@ -206,30 +182,29 @@ def print_summary(
 def make_sample(output: Path, deck_name: str) -> None:
     """Build the sample card and write the package to output."""
     raw_expression, card = build_noboru_card(load_sources(resolve_data_dir()))
-    japanese = highlighted(
-        JAPANESE_BEFORE, JAPANESE_TARGET, JAPANESE_AFTER, card.pitch_type
-    )
-    english = highlighted(
-        ENGLISH_BEFORE, ENGLISH_TARGET, ENGLISH_AFTER, card.pitch_type
-    )
+    japanese = highlighted(JAPANESE_BEFORE, JAPANESE_TARGET, JAPANESE_AFTER)
+    english = highlighted(ENGLISH_BEFORE, ENGLISH_TARGET, ENGLISH_AFTER)
     # The expression key uses the raw Expression and the chosen
     # reading; the sentence key uses the cleaned sentence (design
     # doc 8).
-    names = (
-        expression_audio_name(raw_expression, card.reading),
-        sentence_audio_name(clean_sentence(japanese)),
-    )
-    fields = sample_fields(card, japanese, english, names)
+    expression_name = expression_audio_name(raw_expression, card.reading)
+    sentence_name = sentence_audio_name(clean_sentence(japanese))
     # A script-level choice: write_package itself creates nothing.
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
-        expression_copy = Path(folder) / names[0]
-        sentence_copy = Path(folder) / names[1]
+        expression_copy = Path(folder) / expression_name
+        sentence_copy = Path(folder) / sentence_name
         shutil.copyfile(EXPRESSION_CLIP, expression_copy)
         shutil.copyfile(SENTENCE_CLIP, sentence_copy)
-        export_card = ExportCard(fields, (expression_copy, sentence_copy))
+        export_card = assemble_card(
+            card,
+            japanese=japanese,
+            english=english,
+            expression_audio=expression_copy,
+            sentence_audio=sentence_copy,
+        )
         write_package([export_card], deck_name, output)
-    print_summary(output, deck_name, fields)
+    print_summary(output, deck_name, export_card.fields)
 
 
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:

@@ -188,10 +188,10 @@ def test_same_jmdict_sense_is_a_duplicate(indexes: LookupIndexes) -> None:
 def test_free_text_meaning_is_shown_in_the_prompt(
     indexes: LookupIndexes,
 ) -> None:
-    lookup = deck((104, "登る", "のぼる", "climb (a mountain) &amp; hike"))
+    lookup = deck((104, "登る", "のぼる", "climb (a mountain) & hike"))
     decision = decision_of(resolve("登る", Choices(), indexes, lookup))
     assert decision.kind is DUPLICATE
-    # The meaning is shown as plain text, unescaped (task 10b).
+    # The meaning is field text, and it is shown as it is.
     assert decision.options[0] == DuplicateOption(
         104, "登る", "のぼる", "climb (a mountain) & hike", this_run=False
     )
@@ -311,12 +311,12 @@ def test_resolve_word_passes_the_regenerating_note(
 # ---------------------------------------------------------------------
 
 
-def test_escaped_meaning_is_shown_as_plain_text(
+def test_meaning_with_an_ampersand_is_shown_as_plain_text(
     made_up: LookupIndexes,
 ) -> None:
-    lookup = deck((302, "研開", "けんかい", "R&amp;D"))
+    lookup = deck((302, "研開", "けんかい", "R&D"))
     decision = decision_of(resolve("研開", Choices(sense=1), made_up, lookup))
-    # The comparison matched the stored R&amp;D with the sense R&D,
+    # The comparison matched the deck note's R&D with the sense R&D,
     # and the prompt shows the plain text.
     assert decision.kind is DUPLICATE
     assert decision.options == (
@@ -359,8 +359,8 @@ def test_run_card_text_is_not_free_text_for_another_sense(
     assert resolved_of(result).meaning == "label"
 
 
-def test_escaped_meaning_json_round_trip(made_up: LookupIndexes) -> None:
-    lookup = deck((302, "研開", "けんかい", "R&amp;D"))
+def test_ampersand_meaning_json_round_trip(made_up: LookupIndexes) -> None:
+    lookup = deck((302, "研開", "けんかい", "R&D"))
     result = resolve("研開", Choices(sense=1), made_up, lookup)
     data = result.to_dict()
     assert data["decision"]["options"][0]["meaning"] == "R&D"
@@ -372,12 +372,12 @@ def test_escaped_meaning_json_round_trip(made_up: LookupIndexes) -> None:
 @pytest.mark.parametrize(
     ("stored", "shown"),
     [
-        ("&lt;b&gt;bold&lt;/b&gt;", "<b>bold</b>"),
-        ("&quot;yes&quot; &amp; &#39;no&#39;", "\"yes\" & 'no'"),
-        ("to climb; to hike", "to climb; to hike"),  # nothing to undo
+        ("<b>bold</b>", "<b>bold</b>"),
+        ("\"yes\" & 'no'", "\"yes\" & 'no'"),
+        ("to climb; to hike", "to climb; to hike"),
     ],
 )
-def test_other_escapes_are_undone(
+def test_field_text_is_shown_unchanged(
     indexes: LookupIndexes, stored: str, shown: str
 ) -> None:
     lookup = deck((303, "登る", "のぼる", stored))
@@ -385,8 +385,8 @@ def test_other_escapes_are_undone(
     assert decision.options[0].meaning == shown  # type: ignore[union-attr]
 
 
-def test_html_escaped_meaning_matches(made_up: LookupIndexes) -> None:
-    lookup = deck((301, "研開", "けんかい", "R&amp;D"))
+def test_meaning_with_an_ampersand_matches(made_up: LookupIndexes) -> None:
+    lookup = deck((301, "研開", "けんかい", "R&D"))
     decision = decision_of(resolve("研開", Choices(sense=1), made_up, lookup))
     assert decision.kind is DUPLICATE
     result = resolve("研開", Choices(sense=2), made_up, lookup)

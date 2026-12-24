@@ -21,6 +21,7 @@ from jido.lookup.jmdict import (
     KanaForm,
     KanjiForm,
     Sense,
+    format_jmdict_version,
     load_jmdict,
 )
 
@@ -123,6 +124,11 @@ def write_text(tmp_path: Path, text: str) -> Path:
 def test_extract_version_and_dict_date(jmdict_extract: Dictionary) -> None:
     assert jmdict_extract.version == "3.6.2"
     assert jmdict_extract.dict_date == "2026-11-23"
+
+
+def test_version_is_formatted_with_its_dict_date() -> None:
+    text = format_jmdict_version("3.6.2", "2026-11-23")
+    assert text == "3.6.2 (2026-11-23)"
 
 
 def test_extract_has_50_entries(jmdict_extract: Dictionary) -> None:

@@ -17,6 +17,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
 DEFAULT_DATA_DIR = Path("data")
@@ -24,6 +25,18 @@ SETTINGS_FILE_NAME = "jido.toml"
 # Read as UTF-8 with an optional byte-order mark, which some Windows
 # editors write at the start of the file.
 SETTINGS_FILE_ENCODING = "utf-8-sig"
+
+WINDOW_DAYS_KEY = "window_days"
+# Design doc 11.7: the length of the recent-words window (6.5).
+DEFAULT_WINDOW_DAYS = 14
+# 0 turns the recent-words window off (6.5).
+MINIMUM_WINDOW_DAYS = 0
+
+WORKER_COUNT_KEY = "worker_count"
+# Design doc 11.7: the number of generation workers (6.14).
+DEFAULT_WORKER_COUNT = 10
+# Without a worker no card would be generated.
+MINIMUM_WORKER_COUNT = 1
 
 DECK_NAME_KEY = "deck_name"
 # Design doc 11.7: the default deck name in the .apkg (13.1). The
@@ -46,28 +59,42 @@ AUDIO_FIRST_WAIT_SECONDS_KEY = "audio_first_wait_seconds"
 # Design doc 11.7: the first wait, which doubles on each retry (8).
 DEFAULT_AUDIO_FIRST_WAIT_SECONDS = 1.0
 
+MODEL_KEY = "model"
+# Design doc 11.7: the Claude model that writes the sentences.
+DEFAULT_MODEL = "claude-sonnet-5-5"
+
+MAX_TOKENS_KEY = "max_tokens"
+# Design doc 11.7: the most output tokens of one sentence reply.
+DEFAULT_MAX_TOKENS = 4000
+# A reply needs at least one token.
+MINIMUM_MAX_TOKENS = 1
+
 VOICE_KEY = "voice"
 # Design doc 11.7: the Azure voice that speaks the audio.
 DEFAULT_VOICE = "ja-JP-NanamiNeural"
 
-# Every top-level key of design doc 11.7. deck_name, kanji_meanings
-# and the three audio keys are used so far; the others are accepted
-# until their slice reads them.
+TIMEZONE_KEY = "timezone"
+# Design doc 11.7: the time zone of the times shown in the logs (11.2).
+DEFAULT_TIMEZONE = "America/Los_Angeles"
+
+# Every top-level key of design doc 11.7. sentence_retries,
+# continue_every and input_delimiter are not used yet; they are
+# accepted until their slice reads them.
 KNOWN_KEYS = frozenset(
     {
-        "window_days",
+        WINDOW_DAYS_KEY,
         "sentence_retries",
-        "worker_count",
+        WORKER_COUNT_KEY,
         "continue_every",
         DECK_NAME_KEY,
         "input_delimiter",
         KANJI_MEANINGS_KEY,
         AUDIO_RETRIES_KEY,
         AUDIO_FIRST_WAIT_SECONDS_KEY,
-        "model",
-        "max_tokens",
+        MODEL_KEY,
+        MAX_TOKENS_KEY,
         VOICE_KEY,
-        "timezone",
+        TIMEZONE_KEY,
     }
 )
 
@@ -80,20 +107,30 @@ class SettingsError(ValueError):
 class Settings:
     """The settings the program uses, with their defaults.
 
-    `deck_name` is the default deck name in the .apkg (design doc
-    13.1). `kanji_meanings` is the most meanings shown per kanji in the
-    kanji info block (design doc 9). `audio_retries` is the number
-    of retries after the first audio attempt, and
-    `audio_first_wait_seconds` is the wait before the first retry,
-    which doubles on each later retry (design doc 8). `voice` is the
-    Azure voice that speaks the audio.
+    `window_days` is the length of the recent-words window in days
+    (design doc 6.5). `worker_count` is the number of generation workers
+    (design doc 6.14). `deck_name` is the default deck name in the .apkg
+    (design doc 13.1). `kanji_meanings` is the most meanings shown per
+    kanji in the kanji info block (design doc 9). `audio_retries` is the
+    number of retries after the first audio attempt, and
+    `audio_first_wait_seconds` is the wait before the first retry, which
+    doubles on each later retry (design doc 8). `model` is the Claude
+    model that writes the sentences, and `max_tokens` is the most output
+    tokens of one reply. `voice` is the Azure voice that speaks the
+    audio. `timezone` is the time zone name for the times shown in the
+    logs (design doc 11.2).
     """
 
+    window_days: int = DEFAULT_WINDOW_DAYS
+    worker_count: int = DEFAULT_WORKER_COUNT
     deck_name: str = DEFAULT_DECK_NAME
     kanji_meanings: int = DEFAULT_KANJI_MEANINGS
     audio_retries: int = DEFAULT_AUDIO_RETRIES
     audio_first_wait_seconds: float = DEFAULT_AUDIO_FIRST_WAIT_SECONDS
+    model: str = DEFAULT_MODEL
+    max_tokens: int = DEFAULT_MAX_TOKENS
     voice: str = DEFAULT_VOICE
+    timezone: str = DEFAULT_TIMEZONE
 
 
 def resolve_data_dir(environ: Mapping[str, str] | None = None) -> Path:
@@ -126,6 +163,10 @@ def load_settings(data_dir: Path) -> Settings:
     if table is None:
         return Settings()
     check_known_keys(path, table)
+    window_days = table.get(WINDOW_DAYS_KEY, DEFAULT_WINDOW_DAYS)
+    check_window_days(path, window_days)
+    worker_count = table.get(WORKER_COUNT_KEY, DEFAULT_WORKER_COUNT)
+    check_worker_count(path, worker_count)
     deck_name = table.get(DECK_NAME_KEY, DEFAULT_DECK_NAME)
     check_deck_name(path, deck_name)
     kanji_meanings = table.get(KANJI_MEANINGS_KEY, DEFAULT_KANJI_MEANINGS)
@@ -136,15 +177,26 @@ def load_settings(data_dir: Path) -> Settings:
         AUDIO_FIRST_WAIT_SECONDS_KEY, DEFAULT_AUDIO_FIRST_WAIT_SECONDS
     )
     check_audio_first_wait_seconds(path, audio_first_wait_seconds)
+    model = table.get(MODEL_KEY, DEFAULT_MODEL)
+    check_model(path, model)
+    max_tokens = table.get(MAX_TOKENS_KEY, DEFAULT_MAX_TOKENS)
+    check_max_tokens(path, max_tokens)
     voice = table.get(VOICE_KEY, DEFAULT_VOICE)
     check_voice(path, voice)
+    timezone = table.get(TIMEZONE_KEY, DEFAULT_TIMEZONE)
+    check_timezone(path, timezone)
     return Settings(
+        window_days=window_days,
+        worker_count=worker_count,
         deck_name=deck_name,
         kanji_meanings=kanji_meanings,
         audio_retries=audio_retries,
         # TOML keeps 1 and 1.0 apart; the wait is always a float.
         audio_first_wait_seconds=float(audio_first_wait_seconds),
+        model=model,
+        max_tokens=max_tokens,
         voice=voice,
+        timezone=timezone,
     )
 
 
@@ -223,49 +275,56 @@ def check_known_keys(path: Path, table: Mapping[str, object]) -> None:
     raise SettingsError(message)
 
 
-def check_deck_name(path: Path, value: object) -> None:
-    """Raise SettingsError unless the value is a non-empty string.
-
-    The rule is the one of check_voice: a blank name is kept as
-    written.
-    """
-    if isinstance(value, str) and value:
-        return
-    message = (
-        f"{path}: {DECK_NAME_KEY} must be a non-empty string, found {value!r}"
-    )
-    raise SettingsError(message)
-
-
-def check_kanji_meanings(path: Path, value: object) -> None:
-    """Raise SettingsError unless the value is an integer of 1 or more.
+def check_integer(path: Path, key: str, value: object, minimum: int) -> None:
+    """Raise SettingsError unless value is an integer >= minimum.
 
     bool is a subclass of int in Python (True == 1), so it is
     rejected by name.
     """
     is_integer = isinstance(value, int) and not isinstance(value, bool)
-    if is_integer and value >= MINIMUM_KANJI_MEANINGS:
+    if is_integer and value >= minimum:
         return
     message = (
-        f"{path}: {KANJI_MEANINGS_KEY} must be an integer of "
-        f"{MINIMUM_KANJI_MEANINGS} or more, found {value!r}"
+        f"{path}: {key} must be an integer of "
+        f"{minimum} or more, found {value!r}"
     )
     raise SettingsError(message)
+
+
+def check_non_empty_string(path: Path, key: str, value: object) -> None:
+    """Raise SettingsError unless the value is a non-empty string.
+
+    A blank string such as "  " is kept as written.
+    """
+    if isinstance(value, str) and value:
+        return
+    message = f"{path}: {key} must be a non-empty string, found {value!r}"
+    raise SettingsError(message)
+
+
+def check_window_days(path: Path, value: object) -> None:
+    """Raise SettingsError unless value is an integer of 0 or more."""
+    check_integer(path, WINDOW_DAYS_KEY, value, MINIMUM_WINDOW_DAYS)
+
+
+def check_worker_count(path: Path, value: object) -> None:
+    """Raise SettingsError unless value is an integer of 1 or more."""
+    check_integer(path, WORKER_COUNT_KEY, value, MINIMUM_WORKER_COUNT)
+
+
+def check_deck_name(path: Path, value: object) -> None:
+    """Raise SettingsError unless the value is a non-empty string."""
+    check_non_empty_string(path, DECK_NAME_KEY, value)
+
+
+def check_kanji_meanings(path: Path, value: object) -> None:
+    """Raise SettingsError unless value is an integer of 1 or more."""
+    check_integer(path, KANJI_MEANINGS_KEY, value, MINIMUM_KANJI_MEANINGS)
 
 
 def check_audio_retries(path: Path, value: object) -> None:
-    """Raise SettingsError unless the value is an integer of 0 or more.
-
-    bool is rejected by name, as in check_kanji_meanings.
-    """
-    is_integer = isinstance(value, int) and not isinstance(value, bool)
-    if is_integer and value >= MINIMUM_AUDIO_RETRIES:
-        return
-    message = (
-        f"{path}: {AUDIO_RETRIES_KEY} must be an integer of "
-        f"{MINIMUM_AUDIO_RETRIES} or more, found {value!r}"
-    )
-    raise SettingsError(message)
+    """Raise SettingsError unless value is an integer of 0 or more."""
+    check_integer(path, AUDIO_RETRIES_KEY, value, MINIMUM_AUDIO_RETRIES)
 
 
 def check_audio_first_wait_seconds(path: Path, value: object) -> None:
@@ -286,11 +345,36 @@ def check_audio_first_wait_seconds(path: Path, value: object) -> None:
     raise SettingsError(message)
 
 
+def check_model(path: Path, value: object) -> None:
+    """Raise SettingsError unless the value is a non-empty string."""
+    check_non_empty_string(path, MODEL_KEY, value)
+
+
+def check_max_tokens(path: Path, value: object) -> None:
+    """Raise SettingsError unless value is an integer of 1 or more."""
+    check_integer(path, MAX_TOKENS_KEY, value, MINIMUM_MAX_TOKENS)
+
+
 def check_voice(path: Path, value: object) -> None:
     """Raise SettingsError unless the value is a non-empty string."""
-    if isinstance(value, str) and value:
-        return
+    check_non_empty_string(path, VOICE_KEY, value)
+
+
+def check_timezone(path: Path, value: object) -> None:
+    """Raise SettingsError unless the value is a time zone name.
+
+    A name is valid when ZoneInfo can load it from the time zone data
+    of the machine.
+    """
     message = (
-        f"{path}: {VOICE_KEY} must be a non-empty string, found {value!r}"
+        f"{path}: {TIMEZONE_KEY} must be a valid time zone name, "
+        f"found {value!r}"
     )
-    raise SettingsError(message)
+    if not isinstance(value, str):
+        raise SettingsError(message)
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as error:
+        # ValueError: an empty name or a path outside the time zone
+        # data. OSError: the file for the name cannot be read.
+        raise SettingsError(message) from error

@@ -20,6 +20,11 @@ sets the final color (design doc 6.9).
 from collections.abc import Sequence
 from importlib.resources import files
 
+# The version stored in every attempt row and printed in the log
+# header (design doc 6.13, 11.2). It changes when the system prompt
+# or the format of the user message changes.
+PROMPT_VERSION = "v5"
+
 # Where the prompt file sits inside the jido package.
 PROMPT_FOLDER = "prompts"
 PROMPT_FILE_NAME = "system_prompt.txt"

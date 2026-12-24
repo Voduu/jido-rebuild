@@ -480,8 +480,9 @@ class DuplicateOption:
 
     `note_id` is the Anki note id, or None for a card made earlier
     in this run (`this_run` is then True). `meaning` is the note's
-    Meaning field as plain text: the HTML escaping Anki stores is
-    undone, as for every other text in a decision.
+    Meaning as plain text, like every other text in a decision: a
+    deck note's meaning arrives as field text (design doc 5.1) and is
+    shown as given.
     The options are shown, not chosen: the answer is skip or
     continue.
     """

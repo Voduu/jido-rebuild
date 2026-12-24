@@ -13,6 +13,7 @@ from jido.sentences.prompt import (
     GRAMMAR_HEADER,
     KNOWN_WORD_SEPARATOR,
     KNOWN_WORDS_HEADER,
+    PROMPT_VERSION,
     build_system_prompt,
     build_user_message,
     grammar_section,
@@ -55,6 +56,10 @@ def section_text(header: str) -> str:
 # ---------------------------------------------------------------------
 # The packaged prompt file
 # ---------------------------------------------------------------------
+
+
+def test_prompt_version_is_v5() -> None:
+    assert PROMPT_VERSION == "v5"
 
 
 def test_prompt_file_is_not_empty() -> None:

@@ -59,6 +59,21 @@ class FakeSynthesizer:
         return FakeFuture(self.results[len(self.texts) - 1])
 
 
+@dataclass(frozen=True)
+class SameResultSynthesizer:
+    """Returns the same result for every call.
+
+    It keeps no count of the calls, so several threads can share it.
+    FakeSynthesizer picks a result by counting, and two threads that
+    call at once can both get the same one.
+    """
+
+    result: FakeResult
+
+    def speak_text_async(self, text: str) -> FakeFuture:
+        return FakeFuture(self.result)
+
+
 @dataclass
 class FakeSleep:
     waits: list[float] = field(default_factory=list)

@@ -152,16 +152,15 @@ def test_no_senses_make_every_meaning_free_text() -> None:
 @pytest.mark.parametrize(
     ("meaning", "expected"),
     [
-        ("R&amp;D", "R&D"),
-        ("&lt;b&gt;", "<b>"),
-        ("&quot;yes&quot;", '"yes"'),
+        ("R&D", "R&D"),
+        ("<b>", "<b>"),
+        ('"yes"', '"yes"'),
         ("  to be promoted\n", "to be promoted"),
-        (" R&amp;D ", "R&D"),
-        ("R&D", "R&D"),  # already plain
+        (" R&D ", "R&D"),
         ("to be promoted", "to be promoted"),
     ],
 )
-def test_stored_meaning_is_unescaped_and_stripped(
+def test_stored_meaning_of_a_deck_note_is_stripped(
     meaning: str, expected: str
 ) -> None:
     note = deck_note(1, meaning)
@@ -206,10 +205,14 @@ def test_run_card_with_entity_text_matches_its_own_sense() -> None:
     )
 
 
-def test_deck_note_with_escaped_text_is_still_decoded() -> None:
-    senses = (made_up_sense(1, ("R&D",)), made_up_sense(2, ("lab",)))
-    notes = [deck_note(10, "R&amp;D")]
-    assert check(1, senses, notes) == [10]
+def test_deck_note_text_is_compared_as_given() -> None:
+    # A deck note arrives as field text (design doc 5.1). A field
+    # typed as "&lt;" is stored in Anki as "&amp;lt;", and its field
+    # text is the four characters "&lt;" again.
+    senses = (made_up_sense(1, ("&lt;",)), made_up_sense(2, ("other",)))
+    notes = [deck_note(11, "&lt;")]
+    assert check(1, senses, notes) == [11]
+    # Read as sense 1, not as free text, so sense 2 is no duplicate.
     assert check(2, senses, notes) == []
 
 
@@ -254,10 +257,10 @@ def test_existing_meaning_of_two_joined_senses_is_free_text(
         assert check(sense_number, noboru_senses, notes) == [105]
 
 
-def test_html_escaped_existing_meaning_matches() -> None:
+def test_existing_meaning_with_an_ampersand_matches() -> None:
     senses = [made_up_sense(1, ("R&D",)), made_up_sense(2, ("lab",))]
-    assert check(1, senses, [deck_note(106, "R&amp;D")]) == [106]
-    assert check(2, senses, [deck_note(106, "R&amp;D")]) == []
+    assert check(1, senses, [deck_note(106, "R&D")]) == [106]
+    assert check(2, senses, [deck_note(106, "R&D")]) == []
 
 
 def test_whitespace_around_existing_meaning_is_ignored(
