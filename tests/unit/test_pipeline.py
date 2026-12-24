@@ -1,17 +1,40 @@
-"""Tests for the sentence step of the pipeline (design doc 14.3).
+"""Tests for the steps of the pipeline (design doc 14.3).
 
-The Anthropic client is a fake; nothing here reaches the network.
+The Anthropic client and the speech synthesizer are fakes; nothing
+here reaches the network.
 """
 
 import json
+from pathlib import Path
 
 import anthropic
 import httpx2
 import pytest
 from support.fake_anthropic import FakeClient, Handler, RecordedCall
+from support.fake_speech import (
+    CLIP,
+    RATE_LIMIT_TEXT,
+    TIMEOUT_TEXT,
+    FakeSynthesizer,
+    rate_limited,
+    success,
+    timed_out,
+)
 
+from jido.audio.names import (
+    clean_sentence,
+    expression_audio_name,
+    sentence_audio_name,
+)
 from jido.db.generation_attempts import AttemptRow
-from jido.pipeline import Deps, SentenceResult, generate_sentence
+from jido.pipeline import (
+    AudioResult,
+    Deps,
+    SentenceResult,
+    expression_audio,
+    generate_sentence,
+    sentence_audio,
+)
 from jido.resolution.decisions import Resolved
 from jido.runlog.records import StepRecord, SummaryGroup
 from jido.sentences.prompt import build_user_message
@@ -37,6 +60,9 @@ MAX_TOKENS = 4000
 PROMPT_VERSION = "v5"
 JMDICT_VERSION = "3.6.2 (2026-11-23)"
 NOW = 1_798_088_700
+# Two attempts in all, with no real waiting between them.
+AUDIO_RETRIES = 1
+NO_WAIT = 0.0
 
 MESSAGES_URL = "https://api.anthropic.com/v1/messages"
 
@@ -56,7 +82,14 @@ def raising(error: Exception) -> Handler:
     return handler
 
 
-def make_deps(client: FakeClient) -> Deps:
+def make_deps(
+    client: FakeClient,
+    synthesizer: FakeSynthesizer | None = None,
+    audio_dir: Path = Path("not-used"),
+) -> Deps:
+    if synthesizer is None:
+        # It has no results, so a sentence test that spoke would fail.
+        synthesizer = FakeSynthesizer([])
     return Deps(
         client=client,
         model=MODEL,
@@ -65,7 +98,17 @@ def make_deps(client: FakeClient) -> Deps:
         prompt_version=PROMPT_VERSION,
         jmdict_version=JMDICT_VERSION,
         clock=lambda: NOW,
+        audio_dir=audio_dir,
+        audio_retries=AUDIO_RETRIES,
+        audio_first_wait_seconds=NO_WAIT,
+        synthesizer=synthesizer,
     )
+
+
+def audio_deps(synthesizer: FakeSynthesizer, audio_dir: Path) -> Deps:
+    # An audio step must not call the model.
+    client = FakeClient(raising(AssertionError("the model was called")))
+    return make_deps(client, synthesizer, audio_dir)
 
 
 def expected_row(
@@ -189,3 +232,86 @@ def test_other_exception_propagates() -> None:
     client = FakeClient(raising(ValueError("unexpected")))
     with pytest.raises(ValueError, match="unexpected"):
         generate_sentence(RESOLVED, make_deps(client))
+
+
+# ---------------------------------------------------------------------
+# The audio steps
+# ---------------------------------------------------------------------
+
+
+def test_expression_audio_is_written(tmp_path: Path) -> None:
+    synthesizer = FakeSynthesizer([success()])
+    deps = audio_deps(synthesizer, tmp_path)
+    result = expression_audio(RESOLVED, deps)
+    path = tmp_path / expression_audio_name("研究開発", "けんきゅうかいはつ")
+    assert result == AudioResult(
+        path=path, step=StepRecord("Expression audio", "✓")
+    )
+    assert path.read_bytes() == CLIP
+    assert synthesizer.texts == ["研究開発"]
+
+
+def test_failed_expression_audio_writes_no_file(tmp_path: Path) -> None:
+    synthesizer = FakeSynthesizer([timed_out(), rate_limited()])
+    deps = audio_deps(synthesizer, tmp_path)
+    result = expression_audio(RESOLVED, deps)
+    # The wording is the error of the last attempt.
+    assert result == AudioResult(
+        path=None,
+        step=StepRecord(
+            "Expression audio",
+            "✗",
+            RATE_LIMIT_TEXT,
+            SummaryGroup.AUDIO_FAILED,
+            "expression audio",
+        ),
+    )
+    assert len(synthesizer.texts) == 1 + AUDIO_RETRIES
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_sentence_audio_speaks_the_text_without_tags(
+    tmp_path: Path,
+) -> None:
+    synthesizer = FakeSynthesizer([success()])
+    deps = audio_deps(synthesizer, tmp_path)
+    result = sentence_audio(JAPANESE, deps)
+    path = tmp_path / sentence_audio_name(clean_sentence(JAPANESE))
+    assert result == AudioResult(
+        path=path, step=StepRecord("Sentence audio", "✓")
+    )
+    assert path.read_bytes() == CLIP
+    assert synthesizer.texts == [PLAIN_JAPANESE]
+
+
+def test_failed_sentence_audio(tmp_path: Path) -> None:
+    synthesizer = FakeSynthesizer([rate_limited(), timed_out()])
+    deps = audio_deps(synthesizer, tmp_path)
+    result = sentence_audio(JAPANESE, deps)
+    assert result == AudioResult(
+        path=None,
+        step=StepRecord(
+            "Sentence audio",
+            "✗",
+            TIMEOUT_TEXT,
+            SummaryGroup.AUDIO_FAILED,
+            "sentence audio",
+        ),
+    )
+
+
+def test_no_sentence_makes_no_audio_call(tmp_path: Path) -> None:
+    synthesizer = FakeSynthesizer([])
+    deps = audio_deps(synthesizer, tmp_path)
+    result = sentence_audio("", deps)
+    assert result == AudioResult(
+        path=None, step=StepRecord("Sentence audio", "–", "no sentence")
+    )
+    assert synthesizer.texts == []
+
+
+def test_error_while_writing_audio_propagates(tmp_path: Path) -> None:
+    synthesizer = FakeSynthesizer([success()])
+    deps = audio_deps(synthesizer, tmp_path / "missing")
+    with pytest.raises(FileNotFoundError):
+        expression_audio(RESOLVED, deps)

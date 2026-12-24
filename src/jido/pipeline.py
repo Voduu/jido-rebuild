@@ -3,17 +3,27 @@
 The pipeline wires the packages together, so it may import both the
 shared and the Japanese-specific code. This module holds the sentence
 step of slice 6a: one attempt per word, with the structural check of
-the reply and no vocabulary checker (design doc 6.6, 12.3).
+the reply and no vocabulary checker (design doc 6.6, 12.3). It also
+holds the two audio steps (design doc 8).
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import anthropic
+import azure.cognitiveservices.speech as speechsdk
 
+from .audio.files import write_audio
+from .audio.names import (
+    clean_sentence,
+    expression_audio_name,
+    sentence_audio_name,
+)
+from .audio.synthesis import synthesize
 from .db.generation_attempts import AttemptRow
 from .resolution.decisions import Resolved
-from .runlog.detailed import DONE_MARK, FAILED_MARK
+from .runlog.detailed import DONE_MARK, FAILED_MARK, SKIPPED_MARK
 from .runlog.records import StepRecord, SummaryGroup
 from .sentences.call import generate_reply
 from .sentences.prompt import build_user_message
@@ -28,6 +38,15 @@ from .sentences.reply import (
 )
 
 SENTENCE_STEP_NAME = "Sentence generation"
+EXPRESSION_AUDIO_STEP_NAME = "Expression audio"
+SENTENCE_AUDIO_STEP_NAME = "Sentence audio"
+
+# How the summary names a failed audio step.
+EXPRESSION_AUDIO_SUMMARY = "expression audio"
+SENTENCE_AUDIO_SUMMARY = "sentence audio"
+
+# The log wording of the sentence audio of a card with no sentence.
+NO_SENTENCE_WORDING = "no sentence"
 
 # Slice 6a makes one attempt per word (design doc 11.2).
 ONLY_ATTEMPT = 1
@@ -52,6 +71,10 @@ class Deps:
     the grammar and known-word lists in it. `jmdict_version` is the
     finished text of format_jmdict_version. `clock` returns the
     current time in UTC Unix seconds; tests pass a fixed one.
+
+    `audio_dir` must exist; the audio steps do not create it. The two
+    audio numbers are the settings of the same name (design doc 11.7).
+    `synthesizer` is the one synthesizer that the workers share.
     """
 
     client: anthropic.Anthropic
@@ -61,6 +84,10 @@ class Deps:
     prompt_version: str
     jmdict_version: str
     clock: Callable[[], int]
+    audio_dir: Path
+    audio_retries: int
+    audio_first_wait_seconds: float
+    synthesizer: speechsdk.SpeechSynthesizer
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +103,18 @@ class SentenceResult:
     english: str
     step: StepRecord
     attempts: tuple[AttemptRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AudioResult:
+    """The outcome of one audio step.
+
+    `path` is the file that was written, or None when there is no
+    audio. `step` is the line of the logs.
+    """
+
+    path: Path | None
+    step: StepRecord
 
 
 def generate_sentence(resolved: Resolved, deps: Deps) -> SentenceResult:
@@ -170,3 +209,72 @@ def attempt_row(
         jmdict_version=deps.jmdict_version,
         created_at=created_at,
     )
+
+
+def expression_audio(resolved: Resolved, deps: Deps) -> AudioResult:
+    """Make the audio of the Expression (design doc 8).
+
+    The spoken text and the file name use the raw Expression, not the
+    HTML-escaped field of the card.
+    """
+    return make_audio(
+        text=resolved.user_input,
+        file_name=expression_audio_name(resolved.user_input, resolved.reading),
+        step_name=EXPRESSION_AUDIO_STEP_NAME,
+        failure_summary=EXPRESSION_AUDIO_SUMMARY,
+        deps=deps,
+    )
+
+
+def sentence_audio(japanese: str, deps: Deps) -> AudioResult:
+    """Make the audio of the Japanese sentence (design doc 8).
+
+    `japanese` is the sentence as the model wrote it; its tags are
+    removed before it is spoken. An empty string means the card has
+    no sentence, and then no synthesis call is made.
+    """
+    if not japanese:
+        step = StepRecord(
+            SENTENCE_AUDIO_STEP_NAME, SKIPPED_MARK, NO_SENTENCE_WORDING
+        )
+        return AudioResult(path=None, step=step)
+    clean_text = clean_sentence(japanese)
+    return make_audio(
+        text=clean_text,
+        file_name=sentence_audio_name(clean_text),
+        step_name=SENTENCE_AUDIO_STEP_NAME,
+        failure_summary=SENTENCE_AUDIO_SUMMARY,
+        deps=deps,
+    )
+
+
+def make_audio(
+    *,
+    text: str,
+    file_name: str,
+    step_name: str,
+    failure_summary: str,
+    deps: Deps,
+) -> AudioResult:
+    """Synthesize the text, write the file and return the outcome.
+
+    A failed synthesis gives a failed step and no file, and the card
+    is still made. An OSError from writing the file propagates.
+    """
+    result = synthesize(
+        deps.synthesizer,
+        text,
+        deps.audio_retries,
+        deps.audio_first_wait_seconds,
+    )
+    if result.audio is None:
+        step = StepRecord(
+            step_name,
+            FAILED_MARK,
+            result.error,
+            SummaryGroup.AUDIO_FAILED,
+            failure_summary,
+        )
+        return AudioResult(path=None, step=step)
+    path = write_audio(deps.audio_dir, file_name, result.audio)
+    return AudioResult(path=path, step=StepRecord(step_name, DONE_MARK))
