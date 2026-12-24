@@ -22,6 +22,7 @@ Dated 2026-12-23.
 - The layout tree lists the modules as built and marks the planned files (11.10).
 - Audio: the live test with 10 threads, one synthesizer shared by the workers, and the write through a temporary file (8).
 - Seven accepted gaps are added as items 43 to 49 (15).
+- After the code review, the Repeats gap for a word with a stripped する or な, where one entry creates a card and another is skipped, is added as item 50, and item 47 now says that a set but invalid API key is not caught before the batch (12.2, 15).
 
 ## Changes in Draft 27
 
@@ -1379,7 +1380,7 @@ The summary has two groups.
 
 **Counts and lines (Decided 2026-12-23).** Only "Cards created" and "Cards not created" add up to "Words processed", because one card can appear in several groups. The count of a group is its number of cards, and a card gets one line per step, so a card with two failed audio steps counts once and has two lines. Identical lines in a group print once, at the place of the first, while the count includes every entry. In the text after the word (a step's text or a skip reason), each run of whitespace becomes one space, so an error text stays on one line. "Words processed", "Sentences", "Cards created", "Complete" and "Cards not created" always print. The other groups print only when they have entries.
 
-**Repeats** are listed on their own line below the groups with the count of entries, for example `Repeats: ご来光 (2), その他に (3)`. The line prints only when a word repeats. A word that never produced a card stays in the no-match list, even when a differently spelled word was created later. No retry action and no linking between differently spelled words are planned, because the local lookup resolves alternate forms on the first attempt.
+**Repeats** are listed on their own line below the groups with the count of entries, for example `Repeats: ご来光 (2), その他に (3)`. The line prints only when a word repeats. Words are counted by the form the log shows, so a word with a stripped する or な suffix is not counted as a repeat when one entry creates a card and another is skipped (15, item 50) (Decided 2026-12-23). A word that never produced a card stays in the no-match list, even when a differently spelled word was created later. No retry action and no linking between differently spelled words are planned, because the local lookup resolves alternate forms on the first attempt.
 
 Sample summary (an illustrative 20-word run):
 
@@ -1729,7 +1730,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 28: 25 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). 7 are accepted gaps (43 to 49). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 28: 25 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). 8 are accepted gaps (43 to 50). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
@@ -1777,9 +1778,10 @@ Status as of Draft 28: 25 items are resolved. 3 are checked during the build (27
 44. **[Accepted gap]** Two migration files with the same number are not detected (11.9) (Decided 2026-12-23).
 45. **[Accepted gap]** A `max_tokens` above about 21,000 makes the Anthropic SDK refuse a non-streaming call with a `ValueError`, which ends the run. The default is 4000, and the settings loader sets no upper limit (11.7) (Decided 2026-12-23).
 46. **[Accepted gap]** A process killed during an audio write can leave a `.tmp` file in the audio folder (8) (Decided 2026-12-23).
-47. **[Accepted gap]** An invalid API key is an `anthropic.APIError`, so a batch makes cards without sentences. The key check before a batch belongs to slice 8 (14.3) (Decided 2026-12-23).
+47. **[Accepted gap]** An API key that is set but invalid or revoked is not caught before the batch, because the slice 8 check only confirms that `ANTHROPIC_API_KEY` is set (14.3). Every word then logs `API error: 401 ...` under "No sentence", so the summary shows the cause. The audio steps still run for each word. If this becomes a problem, `generate_sentence` can let an authentication error end the run instead of logging it per word, a code change for slice 7 or 8 that is decided then (Decided 2026-12-23).
 48. **[Accepted gap]** A sentence made only of tags passes the reply reader (6.6) (Decided 2026-12-23).
 49. **[Accepted gap]** An `OSError` from `write_audio` (for example a full disk) ends the run, and the attempt row of that word is not written (11.2) (Decided 2026-12-23).
+50. **[Accepted gap]** A word entered twice with a する or な suffix is not counted as a repeat when one entry creates a card and the other is skipped (12.2). The created card logs the word without the suffix (勉強), and the skipped entry logs the typed text (勉強する), so each form counts once and no Repeats line prints. The skipped entry can come before or after the created one. Two entries of the same typed word that both find no match log the same text and are counted as a repeat. Only that summary line is affected, not the cards or the database rows. A fix would record the typed text on `WordRecord` for counting repeats, with a failing test first (Decided 2026-12-23).
 
 ---
 
