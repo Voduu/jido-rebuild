@@ -5,8 +5,11 @@ here reaches the network.
 """
 
 import json
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+from threading import Barrier
 
 import anthropic
 import httpx2
@@ -17,6 +20,7 @@ from support.fake_speech import (
     RATE_LIMIT_TEXT,
     TIMEOUT_TEXT,
     FakeSynthesizer,
+    SameResultSynthesizer,
     rate_limited,
     success,
     timed_out,
@@ -29,7 +33,9 @@ from jido.audio.names import (
 )
 from jido.cards.card_data import CardData
 from jido.cards.furigana import FuriganaStatus, StepOutcome
+from jido.db.connection import open_connection
 from jido.db.generation_attempts import AttemptRow
+from jido.db.migrate import apply_migrations
 from jido.export.package import ExportCard
 from jido.pipeline import (
     AudioResult,
@@ -38,6 +44,7 @@ from jido.pipeline import (
     SentenceResult,
     expression_audio,
     furigana_record,
+    generate_and_record,
     generate_card,
     generate_sentence,
     pitch_record,
@@ -97,7 +104,7 @@ def raising(error: Exception) -> Handler:
 
 def make_deps(
     client: FakeClient,
-    synthesizer: FakeSynthesizer | None = None,
+    synthesizer: FakeSynthesizer | SameResultSynthesizer | None = None,
     audio_dir: Path = Path("not-used"),
 ) -> Deps:
     if synthesizer is None:
@@ -593,3 +600,99 @@ def test_generate_card_with_failed_expression_audio(tmp_path: Path) -> None:
         StepRecord("Sentence audio", "✓"),
     )
     assert (tmp_path / SENTENCE_FILE).read_bytes() == CLIP
+
+
+# ---------------------------------------------------------------------
+# The card and its attempt rows
+# ---------------------------------------------------------------------
+
+# This file is tests/unit/test_pipeline.py: parents[2] is the
+# repository.
+MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
+
+# The default worker_count of design doc 11.7.
+WORKER_COUNT = 10
+WORDS_PER_WORKER = 6
+# A worker that never arrives fails the test instead of hanging it.
+BARRIER_TIMEOUT_SECONDS = 10
+
+
+@pytest.fixture
+def database_path(tmp_path: Path) -> Path:
+    # A file, because each connection to ":memory:" gets a database
+    # of its own.
+    path = tmp_path / "jido.db"
+    with closing(open_connection(path)) as connection:
+        apply_migrations(connection, MIGRATIONS_DIR)
+    return path
+
+
+def stored_rows(database_path: Path) -> list[AttemptRow]:
+    # The columns are in the field order of AttemptRow. unknown_words
+    # is NULL in slice 6a, so it needs no JSON decoding.
+    with closing(open_connection(database_path)) as connection:
+        rows = connection.execute(
+            "SELECT word, reading, meaning, attempt_number, japanese, "
+            "english, unknown_words, kept, problem, prompt_version, "
+            "model, jmdict_version, created_at "
+            "FROM generation_attempts ORDER BY id"
+        ).fetchall()
+    return [AttemptRow(*row) for row in rows]
+
+
+def reply_with_the_word(user_message: str) -> str:
+    # Each word gets a sentence of its own, and so its own file name.
+    word = user_message.removeprefix("Expression: ").split("; Meaning: ")[0]
+    return reply_text(
+        japanese=f"{SPAN}{word}</span>です。",
+        english=f"It is {SPAN}{word}</span>.",
+    )
+
+
+def test_generate_and_record(tmp_path: Path, database_path: Path) -> None:
+    client = FakeClient(replying(NOBORU_REPLY))
+    deps = make_deps(client, SameResultSynthesizer(success()), tmp_path)
+    result = generate_and_record(NOBORU, NOBORU_DATA, deps, database_path)
+    # test_generate_card checks every value of this result.
+    assert result == generate_card(NOBORU, NOBORU_DATA, deps)
+    assert stored_rows(database_path) == [
+        noboru_row(NOBORU_JAPANESE, NOBORU_ENGLISH, None)
+    ]
+
+
+def test_generate_and_record_stores_nothing_when_generation_raises(
+    tmp_path: Path, database_path: Path
+) -> None:
+    client = FakeClient(raising(ValueError("unexpected")))
+    deps = make_deps(client, audio_dir=tmp_path)
+    with pytest.raises(ValueError, match="unexpected"):
+        generate_and_record(NOBORU, NOBORU_DATA, deps, database_path)
+    assert stored_rows(database_path) == []
+
+
+def test_ten_workers_record_at_the_same_time(
+    tmp_path: Path, database_path: Path
+) -> None:
+    client = FakeClient(reply_with_the_word)
+    deps = make_deps(client, SameResultSynthesizer(success()), tmp_path)
+    barrier = Barrier(WORKER_COUNT, timeout=BARRIER_TIMEOUT_SECONDS)
+    words = [f"単語{n}" for n in range(WORKER_COUNT * WORDS_PER_WORKER)]
+
+    def record_words(worker_words: list[str]) -> None:
+        barrier.wait()
+        for word in worker_words:
+            resolved = replace(NOBORU, user_input=word)
+            card_data = replace(NOBORU_DATA, expression=word)
+            generate_and_record(resolved, card_data, deps, database_path)
+
+    shares = [words[start::WORKER_COUNT] for start in range(WORKER_COUNT)]
+    with ThreadPoolExecutor(max_workers=WORKER_COUNT) as pool:
+        futures = [pool.submit(record_words, share) for share in shares]
+    # result() raises what a worker raised, such as "database is
+    # locked".
+    for future in futures:
+        future.result()
+
+    stored_words = [row.word for row in stored_rows(database_path)]
+    assert len(stored_words) == len(words)
+    assert set(stored_words) == set(words)

@@ -6,10 +6,12 @@ step of slice 6a: one attempt per word, with the structural check of
 the reply and no vocabulary checker (design doc 6.6, 12.3). It also
 holds the two audio steps (design doc 8), the log records of the
 furigana and pitch steps, and generate_card, which runs every step of
-one word.
+one word. The worker threads call generate_and_record, which also
+stores the attempt rows (design doc 11.4).
 """
 
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,7 +28,8 @@ from .audio.synthesis import synthesize
 from .cards.assembly import assemble_card
 from .cards.card_data import CardData
 from .cards.furigana import FuriganaStatus
-from .db.generation_attempts import AttemptRow
+from .db.connection import open_connection
+from .db.generation_attempts import AttemptRow, insert_attempts
 from .export.package import ExportCard
 from .resolution.decisions import Resolved
 from .runlog.detailed import DONE_MARK, FAILED_MARK, SKIPPED_MARK
@@ -152,6 +155,22 @@ class CardResult:
     export_card: ExportCard
     word: WordRecord
     attempts: tuple[AttemptRow, ...]
+
+
+def generate_and_record(
+    resolved: Resolved, card_data: CardData, deps: Deps, database_path: Path
+) -> CardResult:
+    """Generate the card and store its attempt rows.
+
+    The worker threads call this. The connection belongs to the
+    calling thread, and it is opened only after the card is made, so
+    a word whose generation raises stores nothing. An error from the
+    insert propagates. The database must be migrated already.
+    """
+    result = generate_card(resolved, card_data, deps)
+    with closing(open_connection(database_path)) as connection:
+        insert_attempts(connection, result.attempts)
+    return result
 
 
 def generate_card(
