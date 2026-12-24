@@ -582,6 +582,26 @@ def test_generate_card_with_an_api_error(tmp_path: Path) -> None:
     assert synthesizer.texts == ["登る"]
 
 
+def test_generate_card_with_a_lone_surrogate_in_the_reply(
+    tmp_path: Path,
+) -> None:
+    text = r'{"japanese": "毎朝\ud83d登ります", "english": "I climb."}'
+    synthesizer = FakeSynthesizer([success()])
+    deps = make_deps(FakeClient(replying(text)), synthesizer, tmp_path)
+    result = generate_card(NOBORU, NOBORU_DATA, deps)
+    # Sentence and Sentence Meaning, then Sentence Audio.
+    assert result.export_card.fields[3:5] == ("", "")
+    assert result.export_card.fields[8] == ""
+    assert result.word.steps[2] == StepRecord(
+        "Sentence generation",
+        "✗",
+        "no sentence after 1 attempt: invalid JSON",
+        SummaryGroup.NO_SENTENCE,
+        "invalid JSON",
+    )
+    assert result.attempts == (noboru_row("", "", "invalid_json"),)
+
+
 def test_generate_card_with_failed_expression_audio(tmp_path: Path) -> None:
     client = FakeClient(replying(NOBORU_REPLY))
     # Both attempts at the expression fail; the sentence succeeds.

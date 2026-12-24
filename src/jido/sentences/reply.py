@@ -10,7 +10,8 @@ instruction (6.6 item 5).
 
 There are three codes: `invalid_json`, `missing_field` and `no_span`.
 A sentence that is absent, not a string, or empty (whitespace only
-included) counts as a missing field.
+included) counts as a missing field. A sentence that cannot be encoded
+as UTF-8 (it holds a lone surrogate) counts as invalid JSON.
 The functions are pure: they read no file and never call the network.
 """
 
@@ -89,9 +90,10 @@ def parse_reply(text: str) -> ParsedReply:
     trimmed; text that is not a JSON object is `invalid_json`; an
     object whose `japanese` or `english` is absent, not a string, or
     empty (whitespace only included) is `missing_field`; a pair where
-    either sentence lacks a span is `no_span`. Extra keys are
-    ignored, and the sentences are returned exactly as the JSON holds
-    them.
+    either sentence cannot be encoded as UTF-8 is `invalid_json` too;
+    a pair where either sentence lacks a span is `no_span`. Extra
+    keys are ignored, and the sentences are returned exactly as the
+    JSON holds them.
     """
     data = load_json_object(remove_fences(text))
     if data is None:
@@ -104,6 +106,10 @@ def parse_reply(text: str) -> ParsedReply:
     # An empty sentence is no sentence, and a card needs both.
     if not japanese.strip() or not english.strip():
         return empty_reply(PROBLEM_MISSING_FIELD)
+    # The JSON escape of a lone surrogate parses, but the string it
+    # gives cannot be hashed for a file name or stored in SQLite.
+    if not is_encodable(japanese) or not is_encodable(english):
+        return empty_reply(PROBLEM_INVALID_JSON)
 
     if SPAN_OPENING not in japanese or SPAN_OPENING not in english:
         return ParsedReply(japanese, english, PROBLEM_NO_SPAN)
@@ -134,6 +140,15 @@ def load_json_object(text: str) -> dict[str, object] | None:
     if not isinstance(data, dict):
         return None
     return data
+
+
+def is_encodable(text: str) -> bool:
+    """Return whether the text can be encoded as UTF-8."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def empty_reply(problem: str) -> ParsedReply:

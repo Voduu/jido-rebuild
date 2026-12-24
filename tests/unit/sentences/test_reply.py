@@ -218,6 +218,29 @@ def test_json_that_is_not_an_object_is_invalid(text: str) -> None:
     assert parse_reply(text) == ParsedReply("", "", PROBLEM_INVALID_JSON)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(
+            r'{"japanese": "毎朝\ud83d登ります", "english": "I climb."}',
+            id="japanese",
+        ),
+        # Both sentences have a span, so only the encoding is wrong.
+        pytest.param(
+            r'{"japanese": "毎朝<span style=\"color: rgb(177, 156, 217)\">'
+            r'目覚まし</span>が鳴ります。", '
+            r'"english": "The <span style=\"color: rgb(177, 156, 217)\">'
+            r'alarm clock</span> \ud83d rings every morning."}',
+            id="english",
+        ),
+    ],
+)
+def test_sentence_with_a_lone_surrogate_is_invalid_json(text: str) -> None:
+    # The JSON escape is valid, but the string it gives cannot be
+    # encoded as UTF-8.
+    assert parse_reply(text) == ParsedReply("", "", PROBLEM_INVALID_JSON)
+
+
 # --- parse_reply: missing_field --------------------------------------
 
 
