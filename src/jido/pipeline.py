@@ -1,10 +1,12 @@
-"""Generate the parts of a card that need outside services (14.3).
+"""Generate a whole card from a resolved word (design doc 14.3).
 
 The pipeline wires the packages together, so it may import both the
 shared and the Japanese-specific code. This module holds the sentence
 step of slice 6a: one attempt per word, with the structural check of
 the reply and no vocabulary checker (design doc 6.6, 12.3). It also
-holds the two audio steps (design doc 8).
+holds the two audio steps (design doc 8), the log records of the
+furigana and pitch steps, and generate_card, which runs every step of
+one word.
 """
 
 from collections.abc import Callable
@@ -21,10 +23,19 @@ from .audio.names import (
     sentence_audio_name,
 )
 from .audio.synthesis import synthesize
+from .cards.assembly import assemble_card
+from .cards.card_data import CardData
+from .cards.furigana import FuriganaStatus
 from .db.generation_attempts import AttemptRow
+from .export.package import ExportCard
 from .resolution.decisions import Resolved
 from .runlog.detailed import DONE_MARK, FAILED_MARK, SKIPPED_MARK
-from .runlog.records import StepRecord, SummaryGroup
+from .runlog.records import (
+    StepRecord,
+    SummaryGroup,
+    WordOutcome,
+    WordRecord,
+)
 from .sentences.call import generate_reply
 from .sentences.prompt import build_user_message
 from .sentences.reply import (
@@ -37,9 +48,22 @@ from .sentences.reply import (
     parse_reply,
 )
 
+FURIGANA_STEP_NAME = "Furigana"
+PITCH_STEP_NAME = "Pitch accent"
 SENTENCE_STEP_NAME = "Sentence generation"
 EXPRESSION_AUDIO_STEP_NAME = "Expression audio"
 SENTENCE_AUDIO_STEP_NAME = "Sentence audio"
+
+# How the summary names a furigana data gap (design doc 12.2). The
+# other two statuses are not listed there.
+FURIGANA_GAP_SUMMARIES = {
+    FuriganaStatus.NO_DATA: "furigana (no data found)",
+    FuriganaStatus.MISMATCHED_READING: "furigana (mismatched reading)",
+}
+
+# How the summary names a pitch the user entered or skipped.
+MANUAL_PITCH_SUMMARY = "pitch accent entered manually"
+SKIPPED_PITCH_SUMMARY = "pitch accent"
 
 # How the summary names a failed audio step.
 EXPRESSION_AUDIO_SUMMARY = "expression audio"
@@ -115,6 +139,103 @@ class AudioResult:
 
     path: Path | None
     step: StepRecord
+
+
+@dataclass(frozen=True, slots=True)
+class CardResult:
+    """One generated card and its records.
+
+    `export_card` goes into the package, `word` into the run log, and
+    `attempts` into the generation log of the database.
+    """
+
+    export_card: ExportCard
+    word: WordRecord
+    attempts: tuple[AttemptRow, ...]
+
+
+def generate_card(
+    resolved: Resolved, card_data: CardData, deps: Deps
+) -> CardResult:
+    """Run every step of one word and return its card and records.
+
+    `card_data` is the card data of the same resolved word. A failed
+    model or synthesis call is a failed step, and the card is still
+    made. Nothing is caught here, so every other exception
+    propagates. The attempt rows are returned, not stored.
+    """
+    sentence = generate_sentence(resolved, deps)
+    spoken_expression = expression_audio(resolved, deps)
+    spoken_sentence = sentence_audio(sentence.japanese, deps)
+    export_card = assemble_card(
+        card_data,
+        japanese=sentence.japanese,
+        english=sentence.english,
+        expression_audio=spoken_expression.path,
+        sentence_audio=spoken_sentence.path,
+    )
+    word = WordRecord(
+        word=resolved.user_input,
+        outcome=WordOutcome.CREATED,
+        meaning=resolved.meaning,
+        steps=(
+            furigana_record(card_data),
+            pitch_record(card_data),
+            sentence.step,
+            spoken_expression.step,
+            spoken_sentence.step,
+        ),
+        has_sentence=sentence.japanese != "",
+    )
+    return CardResult(
+        export_card=export_card, word=word, attempts=sentence.attempts
+    )
+
+
+def furigana_record(card_data: CardData) -> StepRecord:
+    """Return the log step for the furigana of the card.
+
+    The summary lists only a data gap: a kanji word with no furigana
+    data, or with data for other readings only (design doc 12.2).
+    """
+    step = card_data.furigana_step
+    summary = FURIGANA_GAP_SUMMARIES.get(card_data.furigana_status)
+    if summary is None:
+        return StepRecord(FURIGANA_STEP_NAME, step.mark, step.wording)
+    return StepRecord(
+        FURIGANA_STEP_NAME,
+        step.mark,
+        step.wording,
+        SummaryGroup.DATA_GAP,
+        summary,
+    )
+
+
+def pitch_record(card_data: CardData) -> StepRecord:
+    """Return the log step for the pitch accent of the card.
+
+    A pitch that was not entered by hand and has no source form is
+    one the user skipped. A pitch found in the data, a sibling form
+    included, is not listed in the summary.
+    """
+    step = card_data.pitch_step
+    if card_data.pitch_manual:
+        return StepRecord(
+            PITCH_STEP_NAME,
+            step.mark,
+            step.wording,
+            SummaryGroup.NEEDED_INPUT,
+            MANUAL_PITCH_SUMMARY,
+        )
+    if card_data.pitch_source is None:
+        return StepRecord(
+            PITCH_STEP_NAME,
+            step.mark,
+            step.wording,
+            SummaryGroup.SKIPPED_BY_USER,
+            SKIPPED_PITCH_SUMMARY,
+        )
+    return StepRecord(PITCH_STEP_NAME, step.mark, step.wording)
 
 
 def generate_sentence(resolved: Resolved, deps: Deps) -> SentenceResult:

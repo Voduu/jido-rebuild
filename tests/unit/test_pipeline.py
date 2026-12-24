@@ -5,6 +5,7 @@ here reaches the network.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import anthropic
@@ -26,17 +27,29 @@ from jido.audio.names import (
     expression_audio_name,
     sentence_audio_name,
 )
+from jido.cards.card_data import CardData
+from jido.cards.furigana import FuriganaStatus, StepOutcome
 from jido.db.generation_attempts import AttemptRow
+from jido.export.package import ExportCard
 from jido.pipeline import (
     AudioResult,
+    CardResult,
     Deps,
     SentenceResult,
     expression_audio,
+    furigana_record,
+    generate_card,
     generate_sentence,
+    pitch_record,
     sentence_audio,
 )
 from jido.resolution.decisions import Resolved
-from jido.runlog.records import StepRecord, SummaryGroup
+from jido.runlog.records import (
+    StepRecord,
+    SummaryGroup,
+    WordOutcome,
+    WordRecord,
+)
 from jido.sentences.prompt import build_user_message
 
 SPAN = '<span style="color: rgb(177, 156, 217)">'
@@ -315,3 +328,268 @@ def test_error_while_writing_audio_propagates(tmp_path: Path) -> None:
     deps = audio_deps(synthesizer, tmp_path / "missing")
     with pytest.raises(FileNotFoundError):
         expression_audio(RESOLVED, deps)
+
+
+# ---------------------------------------------------------------------
+# The furigana and pitch records
+# ---------------------------------------------------------------------
+
+NOBORU = Resolved(
+    user_input="登る",
+    entry_id=2000,
+    reading="のぼる",
+    meaning="to ascend; to go up; to climb",
+    sense_number=1,
+)
+
+# Each field value differs, so a swapped field shows.
+NOBORU_DATA = CardData(
+    expression="登る",
+    meaning="to ascend; to go up; to climb",
+    reading="のぼる",
+    reading_field="登[のぼ]る",
+    reading_kana="のぼる",
+    furigana_status=FuriganaStatus.FOUND,
+    pitch_accent="<svg></svg>",
+    pitch_type=1,
+    pitch_manual=False,
+    pitch_source="登る",
+    notes="<div>五段動詞／自動詞</div>",
+    furigana_step=StepOutcome("✓", ""),
+    pitch_step=StepOutcome("✓", ""),
+)
+
+
+@pytest.mark.parametrize(
+    ("status", "step", "expected"),
+    [
+        pytest.param(
+            FuriganaStatus.FOUND,
+            StepOutcome("✓", ""),
+            StepRecord("Furigana", "✓"),
+            id="found",
+        ),
+        pytest.param(
+            FuriganaStatus.NOT_APPLICABLE,
+            StepOutcome("–", "not applicable"),
+            StepRecord("Furigana", "–", "not applicable"),
+            id="not applicable",
+        ),
+        pytest.param(
+            FuriganaStatus.NO_DATA,
+            StepOutcome("✗", "no data found"),
+            StepRecord(
+                "Furigana",
+                "✗",
+                "no data found",
+                SummaryGroup.DATA_GAP,
+                "furigana (no data found)",
+            ),
+            id="no data",
+        ),
+        pytest.param(
+            FuriganaStatus.MISMATCHED_READING,
+            StepOutcome("✗", "mismatched reading"),
+            StepRecord(
+                "Furigana",
+                "✗",
+                "mismatched reading",
+                SummaryGroup.DATA_GAP,
+                "furigana (mismatched reading)",
+            ),
+            id="mismatched",
+        ),
+    ],
+)
+def test_furigana_record(
+    status: FuriganaStatus, step: StepOutcome, expected: StepRecord
+) -> None:
+    card_data = replace(
+        NOBORU_DATA, furigana_status=status, furigana_step=step
+    )
+    assert furigana_record(card_data) == expected
+
+
+@pytest.mark.parametrize(
+    ("manual", "source", "step", "expected"),
+    [
+        pytest.param(
+            False,
+            "登る",
+            StepOutcome("✓", ""),
+            StepRecord("Pitch accent", "✓"),
+            id="found",
+        ),
+        pytest.param(
+            False,
+            "ごみ箱",
+            StepOutcome("✓", "from ごみ箱"),
+            StepRecord("Pitch accent", "✓", "from ごみ箱"),
+            id="found through a sibling",
+        ),
+        pytest.param(
+            True,
+            None,
+            StepOutcome("✎", "entered manually"),
+            StepRecord(
+                "Pitch accent",
+                "✎",
+                "entered manually",
+                SummaryGroup.NEEDED_INPUT,
+                "pitch accent entered manually",
+            ),
+            id="entered manually",
+        ),
+        pytest.param(
+            False,
+            None,
+            StepOutcome("–", "no data found, skipped"),
+            StepRecord(
+                "Pitch accent",
+                "–",
+                "no data found, skipped",
+                SummaryGroup.SKIPPED_BY_USER,
+                "pitch accent",
+            ),
+            id="skipped",
+        ),
+    ],
+)
+def test_pitch_record(
+    manual: bool, source: str | None, step: StepOutcome, expected: StepRecord
+) -> None:
+    card_data = replace(
+        NOBORU_DATA, pitch_manual=manual, pitch_source=source, pitch_step=step
+    )
+    assert pitch_record(card_data) == expected
+
+
+# ---------------------------------------------------------------------
+# The whole card
+# ---------------------------------------------------------------------
+
+# The model writes the type-0 color; the card gets that of its type 1.
+TYPE_1_SPAN = '<span style="color: rgb(141, 211, 111)">'
+NOBORU_JAPANESE = f"山に{SPAN}登り</span>ます。"
+NOBORU_ENGLISH = f"I {SPAN}climb</span> the mountain."
+NOBORU_REPLY = reply_text(japanese=NOBORU_JAPANESE, english=NOBORU_ENGLISH)
+
+EXPRESSION_FILE = expression_audio_name("登る", "のぼる")
+SENTENCE_FILE = sentence_audio_name("山に登ります。")
+
+
+def noboru_row(japanese: str, english: str, problem: str | None) -> AttemptRow:
+    return replace(
+        expected_row(japanese, english, problem),
+        word="登る",
+        reading="のぼる",
+        meaning="to ascend; to go up; to climb",
+    )
+
+
+def test_generate_card(tmp_path: Path) -> None:
+    client = FakeClient(replying(NOBORU_REPLY))
+    synthesizer = FakeSynthesizer([success(b"expression"), success(b"sent")])
+    deps = make_deps(client, synthesizer, tmp_path)
+    result = generate_card(NOBORU, NOBORU_DATA, deps)
+    assert result == CardResult(
+        export_card=ExportCard(
+            fields=(
+                "登る",
+                "to ascend; to go up; to climb",
+                "登[のぼ]る",
+                f"山に{TYPE_1_SPAN}登り</span>ます。",
+                f"I {TYPE_1_SPAN}climb</span> the mountain.",
+                "<svg></svg>",
+                "1",
+                f"[sound:{EXPRESSION_FILE}]",
+                f"[sound:{SENTENCE_FILE}]",
+                "<div>五段動詞／自動詞</div>",
+            ),
+            audio_paths=(tmp_path / EXPRESSION_FILE, tmp_path / SENTENCE_FILE),
+        ),
+        word=WordRecord(
+            word="登る",
+            outcome=WordOutcome.CREATED,
+            meaning="to ascend; to go up; to climb",
+            steps=(
+                StepRecord("Furigana", "✓"),
+                StepRecord("Pitch accent", "✓"),
+                StepRecord("Sentence generation", "✓"),
+                StepRecord("Expression audio", "✓"),
+                StepRecord("Sentence audio", "✓"),
+            ),
+            has_sentence=True,
+        ),
+        attempts=(noboru_row(NOBORU_JAPANESE, NOBORU_ENGLISH, None),),
+    )
+    assert (tmp_path / EXPRESSION_FILE).read_bytes() == b"expression"
+    assert (tmp_path / SENTENCE_FILE).read_bytes() == b"sent"
+
+
+def test_generate_card_with_an_api_error(tmp_path: Path) -> None:
+    error = anthropic.APIConnectionError(
+        request=httpx2.Request("POST", MESSAGES_URL)
+    )
+    synthesizer = FakeSynthesizer([success()])
+    deps = make_deps(FakeClient(raising(error)), synthesizer, tmp_path)
+    result = generate_card(NOBORU, NOBORU_DATA, deps)
+    assert result == CardResult(
+        export_card=ExportCard(
+            fields=(
+                "登る",
+                "to ascend; to go up; to climb",
+                "登[のぼ]る",
+                "",
+                "",
+                "<svg></svg>",
+                "1",
+                f"[sound:{EXPRESSION_FILE}]",
+                "",
+                "<div>五段動詞／自動詞</div>",
+            ),
+            audio_paths=(tmp_path / EXPRESSION_FILE,),
+        ),
+        word=WordRecord(
+            word="登る",
+            outcome=WordOutcome.CREATED,
+            meaning="to ascend; to go up; to climb",
+            steps=(
+                StepRecord("Furigana", "✓"),
+                StepRecord("Pitch accent", "✓"),
+                StepRecord(
+                    "Sentence generation",
+                    "✗",
+                    "API error: Connection error.",
+                    SummaryGroup.NO_SENTENCE,
+                    "API error: Connection error.",
+                ),
+                StepRecord("Expression audio", "✓"),
+                StepRecord("Sentence audio", "–", "no sentence"),
+            ),
+            has_sentence=False,
+        ),
+        attempts=(noboru_row("", "", "api_error"),),
+    )
+    assert synthesizer.texts == ["登る"]
+
+
+def test_generate_card_with_failed_expression_audio(tmp_path: Path) -> None:
+    client = FakeClient(replying(NOBORU_REPLY))
+    # Both attempts at the expression fail; the sentence succeeds.
+    synthesizer = FakeSynthesizer([timed_out(), rate_limited(), success()])
+    deps = make_deps(client, synthesizer, tmp_path)
+    result = generate_card(NOBORU, NOBORU_DATA, deps)
+    assert result.export_card.fields[7:9] == ("", f"[sound:{SENTENCE_FILE}]")
+    assert result.export_card.audio_paths == (tmp_path / SENTENCE_FILE,)
+    assert result.word.steps[3:] == (
+        StepRecord(
+            "Expression audio",
+            "✗",
+            RATE_LIMIT_TEXT,
+            SummaryGroup.AUDIO_FAILED,
+            "expression audio",
+        ),
+        StepRecord("Sentence audio", "✓"),
+    )
+    assert (tmp_path / SENTENCE_FILE).read_bytes() == CLIP
