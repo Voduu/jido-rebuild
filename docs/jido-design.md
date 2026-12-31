@@ -462,17 +462,22 @@ The core never calls `input()`. It raises a decision request, and each front end
 ```
 POST /resolve
 { "word": "上る",
-  "choices": { "entry_id": 1352570, "reading": "のぼる" },
+  "choices": { "entry_id": 1352570 },
   "regenerating_note_id": null }
 
 → { "status": "needs_decision",
     "decision": { "kind": "sense",
                   "options": [ { "number": 1,
-                                 "glosses": ["to ascend", "to go up"] }, ... ],
-                  "extras": ["skip"] } }
+                                 "glosses": ["to ascend", "to go up", "to climb"] },
+                               ... ],
+                  "extras": ["skip", "back"] } }
 ```
 
-`status` is one of `needs_decision`, `resolved`, `no_match`, and `skipped`. The decision `kind` is one of `entry`, `reading`, `sense`, `duplicate`, and `pitch`. A decision may also carry an optional `suggested` field that names the option the LLM picked. Only subtitle import fills it (13.2), and the CLI accepts it without asking, except for a word the LLM marked unsure, which arrives with no `suggested` value and gets the normal prompt. A front end that shows prompts may highlight the option. A front end that ignores the field behaves as before. `regenerating_note_id` carries the note under regeneration, so the duplicate check ignores it (4.6). The CLI runs the same loop in the same process.
+The choices hold only what the user chose. When a decision has one option, the resolver takes it without asking, and it refuses a stored choice for that decision. Entry 1352570 offers one reading for 上る, so the choices carry no `reading`.
+
+`extras` lists the answers a decision takes besides its options. `skip` is always there, `continue` only at the `duplicate` decision, and `back` at any decision once the choices hold at least one choice of the user. The sense prompt above offers `back` because the entry was chosen.
+
+`status` is one of `needs_decision`, `resolved`, `no_match`, and `skipped`, and each carries one payload: `decision`, `resolved`, `word` (the word that matched nothing), and `stage` (the kind of the decision that was skipped). Examples are `{ "status": "no_match", "word": "吉田ルート" }` and `{ "status": "skipped", "stage": "duplicate" }`. `no_match` and `skipped` are normal results with HTTP status 200 (Decided 2026-12-31). The decision `kind` is one of `entry`, `reading`, `sense`, `duplicate`, and `pitch`. A decision may also carry an optional `suggested` field that names the option the LLM picked. Only subtitle import fills it (13.2), and the CLI accepts it without asking, except for a word the LLM marked unsure, which arrives with no `suggested` value and gets the normal prompt. A front end that shows prompts may highlight the option. A front end that ignores the field behaves as before. `regenerating_note_id` carries the note under regeneration, so the duplicate check ignores it (4.6). The CLI runs the same loop in the same process.
 
 **Raw word (Decided 2026-12-23).** The `/resolve` route converts the raw `word` with `jido.field_text.field_text` (5.1) once, before it calls the resolver, because only a stored field needs the conversion. The CLI's words, typed or imported, stay in the process, go straight to the core code, and skip the conversion. The resolver and `user_input` always see clean text. `/generate` receives the resolved object that `/resolve` returned, which is already converted, so it converts nothing and uses the `meaning` inside it as it is.
 
@@ -480,25 +485,52 @@ POST /resolve
 
 **Invalid answers (Decided 2026-12-13).** An invalid answer at any prompt is asked again until the answer is valid or the user skips. No input at a prompt fails the word or the run. The driver asks again through the front end's rejection call. Choices that reach the core directly (for example from the add-on) raise an error, since a client should have validated them.
 
-A `resolved` response carries the object that goes to the generate call (illustration). It holds the values that the reference's `Card` object holds when resolve hands it to the worker pool, with the Expression on the card in place of the reference's Jisho slug, plus the entry ID and the chosen sense number:
+A `resolved` response carries the object that goes to the generate call (illustration). It holds only the values of `Resolved` (Decided 2026-12-31):
 
 ```
 "resolved": {
   "user_input": "登る",
   "entry_id": 1352570,          "reading": "のぼる",
   "meaning": "to ascend; to go up; to climb",
-  "sense_number": 1,
-  "notes": "五段動詞／自動詞",    "pitch_type": 1,
-  "pitch_svg": "<svg ...>",     "pitch_manual": false,
-  "manual_downstep": null
+  "sense_number": 1,            "manual_downstep": null
 }
 ```
 
 **Expression (Decided 2026-12-18).** `user_input` is the typed form that the lookup matched: the text as typed, or the stem when the suffix fallback stripped a する or な. It is the Expression on the card. Typing 勉強する gives 勉強, and typing 登る gives 登る. Generate uses `user_input` for the Expression field and for every step that works from the Expression.
 
-`manual_downstep` is the number entered at the pitch prompt, an int, or null when the pitch was skipped or the prompt was not asked. A payload without the key reads as null. **Decided 2026-12-13:** the card-data step holds `notes`, `pitch_type`, `pitch_svg`, and `pitch_manual` in a separate CardData object, and the API layer assembles this resolved object from the Resolved object and CardData.
+`manual_downstep` is the number entered at the pitch prompt, an int, or null when the pitch was skipped or the prompt was not asked. A payload without the key reads as null. The pitch type, the pitch SVG, Notes, and the log steps belong to a separate CardData object and are not part of the object the add-on holds (Decided 2026-12-31).
 
-The add-on holds the object between the two calls and sends it unchanged to generate, so generate receives the Expression in `user_input`. Generate returns the furigana Reading, the sentence and its translation, the audio, and the kanji block. `entry_id` identifies the chosen dictionary entry. The object holds finished values, so `/generate` checks it and does not rebuild it. The check reads the dictionary entry that `entry_id` names and confirms that the entry exists and that the sense number and the reading belong to it. The server never searches for the word again and never asks for the sense choice again (Decided 2026-12-23). Pitch is resolved before generation, as in the reference. In the CLI the object passes in memory, as in the reference.
+The add-on holds the object between the two calls and sends it unchanged to generate, so generate receives the Expression in `user_input`. `/generate` rebuilds the card data from the object with `build_card_data`, which finds the dictionary entry by `entry_id`. It raises an error for an unknown entry, for a sense number or a reading that does not belong to the entry, and for a `manual_downstep` that is outside 0 to the mora count or that is given although the pitch data has a row for the word. The route answers such an error with 422. `user_input` and `meaning` are used as sent, and so is a `manual_downstep` that passes (Decided 2026-12-31). The server never searches for the word again and never asks for the sense choice again (Decided 2026-12-23). Pitch is resolved before generation, as in the reference. In the CLI the object passes in memory, as in the reference.
+
+**Generate response (Decided 2026-12-31).** `/generate` returns the finished card (illustration, with one of the five steps shown):
+
+```
+{ "fields": { "expression": "登る",
+              "meaning": "to ascend; to go up; to climb",
+              "reading": "登[のぼ]る",
+              "sentence": "毎朝、近くの山に<span ...>登り</span>ます。",
+              "sentence_meaning": "Every morning I <span ...>climb</span> ...",
+              "pitch_accent": "<svg ...>",   "pitch_type": "1",
+              "audio": "[sound:jido-....mp3]",
+              "sentence_audio": "[sound:jido-....mp3]",
+              "notes": "<div class=\"jido-pos\" ...>...</div>..." },
+  "audio": [ { "file_name": "jido-....mp3", "base64": "..." }, ... ],
+  "steps": [ { "name": "Sentence generation", "mark": "✓", "wording": "",
+               "group": null, "summary": "" }, ... ] }
+```
+
+- `fields` holds the ten fields of the export card (5.1), keyed by the role names of the add-on config (10). Every value is a string, `pitch_type` included. The kanji block is part of the Notes field.
+- `audio` holds one object for each audio file of the card, read from the card's audio paths. A card with no audio gives an empty list.
+- `steps` holds the step records of the run log (12.3) in their log order: furigana, pitch accent, sentence generation, expression audio, sentence audio. `group` is the summary group that lists the step (12.2), or null.
+
+| What happens | Status | Response |
+|---|---|---|
+| An API error or an unusable reply (`invalid_json`, `missing_field`) | 200 | Empty sentence fields and a ✗ sentence step in the `no sentence` group. The sentence audio is not made, so its field is empty and its step has the mark –. |
+| A failed audio call | 200 | That audio field is empty, with a ✗ step in the `audio failed` group |
+| A missing span (`no_span`) | 200 | The sentence is kept, with a ✗ step in the `highlight problem` group |
+| Any other exception | 500 | No card for this word. The other words continue. |
+
+The add-on treats an empty sentence field as the sign that the sentence failed. The mark ✗ is not that sign, because a highlight problem also has it and its sentence is still written.
 
 ### 4.5 Lookup source (Decided: local JMdict-simplified)
 
@@ -1168,7 +1200,13 @@ SQLite, on the home server (Unraid, reached on the home network by its LAN addre
 
 ### 11.5 API
 
-The reference's `/data` endpoints (GET, POST, PATCH) are dropped with saved choices. The endpoints are known-word sync, a read of the recent-words window, and the add-on calls of section 10: resolve, generate (per word), the sentence action, audio from the reading, recolor, the kanji block, and the sentence check. The routes that take stored fields convert their input once, each at its own entry: the known-word sync (Expression, Meaning, Reading), `/resolve` (`word`), the sentence action (Expression, Meaning, Reading), audio from the reading (Expression, Reading), the kanji block (Expression), and the sentence check (Expression, Reading, and the tag stripping of the Sentence). Recolor takes the stored Sentence, Sentence Meaning and Pitch Type and converts none of them, because it changes only the span colors and its output goes back into the fields (Decided 2026-12-23). Attempt rows are written by the worker threads of the process that runs the pool, so no endpoint takes log writes (Decided 2026-12-23). The payloads of resolve and generate are in 4.4. **Open, lower priority (Decided 2026-11-27):** a shared secret on the endpoints. The server is reachable on the home network only, and any device there could call an endpoint that spends Anthropic and Azure money, so the secret is added once the server exists. Outside access, if it is ever set up, makes it required.
+The reference's `/data` endpoints (GET, POST, PATCH) are dropped with saved choices. Slice 6b builds three endpoints: the known-word sync at `/known-words` (path Proposed), `/resolve`, and `/generate` (per word). The remaining add-on calls of section 10 (recolor, audio from the reading, the sentence action, the kanji block, and the sentence check) are built in slice 9 with their add-on actions. The checker runs inside the server and the CLI reads the database directly, so nothing calls a recent-words route, and none is built (Decided 2026-12-31). The routes that take stored fields convert their input once, each at its own entry: the known-word sync at `/known-words` (Expression, Meaning, Reading), `/resolve` (`word`), the sentence action (Expression, Meaning, Reading), audio from the reading (Expression, Reading), the kanji block (Expression), and the sentence check (Expression, Reading, and the tag stripping of the Sentence). Recolor takes the stored Sentence, Sentence Meaning and Pitch Type and converts none of them, because it changes only the span colors and its output goes back into the fields (Decided 2026-12-23). Attempt rows are written by the worker threads of the process that runs the pool, so no endpoint takes log writes (Decided 2026-12-23). The payloads of resolve and generate are in 4.4.
+
+**Statuses (Decided 2026-12-31).** A route answers 422 for an invalid body, for choices that do not fit the word, for an unknown entry or a failed check in `/generate` (4.4), and for an empty snapshot or a bad row in the sync. A refused snapshot leaves the previous copy in place (11.2). Any other exception gives 500.
+
+**Pool and timeout (Decided 2026-12-31).** One `CardPool` lives as long as the server, so parallel `/generate` calls run at most `worker_count` words at once, and the others wait in its queue. The server sets no request timeout. The add-on's `request_timeout_seconds` includes the time a request waits in the queue (10).
+
+**Shared secret (lower priority, Decided 2026-11-27).** The server is reachable on the home network only, and any device there could call an endpoint that spends Anthropic and Azure money. A shared secret on the endpoints is added in slice 9, when the add-on can send it, and a spend limit is set in the Anthropic Console before then (Decided 2026-12-31). Outside access, if it is ever set up, makes the secret required.
 
 ### 11.6 Audio storage and cost
 
@@ -1203,7 +1241,7 @@ timezone   = "America/Los_Angeles"   # time zone for times shown in logs (11.2)
 
 `sentence_retries` has this name to keep it apart from the audio retries and the 429 retries. API keys and the Azure endpoint stay in `.env`. The add-on's note type and deck mapping stays in Anki's own add-on config (6.5), because the add-on runs inside Anki and cannot read this file. The data folder is found through the environment variable `JIDO_DATA_DIR` (11.10), and `jido.toml` lives inside it, so the file has no `data_dir` setting.
 
-**Data file names (Decided 2026-12-12).** The data files in `dictionaries/` (11.10) get stable names, `jmdict.json` and `kanjidic2.json`, and the program reads each file's version and dictDate from its header. The names apply when the data-folder and config step is built. Until then, the loaders take a path. The other data files follow the same rule (`furigana.json` and `accents.txt` inside `dictionaries/`), and the development data folder's current names (`JmdictFurigana.json` at the top level) are temporary until the data-folder and config step.
+**Data file names (Decided 2026-12-12).** The data files in `dictionaries/` (11.10) get stable names, `jmdict.json`, `kanjidic2.json`, `furigana.json` and `accents.txt`, and the program reads the version and dictDate of JMdict and KANJIDIC2 from each file's header. The names apply from slice 6b. The server reads only these names, with no fallback to the old names. The scripts and tests that read the old names change to the new names in the same branch, and Devonte renames the files on his PC once (Decided 2026-12-31).
 
 **`deck_name` (Decided 2026-12-22).** Slice 5 adds `deck_name` to `Settings` with the default `日本語：単語` (14.3). The default is the constant `DEFAULT_DECK_NAME`, written with the full-width colon U+FF1A, and the value follows the `voice` rule: a non-empty string, with a blank string such as `"  "` kept as written. The loader checks it first, because it comes first of the built settings in the block above.
 
@@ -1740,7 +1778,7 @@ Status as of Draft 28: 25 items are resolved. 3 are checked during the build (27
 6. **[Later]** Style examples and the other prompt items (6.10), revisited after slice 3. The vocabulary rule is done (6.13).
 7. **[Resolved]** Resolved in Draft 9: the cleaning rules for the old Front fields are decided (10, item 2). The parity test (14.4) confirms the field mapping. Changed in Draft 11: the cleaning runs once through Find and Replace and has no add-on code (10, item 2).
 8. **[Resolved]** Resolved in Draft 21: an "add a new sense to the existing card" action is not planned, because a second sense of a word is a second card (4.6).
-9. **[Later]** A shared secret on the endpoints, lower priority while the server is reachable on the home network only (11.5).
+9. **[Later]** A shared secret on the endpoints arrives with slice 9 (11.5).
 10. **[Later]** Self-hosted Anki sync server as an optional later route.
 11. **[Later]** Bringing the mining deck and the Animal Crossing deck into the known set later. A deck is one line in `known_word_decks`, and a new note type also needs a `note_types` entry (6.5, 10).
 12. **[Resolved]** Resolved in Draft 15: the entry prompt orders entries as common first, then entries where the typed form is the first-listed written form, then dictionary order (4.2). The suffix fallback for な and する is decided (4.2).
