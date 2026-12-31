@@ -65,7 +65,7 @@ DEFAULT_MODEL = "claude-sonnet-5-5"
 
 MAX_TOKENS_KEY = "max_tokens"
 # Design doc 11.7: the most output tokens of one sentence reply.
-DEFAULT_MAX_TOKENS = 4000
+DEFAULT_MAX_TOKENS = 2500
 # A reply needs at least one token.
 MINIMUM_MAX_TOKENS = 1
 

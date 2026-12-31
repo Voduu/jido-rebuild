@@ -55,7 +55,7 @@ API_KEY_VARIABLE = "ANTHROPIC_API_KEY"
 
 # The request, as the app sends it (design doc 6.13 and 11.7).
 MODEL = "claude-sonnet-5-5"
-MAX_TOKENS = 4000
+MAX_TOKENS = 2500
 
 # The word and the glosses of its chosen sense, joined by "; ".
 EXPRESSION = "登る"

@@ -3,8 +3,8 @@
 One function sends a built system prompt and user message to the
 Messages API once and returns the response object, which
 `reply.first_text` reads (Sonnet sends a thinking block before the
-text block, design doc 6.13). The system prompt goes in as one text
-block marked for the prompt cache, so the cache covers a run (6.8).
+text block, design doc 6.13). The system prompt goes in as one system
+block with `cache_control` (6.8).
 
 The function has no retry loop and catches no exception. The SDK
 client already retries a 429 (honoring `retry-after`), 408, 409, 5xx
@@ -20,6 +20,14 @@ from anthropic.types import Message, MessageParam, TextBlockParam
 # The SDK retries 429 and honors retry-after (6.14); default is 2.
 CLIENT_MAX_RETRIES = 5
 
+# The limit for the read, write and pool phases. The call does not
+# stream, so this is the wait for the whole reply (6.14).
+REQUEST_TIMEOUT_SECONDS = 30.0
+
+# The SDK's own default. A plain float timeout would raise it to the
+# request timeout, so it is passed separately (6.14).
+CONNECT_TIMEOUT_SECONDS = 5.0
+
 # The role of the one message the call sends.
 USER_ROLE = "user"
 
@@ -33,7 +41,13 @@ def make_client(api_key: str) -> anthropic.Anthropic:
     The key is passed in by the caller; this function reads no
     environment variable and no file.
     """
-    return anthropic.Anthropic(api_key=api_key, max_retries=CLIENT_MAX_RETRIES)
+    return anthropic.Anthropic(
+        api_key=api_key,
+        max_retries=CLIENT_MAX_RETRIES,
+        timeout=anthropic.Timeout(
+            REQUEST_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS
+        ),
+    )
 
 
 def generate_reply(
