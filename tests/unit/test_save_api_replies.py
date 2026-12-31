@@ -309,7 +309,7 @@ def test_build_request_uses_the_app_prompt() -> None:
 
 def test_request_constants() -> None:
     assert SAVE.MODEL == "claude-sonnet-5-5"
-    assert SAVE.MAX_TOKENS == 4000
+    assert SAVE.MAX_TOKENS == 2500
     assert SAVE.EXPRESSION == "登る"
     assert SAVE.MEANING == "to ascend; to go up; to climb"
 
@@ -499,7 +499,7 @@ def test_main_sends_the_request_once(
     assert "～たい (want to)" in system_prompt
     assert user_message == SAVE.build_request([])[1]
     assert model == "claude-sonnet-5-5"
-    assert max_tokens == 4000
+    assert max_tokens == 2500
 
 
 def test_main_without_key_makes_no_call(
