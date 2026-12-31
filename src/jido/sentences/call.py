@@ -20,9 +20,13 @@ from anthropic.types import Message, MessageParam, TextBlockParam
 # The SDK retries 429 and honors retry-after (6.14); default is 2.
 CLIENT_MAX_RETRIES = 5
 
-# The SDK applies a float to each network phase. The call does not
+# The limit for the read, write and pool phases. The call does not
 # stream, so this is the wait for the whole reply (6.14).
 REQUEST_TIMEOUT_SECONDS = 30.0
+
+# The SDK's own default. A plain float timeout would raise it to the
+# request timeout, so it is passed separately (6.14).
+CONNECT_TIMEOUT_SECONDS = 5.0
 
 # The role of the one message the call sends.
 USER_ROLE = "user"
@@ -40,7 +44,9 @@ def make_client(api_key: str) -> anthropic.Anthropic:
     return anthropic.Anthropic(
         api_key=api_key,
         max_retries=CLIENT_MAX_RETRIES,
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        timeout=anthropic.Timeout(
+            REQUEST_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS
+        ),
     )
 
 
