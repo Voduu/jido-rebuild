@@ -37,7 +37,7 @@ audio_retries            = 3
 audio_first_wait_seconds = 1
 
 model      = "claude-sonnet-5-5"
-max_tokens = 4000
+max_tokens = 2500
 voice      = "ja-JP-NanamiNeural"
 timezone   = "America/Los_Angeles"
 """
@@ -578,7 +578,7 @@ def test_invalid_deck_name_is_rejected(
         ("window_days", 14),
         ("worker_count", 10),
         ("model", "claude-sonnet-5-5"),
-        ("max_tokens", 4000),
+        ("max_tokens", 2500),
         ("timezone", "America/Los_Angeles"),
     ],
 )
