@@ -249,8 +249,9 @@ def test_other_exception_propagates_unchanged() -> None:
 # --- The client factory ---------------------------------------------
 
 
-def test_factory_sets_max_retries_to_five() -> None:
+def test_factory_sets_the_timeout_and_max_retries() -> None:
     client = make_client(FAKE_API_KEY)
+    assert client.timeout == 30.0
     assert client.max_retries == 5
     assert CLIENT_MAX_RETRIES == 5
 
