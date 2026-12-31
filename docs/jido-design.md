@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 28 · 2026-12-23 · Basis for the rebuild of Jido (自動)
+Draft 29 · 2026-12-31 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -8,6 +8,24 @@ Status tags used throughout:
 - **Open**: unresolved.
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes in Draft 29
+
+Dated 2026-12-31.
+
+- The add-on holds only the `Resolved` values, and `/generate` rebuilds the card data from them with `build_card_data` (4.4, 14.3).
+- The resolve example shows a real response, and the `extras` and the payloads of `no_match` and `skipped` are described (4.4).
+- The generate response is described, with a failure table and the rule that an empty sentence field means the sentence failed (4.4).
+- Slice 6b builds three routes: known-word sync, `/resolve` and `/generate`. The other add-on routes come in slice 9, and there is no recent-words route. The statuses 200, 422 and 500 are set, one `CardPool` serves all calls, and the server sets no request timeout (4.4, 11.5).
+- The shared secret arrives with slice 9, and a spend limit is set in the Anthropic Console before then (11.5, 15).
+- The stable data file names apply from slice 6b, with no fallback to the old names (11.7).
+- The container runs one uvicorn worker process as user `99:100` on port 8420, and the image is described as Proposed (11.8).
+- The server runs the migrations at start, and the backups go in the data folder (11.9, 11.10).
+- `src/jido/startup.py` loads the data files and builds `Deps` (11.10). The slice 6b done-when list is rewritten to match (14.3).
+- Slice 7 passes the `Deps` with each `submit` call, so a sync reaches generation without a restart. In slice 6b the known-word list is empty (14.3).
+- The add-on limits its open generate calls with its own setting `max_open_generate_calls` (10, 14.3).
+- Slice 9 gets notes on open generate calls, the SSML function, sentences for words with no entry, and the shared secret (14.3).
+- The finished futures that the pool keeps are an accepted gap, item 51 (15).
 
 ## Changes in Draft 28
 
@@ -1004,7 +1022,7 @@ The lookup key is the Expression on the card (4.2). The card keeps its Expressio
 
 **Calls (Decided 2026-11-27).** Two stateless calls, matching the CLI, where resolution is interactive and generation overlaps it.
 - **Resolve.** For one word the server returns the decisions needed: entry, reading, sense, duplicate, and pitch. The add-on shows each in a dialog.
-- **Generate.** When a word's choices are made, the add-on sends that word's generate call at once, with the resolved object, which carries the Expression in `user_input` (4.4). The server runs these in parallel up to `worker_count` (11.7) and returns the finished fields and the audio. **Decided 2026-11-30:** the audio travels in the response, one base64 string per file with its `jido-` file name, so no separate download endpoint exists. The add-on decodes each file and writes it into Anki's media folder after the final check, and the note receives the file name that Anki returns (section 8).
+- **Generate.** When a word's choices are made, the add-on sends that word's generate call at once, or as soon as fewer than `max_open_generate_calls` generate calls are open, with the resolved object, which carries the Expression in `user_input` (4.4). The server runs these in parallel up to `worker_count` (11.7) and returns the finished fields and the audio. **Decided 2026-11-30:** the audio travels in the response, one base64 string per file with its `jido-` file name, so no separate download endpoint exists. The add-on decodes each file and writes it into Anki's media folder after the final check, and the note receives the file name that Anki returns (section 8).
 
 The server keeps no session between the calls. The duplicate check ignores the note being regenerated (4.6). The payload shapes are in section 4.4.
 
@@ -1026,6 +1044,7 @@ The server keeps no session between the calls. The duplicate check ignores the n
 {
   "server_url": "http://<server LAN address>:<port>",
   "request_timeout_seconds": 120,
+  "max_open_generate_calls": 10,
   "known_word_decks": ["<main vocab deck>"],
   "note_types": {
     "Jido Model": {
@@ -1060,6 +1079,7 @@ The server keeps no session between the calls. The duplicate check ignores the n
 
 - `server_url` holds the server's LAN address as one string. A fixed address or hostname keeps it valid between sessions.
 - `request_timeout_seconds` is a starting value. One word takes about 7 s to generate and up to about 26 s with retries (6.14), plus audio. It is adjusted after real runs.
+- `max_open_generate_calls` is the number of generate calls the add-on keeps open at once, default 10 (**Proposed**). It counts only the calls that generate a sentence or audio: `/generate` and, in slice 9, the sentence action and the call for audio from the reading. The question dialogs (`/resolve`), the sync, recolor, the kanji block and the sentence check are not counted, so the dialogs stay quick while words generate. The add-on reads the value from its own config, because the server's `worker_count` lives in `jido.toml`, which the add-on cannot read (Decided 2026-12-31).
 - `known_word_decks` is a list. The known-word sync reads the notes of the configured note types that sit in these decks (6.5). Adding a deck later means adding a name. The info function asks for its deck each time, so this list does not limit it.
 - `note_types` maps field names in Devonte's collection to the roles the actions use. It is internal to the add-on, and the server's card model (5.1) is unaffected. Each action reads or writes only the fields named here, so the Screenshot field on `Japanese vocab` stays untouched. `Jido Model` and `Japanese vocab` have the same structure and use the same field names.
 - `deciding_card` names the card of the note that decides known status. It is a card of the note, and no field holds it. A note type with one card names that card.
@@ -1263,6 +1283,9 @@ The server runs as a Docker container on the Unraid machine, which is reached on
 - **Update.** Run `git pull` and `docker build`, then recreate the container. A later option is to have GitHub build the image and have Unraid pull it, added if the manual update becomes tedious.
 - **Data folder.** One folder on the array is mapped into the container and holds everything the user owns. The layout is in 11.10. The new folder's name differs from the existing `appdata/jido` of the current backend, which stays untouched as an archive. Devonte opens `input` and `exports` over the network share and imports the `.apkg` into Anki.
 - **Outside the folder (Proposed).** The code, the card templates, and the system prompt come from the repository and the image. UniDic is installed in the image. The API keys sit in the container's settings, which Unraid keeps on its flash drive. `.env` serves local development.
+- **Processes and memory (Decided 2026-12-31).** The server starts with one uvicorn worker process, because each process loads its own copy of the data files (about 1.25 GB at the peak) and has its own pool. The slice 8 CLI is a second process, so both together need about 2.5 GB.
+- **User and port (Decided 2026-12-31).** The container runs as user `99:100`, set through Extra Parameters (`--user 99:100`), so its files can be edited over the network share. The port is 8420.
+- **Image (Proposed, until built).** The base image is `python:3.12-slim-trixie`, with the system library `libasound2t64` for the Azure SDK. UniDic (775 MB) is downloaded inside the image before the code layers, so a code change does not download it again. The package is installed with `pip install -e .`, because `migrations/` sits outside the package. The uvicorn entry is a function with no arguments that builds the real parts, while `create_app` takes ready-made parts, so tests can pass fakes. The Dockerfile task checks that `pyproject.toml` names no README or license file that does not exist yet.
 - **Old backend.** The new server replaces the current FastAPI backend and its database. The old database file is copied somewhere safe before the old container is removed, since the new design drops the old tables.
 
 ### 11.9 Backups and migrations (Decided 2026-11-28)
@@ -1279,7 +1302,9 @@ The server runs as a Docker container on the Unraid machine, which is reached on
 
 Backing up the whole folder covers all of these.
 
-**Migrations.** Migrations are numbered SQL files in `migrations/` (`001_create_tables.sql`, `002_add_column.sql`). The version number lives in the database's own header (`PRAGMA user_version`), so no extra table exists. At startup the server reads the number, applies each newer script in order, and updates the number. Before applying a script, the server backs up the database with `sqlite3.Connection.backup`. A plain file copy of a live database is never used, because WAL mode keeps recent writes in a separate file. No migration library is used, since the schema has two tables.
+**Migrations.** Migrations are numbered SQL files in `migrations/` (`001_create_tables.sql`, `002_add_column.sql`). The version number lives in the database's own header (`PRAGMA user_version`), so no extra table exists. The server runs the migrations at start (Decided 2026-12-31): it reads the number, applies each newer script in order, and updates the number. Before applying a script, the server backs up the database with `sqlite3.Connection.backup`. A plain file copy of a live database is never used, because WAL mode keeps recent writes in a separate file. No migration library is used, since the schema has two tables.
+
+The backup goes in the data folder next to the database, one file per script, for example `jido.db.before-2.bak`. A new database leaves a small `jido.db.before-1.bak`. Appdata Backup includes these files with the rest of the folder (Decided 2026-12-31).
 
 ---
 
@@ -1329,6 +1354,8 @@ jido/
 │       │                        generation_attempts (slice 6a)
 │       ├── runlog/              records, detailed, summary, write (slice 6a)
 │       ├── pipeline.py          per-word generation and worker pool (slice 6a)
+│       ├── startup.py           loads the data files and builds Deps, reused
+│       │                        by the slice 8 CLI (slice 6b)
 │       ├── server/              app, routes, schemas (slice 6b)
 │       └── cli/                 main, session, screen, answers (slice 8)
 ├── addon/                       the Anki add-on, a thin client (10) (planned)
@@ -1365,6 +1392,7 @@ jido-data/
 ├── dictionaries/                jmdict.json, kanjidic2.json, accents.txt,
 │                                furigana.json (names: 11.7)
 ├── jido.db
+├── jido.db.before-*.bak         backups made before a migration (11.9)
 ├── audio/                       jido-*.mp3
 ├── input/                       word files placed by the user
 └── exports/                     .apkg files and import logs
@@ -1644,7 +1672,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - Ten workers inserting attempt rows at the same time finish with no "database is locked" error.
    - The deck mirror implements `DeckLookup` (`matching(expression, reading)`) over `known_words`. The db layer takes finished rows: the Expression and the Meaning as field text (5.1) and the Reading in kana. The conversion of a snapshot belongs to the sync endpoint of slice 6b. Built: `DeckMirror` in `jido.resolution.deck_mirror`, the field-text function in the core module `jido.field_text`, and a duplicate check that compares deck notes as given and no longer calls `html.unescape`.
    - `assemble_card` in `jido.cards.assembly` takes CardData, the model's two sentence strings and the two audio paths, and returns an `ExportCard`. The Resolved object is needed earlier, for the audio text and the audio file names. The `ExportCard` holds the ten fields in the order of 5.1, Pitch Type as a string, `[sound:name]` tags in Audio and Sentence Audio, the sentences recolored for the Pitch Type (6.9), and the audio paths.
-   - `generate_card(resolved, card_data, deps)` returns a `CardResult` that holds the `ExportCard`, the step outcomes and the attempt rows, and the worker pool runs `worker_count` workers and collects the results. The sentence step makes one attempt with the structural check of the reply (`parse_reply` and its problem codes) and no vocabulary checker and sits behind one function, `generate_sentence`, that the slice 7 retry loop replaces. `Deps` holds the finished system prompt: the caller passes the known-word list to `build_system_prompt`, and slice 7 adds the list to `Deps` for the checker (Decided 2026-12-23). The pipeline runs without the checker as a path used by tests and live checks, and the empty-set guard of 6.7 arrives in slice 7 with the vocabulary builder that loads the known words. An `anthropic.APIError` or a failed audio call marks that step ✗ and the card is still made, with empty sentence fields as in 6.6. Any other exception propagates through `future.result()`, and an `OSError` from `write_audio` propagates. A word with no sentence skips the sentence audio call. The front end (the slice 8 CLI or the slice 6b server) chooses the paths and calls `write_package`, and the tests drive the pool and the writers directly.
+   - `generate_card(resolved, card_data, deps)` returns a `CardResult` that holds the `ExportCard`, the step outcomes and the attempt rows, and the worker pool runs `worker_count` workers and collects the results. The sentence step makes one attempt with the structural check of the reply (`parse_reply` and its problem codes) and no vocabulary checker and sits behind one function, `generate_sentence`, that the slice 7 retry loop replaces. `Deps` holds the finished system prompt: the caller passes the known-word list to `build_system_prompt` (Decided 2026-12-23). Slice 7 passes the `Deps` with each `submit` call, so every word is built with the current known-word list read from the database, in the prompt and for the checker. In slice 6b the list is empty. A sync therefore reaches generation without a restart, and the same list gives the same prompt text, so prompt caching works (Decided 2026-12-31). The pipeline runs without the checker as a path used by tests and live checks, and the empty-set guard of 6.7 arrives in slice 7 with the vocabulary builder that loads the known words. An `anthropic.APIError` or a failed audio call marks that step ✗ and the card is still made, with empty sentence fields as in 6.6. Any other exception propagates through `future.result()`, and an `OSError` from `write_audio` propagates. A word with no sentence skips the sentence audio call. The front end (the slice 8 CLI or the slice 6b server) chooses the paths and calls `write_package`, and the tests drive the pool and the writers directly.
    - Built: `jido.pipeline`. `CardPool` is a context manager. `submit` queues one word and returns a `Future`. `results()` returns the cards in submission order and can be called repeatedly. It must be called inside the `with` block, because leaving the block cancels the words that have not started. It raises at the first failed word in submission order, without waiting for later words. Each worker runs `generate_and_record`, which opens its own database connection after the audio steps and inserts the attempt rows. The rows hold the model's text as written. The log shows the resolved word (`user_input`) for created cards, and the typed text for no-match and skipped words.
    - A run writes the summary and the detailed log in the layouts of 12.2 and 12.3. `jido.runlog` builds the text and writes it with `write_log(path, text)`, the detailed log follows the input order, and the run log has its own language-neutral step record, into which the pipeline converts each step, so `jido.runlog` imports nothing from `jido.cards` or `jido.sentences`. `PROMPT_VERSION` and one formatter of the JMdict version with its dictDate feed the header and the attempt rows.
    - A failed audio synthesis leaves the Audio field empty on a new card and logs the step as failed (8), and both are checked here.
@@ -1652,11 +1680,21 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - `worker_count`, `model`, `max_tokens`, `timezone` and `window_days` are `Settings` fields, checked as 11.7 describes.
 
    **Slice 6b.** Done when:
-   - The endpoints of 11.5 answer, and resolve and generate return the shapes in 4.4.
+   - The three routes known-word sync (`/known-words`, path Proposed), `/resolve` and `/generate` answer, and resolve and generate return the shapes of 4.4 (11.5).
    - The sync endpoint converts each row once, the Expression and the Meaning with `field_text` and the Reading with `reading_to_kana`, and passes finished rows to the db layer (10, item 3).
-   - The container (11.8) starts on Unraid with the data folder mapped to `/data` and `JIDO_DATA_DIR` set in the Dockerfile (11.10), and a request from the PC returns a response. The check confirms that `python:3.12-slim` holds the time zone data that the `timezone` setting needs, because `tzdata` is not a dependency of the package.
+   - `/generate` rebuilds the card data from the `Resolved` values with `build_card_data`. It answers 422 for an unknown entry, for a sense number or a reading that does not belong to the entry, and for a `manual_downstep` that is outside 0 to the mora count or that is given although the pitch data has a row for the word. It does not check `user_input` or `meaning` (4.4, Decided 2026-12-31).
+   - The generate route converts the step records and the audio files at the card's audio paths to the response of 4.4. `StepRecord` has no `to_dict`, so the route builds each step object.
+   - `jido.startup` loads the data files and builds `Deps` and the pool. The server starts in this order: the data folder and the settings, the three environment variables (`ANTHROPIC_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_ENDPOINT`; a missing one stops the start and names itself), the `audio/` folder, the migrations with their backup (11.9), the data files, the prompt, the client and the synthesizer, and then the port opens (Decided 2026-12-31).
+   - The server reads only the data file names of 11.7. The scripts and tests that read the old names change in the same branch, and Devonte renames the files on his PC afterward (Decided 2026-12-31).
+   - Tests (Decided 2026-12-31):
+     - The sync converts each field once (`&lt;b&gt;` is stored as `<b>`), and an empty snapshot and a bad row give 422 and keep the old rows.
+     - Resolve returns every decision kind and all four statuses, converts the raw word, and ignores the note being regenerated. Choices that do not fit give 422.
+     - Generate returns the fields, the audio and the steps, and writes the attempt row. A wrong entry, sense or reading gives 422.
+     - Twelve requests at once with a `worker_count` of 10 run at most ten at a time, reach ten, and store twelve rows.
+     - Tests for an API error that returns 200 and for the startup are not built.
+   - By hand on the PC: the server starts, 開く resolves, and 登る generates.
+   - The container (11.8) starts on Unraid with the data folder mapped to `/data` and `JIDO_DATA_DIR` set in the Dockerfile (11.10), and a request from the PC returns a response. The check confirms that the image holds the time zone data that the `timezone` setting needs, because `tzdata` is not a dependency of the package.
    - After the first scheduled Appdata Backup, the archive of the Jido container contains `jido.db` and `jido.toml` (11.9).
-   - The generate call checks the entry that `entry_id` names, the sense number and the reading of the resolved object, as in 4.4. It does not check `user_input`, `meaning` or the pitch values (Decided 2026-12-23). The API layer assembles the 4.4 resolved object from Resolved and CardData, and `CardData.from_dict` is added when something reads card data back.
 7. **Known-word sync and the validation loop.** Done when:
    - The checker test set (14.2) passes, with a test for each rule in 6.6 (blanking with ゲーム, phrase matching, auxiliary join, target forms, variants, and `checker_stems.txt`).
    - A katakana word passes as known, a word in `avoid_words.txt` is rejected, and the target word is exempt (6.5).
@@ -1678,6 +1716,7 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    - One chapter of about 100 words finishes in about 10 minutes (section 1), and the log shows the groups of 12.2.
    - The CLI does not run migrations. If it ever does, the runner first re-reads `user_version` after `BEGIN IMMEDIATE` (15, item 43).
    - The CLI checks that `ANTHROPIC_API_KEY` is set before a batch (15, item 47), and it creates the `audio/` folder before the pool starts (11.10).
+   - **Proposed:** the CLI reuses `jido.startup` to load the data files and build `Deps`.
 9. **Anki add-on, a thin client of the server (10), built in the order given in section 10:** known-word sync, recolor, audio regeneration, sentence action, info function, sentence check, and the browser button. The summary dialog is built with the recolor action. The old-note conversion uses the one-time cleanup (10, item 2) and the browser button. Done when, for each action:
    1. Known-word sync: the config loads, the menu entry runs, the server-off message appears when the server is stopped, the uploaded snapshot holds as many notes as the deck, and the check in 15, item 28 is recorded.
    2. Recolor: only the span colors change, the summary dialog lists the groups of section 10, a note edited while the dialog is open is skipped as "changed during the run" (compared by field contents), the progress window of the `CollectionOp` blocks interaction with the other Anki windows while the changes are applied (an own application-modal dialog replaces it if it does not), and the Undo result is recorded (15, item 27).
@@ -1686,6 +1725,12 @@ Every slice also passes `ruff check`, `ruff format`, and `pytest` (Appendix A). 
    5. Info function: the kanji block is added to a deck or a selection, a second run changes nothing, and an override entry takes effect on rerun.
    6. Browser button: several selected notes resolve and generate, Anki stays responsive during the network calls, and one converted old note shows its review history in Card Info (15, item 28). The backup restore test (10, item 4) is done before the conversion.
    7. Sentence check: a note whose sentence has an unknown word gets the tag, a passing note gets none, a second run removes the tag from a note that now passes, the target word, `avoid_words.txt`, and the recent-words window follow the generation rules (a recently generated batch passes while it is inside the window), the report lists the unknown words by the number of sentences affected, and a note with an empty Sentence is skipped and listed.
+
+   Notes for this slice (Decided 2026-12-31):
+   - The add-on keeps at most `max_open_generate_calls` generate calls open (add-on config, section 10), because its request timeout includes the time a request waits in the server's queue (11.5). The limit counts only the calls that generate a sentence or audio: `/generate`, the sentence action and the call for audio from the reading. The question dialogs (`/resolve`), the sync, recolor, the kanji block and the sentence check are not counted, so the dialogs stay quick while words generate. A value that differs from the server's `worker_count` only changes how long requests wait or how many words run at once; nothing breaks unless the value is so high that requests time out in the queue. At 82 words per minute (6.14), about 164 words sent at once exceed the 120 s timeout, and the late ones are listed as Failed.
+   - The route for audio from the reading needs a new function that sends SSML with `<sub alias>`, because `synthesize` sends plain text only (8).
+   - The sentence action also serves words with no dictionary entry, so it needs a sentence function that takes no entry ID. `generate_sentence` takes a `Resolved`, which has one.
+   - The shared secret is added with the add-on (11.5).
 10. **Subtitle import, then the web app.** The done-when lists are written when each is designed (15, item 29).
 
 **Why this order.** Lookup comes first, because every later step starts from a resolved word. Card data follows, since it needs the chosen entry and reading. Sentence generation needs the resolved sense and the Pitch Type for the color, so it follows card data. Audio comes before export, and export needs the card fields and the audio. The database and API come after the pieces they serve, and the validation loop needs the known words the database holds, so until then generation runs only in tests and live checks. The routes, the container and the backup check form slice 6b, which comes before the add-on. The CLI joins the pieces. The add-on calls the server's endpoints, so it comes last.
@@ -1768,7 +1813,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 28: 25 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). 8 are accepted gaps (43 to 50). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 29: 25 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). 9 are accepted gaps (43 to 51). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
@@ -1820,6 +1865,7 @@ Status as of Draft 28: 25 items are resolved. 3 are checked during the build (27
 48. **[Accepted gap]** A sentence made only of tags passes the reply reader (6.6) (Decided 2026-12-23).
 49. **[Accepted gap]** An `OSError` from `write_audio` (for example a full disk) ends the run, and the attempt row of that word is not written (11.2) (Decided 2026-12-23).
 50. **[Accepted gap]** A word entered twice with a する or な suffix is not counted as a repeat when one entry creates a card and the other is skipped (12.2). The created card logs the word without the suffix (勉強), and the skipped entry logs the typed text (勉強する), so each form counts once and no Repeats line prints. The skipped entry can come before or after the created one. Two entries of the same typed word that both find no match log the same text and are counted as a repeat. Only that summary line is affected, not the cards or the database rows. A fix would record the typed text on `WordRecord` for counting repeats, with a failing test first (Decided 2026-12-23).
+51. **[Accepted gap]** The pool keeps every finished future until the server restarts. The futures hold text and paths, not audio, and the nightly restart for Appdata Backup clears them (11.5, 11.9) (Decided 2026-12-31).
 
 ---
 
