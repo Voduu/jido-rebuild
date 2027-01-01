@@ -1,16 +1,19 @@
 """The resolver: a typed word plus the choices so far (design 4.4).
 
 resolve() runs the lookup chain and walks the decisions in their
-fixed order: entry, reading, sense, duplicate, pitch. At each
-one:
+fixed order: entry, reading, sense, duplicate, pitch. At the entry,
+reading and sense decisions:
 
 - with several options, the user's stored choice is used, or the
   decision is returned when there is none yet;
 - with one option, the resolver takes it without asking and stores
   nothing, so the choice is worked out again on the next call.
 
-The duplicate decision (design doc 4.6) appears only when an existing
-note matches the card; its answer is skip or continue.
+The other two decisions are never taken automatically.
+
+The duplicate decision (design doc 4.6) is asked whenever an existing
+note matches the card, even when only one does; its answer is skip or
+continue.
 
 The pitch decision (design doc 4.3, item 4) appears only when the
 caller passes a PitchCheck and it finds no pitch row for the chosen
