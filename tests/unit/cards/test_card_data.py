@@ -31,6 +31,7 @@ from jido.cards.card_data import (
     SKIPPED_PITCH_TYPE,
     CardData,
     CardSources,
+    InvalidCardInputError,
     build_card_data,
     check_reading,
     chosen_sense,
@@ -380,8 +381,8 @@ def test_katakana_reading_stays_katakana(sources: CardSources) -> None:
     assert card.reading_kana == "ビール"
 
 
-def test_unknown_entry_id_raises_key_error(sources: CardSources) -> None:
-    with pytest.raises(KeyError, match="9999999"):
+def test_unknown_entry_id_raises(sources: CardSources) -> None:
+    with pytest.raises(InvalidCardInputError, match="9999999"):
         build(sources, "麦酒", NOT_AN_ENTRY_ID, "ビール")
 
 
@@ -604,14 +605,14 @@ def test_out_of_range_manual_downstep_raises_pitch_type_error(
     sources: CardSources, downstep: int
 ) -> None:
     expected = pitch_type_error(downstep, 3)
-    with pytest.raises(ValueError, match=re.escape(expected)):
+    with pytest.raises(InvalidCardInputError, match=re.escape(expected)):
         beer(sources, manual=downstep)
 
 
 def test_far_out_of_range_manual_downstep_raises(
     sources: CardSources,
 ) -> None:
-    with pytest.raises(ValueError, match="mora count 3"):
+    with pytest.raises(InvalidCardInputError, match="mora count 3"):
         beer(sources, manual=100)
 
 
@@ -620,14 +621,14 @@ def test_manual_downstep_with_a_found_row_raises(
 ) -> None:
     # The manual prompt only appears when the lookup finds nothing
     # (design doc 7), so a value here means the caller went wrong.
-    with pytest.raises(ValueError, match="ごみ箱"):
+    with pytest.raises(InvalidCardInputError, match="ごみ箱"):
         build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみばこ", manual_downstep=1)
 
 
 def test_manual_downstep_with_a_direct_row_raises(
     sources: CardSources,
 ) -> None:
-    with pytest.raises(ValueError, match="manual downstep"):
+    with pytest.raises(InvalidCardInputError, match="manual downstep"):
         hiraku(sources, manual_downstep=0)
 
 
@@ -669,7 +670,7 @@ def test_resolved_manual_downstep_with_a_row_raises(
     sources: CardSources,
 ) -> None:
     with_value = resolved("ゴミ箱", GOMIBAKO_ID, "ごみばこ", manual_downstep=0)
-    with pytest.raises(ValueError, match="manual downstep"):
+    with pytest.raises(InvalidCardInputError, match="manual downstep"):
         build_card_data(with_value, sources, CAP)
 
 
@@ -679,7 +680,9 @@ def test_resolved_manual_downstep_out_of_range_raises(
     # A Resolved from the add-on is only type-checked, so the mora
     # count is checked here.
     too_high = resolved("麦酒", BEER_ID, "ビール", manual_downstep=4)
-    with pytest.raises(ValueError, match=re.escape(pitch_type_error(4, 3))):
+    with pytest.raises(
+        InvalidCardInputError, match=re.escape(pitch_type_error(4, 3))
+    ):
         build_card_data(too_high, sources, CAP)
 
 
@@ -1052,14 +1055,14 @@ def test_chosen_sense_skipping_numbers() -> None:
 
 
 def test_chosen_sense_unknown_number_raises() -> None:
-    with pytest.raises(ValueError, match="no sense numbered 4"):
+    with pytest.raises(InvalidCardInputError, match="no sense numbered 4"):
         chosen_sense(SENSES, 4)
 
 
 def test_build_with_an_unknown_sense_number_raises(
     sources: CardSources,
 ) -> None:
-    with pytest.raises(ValueError, match="no sense"):
+    with pytest.raises(InvalidCardInputError, match="no sense"):
         build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみばこ", sense_number=2)
 
 
@@ -1077,62 +1080,62 @@ def test_second_reading_of_the_entry_is_accepted(
 
 
 def test_reading_outside_the_entry_raises(sources: CardSources) -> None:
-    with pytest.raises(ValueError, match="no reading 'べんきょ'"):
+    with pytest.raises(InvalidCardInputError, match="no reading 'べんきょ'"):
         build(sources, "ゴミ箱", GOMIBAKO_ID, "べんきょ")
 
 
 def test_reading_error_names_the_entry_id(sources: CardSources) -> None:
-    with pytest.raises(ValueError, match="entry 1005010 "):
+    with pytest.raises(InvalidCardInputError, match="entry 1005010 "):
         build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみ")
 
 
 def test_reading_error_lists_the_entry_readings(
     sources: CardSources,
 ) -> None:
-    with pytest.raises(ValueError) as caught:
+    with pytest.raises(InvalidCardInputError) as caught:
         build(sources, "麦酒", BEER_ID, "びいる")
     assert "['ばくしゅ', 'ビール']" in str(caught.value)
 
 
 def test_reading_in_the_other_script_raises(sources: CardSources) -> None:
     # The check is exact: ゴミバコ is not the entry's ごみばこ.
-    with pytest.raises(ValueError, match="no reading 'ゴミバコ'"):
+    with pytest.raises(InvalidCardInputError, match="no reading 'ゴミバコ'"):
         build(sources, "ゴミ箱", GOMIBAKO_ID, "ゴミバコ")
 
 
 def test_hiragana_spelling_of_a_katakana_reading_raises(
     sources: CardSources,
 ) -> None:
-    with pytest.raises(ValueError, match="no reading 'びーる'"):
+    with pytest.raises(InvalidCardInputError, match="no reading 'びーる'"):
         build(sources, "麦酒", BEER_ID, "びーる")
 
 
 def test_empty_reading_raises(sources: CardSources) -> None:
-    with pytest.raises(ValueError, match="no reading ''"):
+    with pytest.raises(InvalidCardInputError, match="no reading ''"):
         build(sources, "ゴミ箱", GOMIBAKO_ID, "")
 
 
 def test_reading_of_another_entry_raises(sources: CardSources) -> None:
     # ひらく is 開く's reading, not ゴミ箱's.
-    with pytest.raises(ValueError, match="no reading 'ひらく'"):
+    with pytest.raises(InvalidCardInputError, match="no reading 'ひらく'"):
         build(sources, "ゴミ箱", GOMIBAKO_ID, "ひらく")
 
 
 def test_reading_with_extra_space_raises(sources: CardSources) -> None:
-    with pytest.raises(ValueError, match="no reading"):
+    with pytest.raises(InvalidCardInputError, match="no reading"):
         build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみばこ ")
 
 
 def test_reading_is_checked_before_the_senses(sources: CardSources) -> None:
     # Both are wrong; the reading error comes first.
-    with pytest.raises(ValueError, match="no reading"):
+    with pytest.raises(InvalidCardInputError, match="no reading"):
         build(sources, "ゴミ箱", GOMIBAKO_ID, "ごみ", sense_number=2)
 
 
-def test_unknown_entry_raises_key_error_before_the_reading_check(
+def test_unknown_entry_is_refused_before_the_reading_check(
     sources: CardSources,
 ) -> None:
-    with pytest.raises(KeyError):
+    with pytest.raises(InvalidCardInputError, match="no JMdict entry"):
         build(sources, "ゴミ箱", NOT_AN_ENTRY_ID, "べんきょ")
 
 
@@ -1141,7 +1144,7 @@ def test_wrong_reading_from_a_dict_raises(sources: CardSources) -> None:
     # accepts, since it checks types only.
     data = resolved("勉強", GOMIBAKO_ID, "ごみばこ").to_dict()
     data["reading"] = "べんきょ"
-    with pytest.raises(ValueError, match="no reading 'べんきょ'"):
+    with pytest.raises(InvalidCardInputError, match="no reading 'べんきょ'"):
         build_card_data(Resolved.from_dict(data), sources, CAP)
 
 
