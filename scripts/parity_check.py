@@ -64,7 +64,8 @@ from jido.settings import (
 # Files
 # ---------------------------------------------------------------------
 
-DICTIONARY_FILE_NAME = "jmdict-eng-3.6.2.json"
+DICTIONARIES_FOLDER_NAME = "dictionaries"
+DICTIONARY_FILE_NAME = "jmdict.json"
 REPORT_FILE_NAME = "parity_report.txt"
 
 # An Anki plain-text export starts with header lines like this one.
@@ -965,7 +966,10 @@ def prepare_run(
     export_path = arguments.export or find_export_file(folder)
     notes = parse_export(read_export(export_path))
     check_layout(notes)
-    dictionary_path = arguments.dictionary or folder / DICTIONARY_FILE_NAME
+    dictionary_path = (
+        arguments.dictionary
+        or folder / DICTIONARIES_FOLDER_NAME / DICTIONARY_FILE_NAME
+    )
     if not dictionary_path.is_file():
         message = f"the dictionary file {dictionary_path} does not exist"
         raise SetupError(message)

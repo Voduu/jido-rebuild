@@ -58,12 +58,13 @@ SENTENCE_CLIP = AUDIO_FIXTURE_FOLDER / "sentence_clip.mp3"
 
 DEFAULT_OUTPUT = Path("data") / "exports" / "jido-sample.apkg"
 
-# The data files in the data folder, under the names the card-data
-# goldens and the scripts use.
-JMDICT_FILE_NAME = "jmdict-eng-3.6.2.json"
-FURIGANA_FILE_NAME = "JmdictFurigana.json"
+# The data files in dictionaries/ of the data folder, under the names
+# the card-data goldens and the scripts use.
+DICTIONARIES_FOLDER_NAME = "dictionaries"
+JMDICT_FILE_NAME = "jmdict.json"
+FURIGANA_FILE_NAME = "furigana.json"
 ACCENTS_FILE_NAME = "accents.txt"
-KANJIDIC_FILE_NAME = "kanjidic2-en-3.6.2.json"
+KANJIDIC_FILE_NAME = "kanjidic2.json"
 
 # The sample card (design doc 14.3, slice 5).
 WORD = "登る"
@@ -135,13 +136,14 @@ class EmptyDeck:
 
 def load_sources(data_dir: Path) -> CardSources:
     """Load the four data files from the data folder."""
-    dictionary = load_jmdict(data_dir / JMDICT_FILE_NAME)
+    folder = data_dir / DICTIONARIES_FOLDER_NAME
+    dictionary = load_jmdict(folder / JMDICT_FILE_NAME)
     return CardSources(
         dictionary=dictionary,
         lookup_indexes=build_indexes(dictionary),
-        furigana=load_furigana(data_dir / FURIGANA_FILE_NAME),
-        pitch=load_pitch(data_dir / ACCENTS_FILE_NAME),
-        kanjidic=load_kanjidic(data_dir / KANJIDIC_FILE_NAME),
+        furigana=load_furigana(folder / FURIGANA_FILE_NAME),
+        pitch=load_pitch(folder / ACCENTS_FILE_NAME),
+        kanjidic=load_kanjidic(folder / KANJIDIC_FILE_NAME),
         overrides=MappingProxyType({}),
     )
 

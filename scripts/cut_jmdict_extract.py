@@ -16,7 +16,7 @@ constants below, run the script, and update the notice file.
 
 Usage:
     python scripts/cut_jmdict_extract.py \
-        "${JIDO_DATA_DIR:-./data}/jmdict-eng-3.6.2.json"
+        "${JIDO_DATA_DIR:-./data}/dictionaries/jmdict.json"
     python scripts/cut_jmdict_extract.py FULL_FILE OUTPUT_FILE
 """
 

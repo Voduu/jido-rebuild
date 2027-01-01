@@ -1016,7 +1016,8 @@ def test_main_finds_the_export_in_the_data_folder(
 ) -> None:
     # With no arguments, both files come from the data folder.
     write_export(tmp_path)
-    default_dictionary = tmp_path / "jmdict-eng-3.6.2.json"
+    default_dictionary = tmp_path / "dictionaries" / "jmdict.json"
+    default_dictionary.parent.mkdir()
     default_dictionary.write_bytes(dictionary_path.read_bytes())
     monkeypatch.setenv("JIDO_DATA_DIR", str(tmp_path))
 
@@ -1414,7 +1415,7 @@ def test_main_with_missing_dictionary_file(
     # No arguments: the dictionary is looked for in the data folder.
     write_export(tmp_path)
     error = run_main_expecting_error([], tmp_path, monkeypatch, capsys)
-    assert "jmdict-eng-3.6.2.json" in error
+    assert str(tmp_path / "dictionaries" / "jmdict.json") in error
     assert not (tmp_path / "parity_report.txt").exists()
 
 
@@ -1506,7 +1507,7 @@ def test_main_finds_the_export_beside_an_unreadable_file(
         error = run_main_expecting_error([], tmp_path, monkeypatch, capsys)
     finally:
         unreadable.chmod(0o600)
-    assert "jmdict-eng-3.6.2.json" in error
+    assert str(tmp_path / "dictionaries" / "jmdict.json") in error
 
 
 def test_main_with_format_error_while_checking(
