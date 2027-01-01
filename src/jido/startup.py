@@ -67,7 +67,7 @@ NO_KNOWN_WORDS: tuple[str, ...] = ()
 
 
 class StartupError(Exception):
-    """The program cannot start: a variable or a file is missing."""
+    """A variable or a file that startup needs is missing or empty."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,10 +94,11 @@ def start(environ: Mapping[str, str] | None = None) -> AppParts:
 
     `environ` stands in for os.environ; None reads the real
     environment. Raises StartupError for a missing environment
-    variable, data file or grammar file, and SettingsError for a
-    problem with the data folder or jido.toml. Every other error,
-    such as a data file with the wrong shape or a failed migration,
-    propagates from the code that raised it.
+    variable, data file or grammar file and for a grammar file with no
+    points, and SettingsError for a problem with the data folder or
+    jido.toml. Every other error, such as a data file with the wrong
+    shape or a failed migration, propagates from the code that raised
+    it.
     """
     if environ is None:
         environ = os.environ
@@ -194,11 +195,14 @@ def load_sources(data_dir: Path) -> CardSources:
 def load_prompt(data_dir: Path) -> str:
     """Return the system prompt with the grammar and no known words.
 
-    Raises StartupError when known_grammar.txt is missing.
+    Raises StartupError when known_grammar.txt is missing, or when it
+    holds no grammar points: the model would then get a closed
+    grammar list with nothing in it.
     """
-    grammar_points = load_required(
-        load_known_grammar, data_dir / GRAMMAR_FILE_NAME
-    )
+    grammar_path = data_dir / GRAMMAR_FILE_NAME
+    grammar_points = load_required(load_known_grammar, grammar_path)
+    if not grammar_points:
+        raise StartupError(f"the file {grammar_path} has no grammar points")
     return build_system_prompt(grammar_points, NO_KNOWN_WORDS)
 
 
