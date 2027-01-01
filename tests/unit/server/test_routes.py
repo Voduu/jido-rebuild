@@ -1,28 +1,42 @@
 """Tests for the server's routes (design doc 11.5, 14.3 slice 6b)."""
 
+import base64
+import json
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from threading import Event, Lock
 from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
+from support.fake_anthropic import FakeClient, Handler
+from support.fake_speech import CLIP, SameResultSynthesizer, success
 
+from jido.audio.names import expression_audio_name, sentence_audio_name
 from jido.cards.card_data import CardSources
+from jido.cards.furigana import FuriganaIndex, FuriganaSegment
+from jido.cards.kanji import Kanjidic
 from jido.cards.pitch import PitchIndex
+from jido.cards.pitch_diagram import pitch_svg
 from jido.db.connection import open_connection
 from jido.db.known_words import KnownWordRow, replace_known_words
 from jido.db.migrate import apply_migrations
 from jido.lookup.index import LookupIndexes
 from jido.lookup.jmdict import Dictionary
-from jido.pipeline import CardPool
+from jido.pipeline import CardPool, Deps
 from jido.server.app import create_app
 from jido.settings import Settings
 from jido.startup import AppParts
 
 # This file is tests/unit/server/, three folders below the root.
-MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "migrations"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+MIGRATIONS_DIR = PROJECT_ROOT / "migrations"
+REPLY_PATH = (
+    PROJECT_ROOT / "tests" / "fixtures" / "sentences" / "reply_ok.json"
+)
 
 OLD_SYNC = 1_766_500_000
 NEW_SYNC = 1_766_600_000
@@ -58,6 +72,43 @@ NOBORU_ROW = KnownWordRow(
 # reading, which the resolver takes without asking.
 NOBORU_CHOICES = {"entry_id": NOBORU_ID, "sense": 1}
 
+# The made-up furigana and kanji data, for the word of generate.
+FURIGANA = FuriganaIndex(
+    rows_by_text={
+        "登る": {
+            "のぼる": (
+                FuriganaSegment("登", "のぼ"),
+                FuriganaSegment("る", None),
+            )
+        }
+    },
+    row_count=1,
+    duplicate_keys=(),
+)
+KANJIDIC = Kanjidic(
+    meanings_by_character={"登": ("ascend", "climb up")},
+    version="test",
+    dict_date=None,
+    character_count=1,
+)
+
+# What /resolve returns for 登る with a downstep entered by hand.
+RESOLVED = {
+    "user_input": "登る",
+    "entry_id": NOBORU_ID,
+    "reading": "のぼる",
+    "meaning": NOBORU_SENSE_1,
+    "sense_number": 1,
+    "manual_downstep": 0,
+}
+
+WORKER_COUNT = 10
+REQUEST_COUNT = 12
+# How long a fake call waits for the tenth call to start.
+FULL_POOL_TIMEOUT_SECONDS = 2.0
+# How long it then waits for an eleventh, which must not start.
+EXTRA_CALL_WAIT_SECONDS = 0.2
+
 
 @pytest.fixture
 def database_path(tmp_path: Path) -> Path:
@@ -77,37 +128,79 @@ def noboru_in_deck(database_path: Path) -> None:
 
 
 @pytest.fixture
-def client(
-    tmp_path: Path,
-    database_path: Path,
-    jmdict_extract: Dictionary,
-    jmdict_extract_indexes: LookupIndexes,
-) -> Iterator[TestClient]:
-    # The sync uses only the clock and the database path, and resolve
-    # the dictionary, the pitch data and the database path. The pool
-    # is a real one, which starts no thread until a word is submitted.
-    placeholder = cast(Any, None)
-    sources = CardSources(
+def sources(
+    jmdict_extract: Dictionary, jmdict_extract_indexes: LookupIndexes
+) -> CardSources:
+    return CardSources(
         dictionary=jmdict_extract,
         lookup_indexes=jmdict_extract_indexes,
-        furigana=placeholder,
+        furigana=FURIGANA,
         pitch=PITCH,
-        kanjidic=placeholder,
-        overrides=placeholder,
+        kanjidic=KANJIDIC,
+        overrides={},
     )
-    deps = cast(Any, SimpleNamespace(clock=lambda: NEW_SYNC))
-    parts = AppParts(
+
+
+def make_parts(
+    database_path: Path, sources: CardSources, deps: Deps, worker_count: int
+) -> AppParts:
+    # The pool is a real one. It starts no thread until a word is
+    # submitted.
+    return AppParts(
         settings=Settings(),
-        data_dir=tmp_path,
-        audio_dir=tmp_path,
+        data_dir=database_path.parent,
+        audio_dir=database_path.parent,
         database_path=database_path,
         sources=sources,
         deps=deps,
-        pool=CardPool(deps, database_path, worker_count=1),
+        pool=CardPool(deps, database_path, worker_count),
     )
+
+
+@pytest.fixture
+def client(database_path: Path, sources: CardSources) -> Iterator[TestClient]:
+    # The sync uses only the clock of deps, and resolve none of it.
+    deps = cast(Any, SimpleNamespace(clock=lambda: NEW_SYNC))
+    parts = make_parts(database_path, sources, deps, worker_count=1)
     # The with block runs the lifespan, as the server does.
     with TestClient(create_app(parts)) as test_client:
         yield test_client
+
+
+def generating_client(
+    database_path: Path, sources: CardSources, handler: Handler
+) -> TestClient:
+    # The model answers through the handler, and every synthesis
+    # returns CLIP. The caller enters the client, which runs the
+    # lifespan.
+    deps = Deps(
+        client=cast(Any, FakeClient(handler)),
+        model="claude-sonnet-5-5",
+        max_tokens=2500,
+        system_prompt="You write one sentence.",
+        prompt_version="v5",
+        jmdict_version="3.6.2 (2026-11-23)",
+        clock=lambda: NEW_SYNC,
+        audio_dir=database_path.parent,
+        audio_retries=0,
+        audio_first_wait_seconds=0.0,
+        synthesizer=cast(Any, SameResultSynthesizer(success())),
+    )
+    parts = make_parts(database_path, sources, deps, WORKER_COUNT)
+    return TestClient(create_app(parts))
+
+
+def saved_reply(user_message: str) -> str:
+    # The text block of the saved reply, whose sentence is for 登る.
+    content = json.loads(REPLY_PATH.read_text(encoding="utf-8"))["content"]
+    (text,) = [block["text"] for block in content if block["type"] == "text"]
+    return text
+
+
+def attempt_words(database_path: Path) -> list[str]:
+    with closing(open_connection(database_path)) as connection:
+        rows = connection.execute("SELECT word FROM generation_attempts")
+        return [word for (word,) in rows]
 
 
 def stored_rows(database_path: Path) -> list[tuple[object, ...]]:
@@ -357,3 +450,129 @@ def test_choices_that_do_not_fit_are_refused(
 
     assert response.status_code == 422
     assert message in response.json()["detail"]
+
+
+def test_generate_returns_the_card_and_stores_the_attempt(
+    database_path: Path, sources: CardSources
+) -> None:
+    with generating_client(database_path, sources, saved_reply) as client:
+        response = client.post("/generate", json=RESOLVED)
+
+    assert response.status_code == 200
+    card = response.json()
+    assert list(card) == ["fields", "audio", "steps"]
+
+    expression_file = expression_audio_name("登る", "のぼる")
+    sentence_file = sentence_audio_name(
+        "天気がいいから、明日、友達と山に登ります。"
+    )
+    # The downstep 0 gives Pitch Type 1, whose color is green.
+    span = '<span style="color: rgb(141, 211, 111);"><b>'
+    assert card["fields"] == {
+        "expression": "登る",
+        "meaning": NOBORU_SENSE_1,
+        "reading": "登[のぼ]る",
+        "sentence": "天気がいいから、明日、友達と山に"
+        f"{span}登ります</b></span>。",
+        "sentence_meaning": "Since the weather is nice, I'm going to "
+        f"{span}climb</b></span> the mountain with my friend tomorrow.",
+        "pitch_accent": pitch_svg("のぼる", 0),
+        "pitch_type": "1",
+        "audio": f"[sound:{expression_file}]",
+        "sentence_audio": f"[sound:{sentence_file}]",
+        "notes": '<div class="jido-pos" style="margin-bottom:0.6em">'
+        "五段動詞／自動詞</div>"
+        '<div class="jido-kanji" style="margin-bottom:0.6em">'
+        "<b>登</b>: ascend, climb up</div>",
+    }
+
+    names = [entry["file_name"] for entry in card["audio"]]
+    assert names == [expression_file, sentence_file]
+    clips = [base64.b64decode(entry["base64"]) for entry in card["audio"]]
+    assert clips == [CLIP, CLIP]
+
+    done = {"mark": "✓", "wording": "", "group": None, "summary": ""}
+    assert card["steps"] == [
+        {"name": "Furigana"} | done,
+        {
+            "name": "Pitch accent",
+            "mark": "✎",
+            "wording": "entered manually",
+            "group": "needed input",
+            "summary": "pitch accent entered manually",
+        },
+        {"name": "Sentence generation"} | done,
+        {"name": "Expression audio"} | done,
+        {"name": "Sentence audio"} | done,
+    ]
+    assert attempt_words(database_path) == ["登る"]
+
+
+@pytest.mark.parametrize(
+    ("wrong", "message"),
+    [
+        pytest.param({"entry_id": 1}, "no JMdict entry with id 1", id="entry"),
+        pytest.param({"sense_number": 99}, "no sense numbered 99", id="sense"),
+        pytest.param(
+            {"reading": "あがる"}, "no reading 'あがる'", id="reading"
+        ),
+    ],
+)
+def test_generate_refuses_a_word_that_does_not_fit_the_entry(
+    database_path: Path,
+    sources: CardSources,
+    wrong: dict[str, object],
+    message: str,
+) -> None:
+    with generating_client(database_path, sources, saved_reply) as client:
+        response = client.post("/generate", json=RESOLVED | wrong)
+
+    assert response.status_code == 422
+    assert message in response.json()["detail"]
+
+
+def test_twelve_generate_requests_run_ten_at_a_time(
+    database_path: Path, sources: CardSources
+) -> None:
+    lock = Lock()
+    running = 0
+    peak = 0
+    pool_is_full = Event()
+    extra_call_started = Event()
+
+    def handler(user_message: str) -> str:
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+            if running == WORKER_COUNT:
+                pool_is_full.set()
+            if running > WORKER_COUNT:
+                extra_call_started.set()
+        pool_is_full.wait(FULL_POOL_TIMEOUT_SECONDS)
+        # Ten calls stay open here, so an eleventh would be counted.
+        extra_call_started.wait(EXTRA_CALL_WAIT_SECONDS)
+        with lock:
+            running -= 1
+        return saved_reply(user_message)
+
+    # The route does not check user_input, so each request gets a word
+    # of its own and its row can be told apart.
+    words = [f"登る{number}" for number in range(REQUEST_COUNT)]
+    with (
+        generating_client(database_path, sources, handler) as client,
+        ThreadPoolExecutor(max_workers=REQUEST_COUNT) as senders,
+    ):
+        responses = list(
+            senders.map(
+                lambda word: client.post(
+                    "/generate", json=RESOLVED | {"user_input": word}
+                ),
+                words,
+            )
+        )
+
+    statuses = [response.status_code for response in responses]
+    assert statuses == [200] * REQUEST_COUNT
+    assert peak == WORKER_COUNT
+    assert sorted(attempt_words(database_path)) == sorted(words)

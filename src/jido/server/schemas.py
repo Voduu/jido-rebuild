@@ -45,3 +45,53 @@ class ResolveRequest(BaseModel):
     word: str
     choices: JsonObject
     regenerating_note_id: int | None = None
+
+
+class GenerateRequest(BaseModel):
+    """The resolved object that /resolve returned (4.4).
+
+    The names are those of jido.resolution.decisions.Resolved. Every
+    value is used as sent; build_card_data checks the ones that must
+    fit the dictionary and the pitch data.
+    """
+
+    user_input: str
+    entry_id: int
+    reading: str
+    meaning: str
+    sense_number: int
+    manual_downstep: int | None = None
+
+
+class AudioFile(BaseModel):
+    """One audio file of a card, with its bytes as base64 text."""
+
+    file_name: str
+    base64: str
+
+
+class CardStep(BaseModel):
+    """One step of a card, as the run log records it (12.3).
+
+    `group` is the name of the summary group that lists the step
+    (design doc 12.2), or None.
+    """
+
+    name: str
+    mark: str
+    wording: str
+    group: str | None
+    summary: str
+
+
+class GenerateResponse(BaseModel):
+    """A finished card (4.4).
+
+    `fields` holds the ten fields under the role names of the add-on
+    config, `audio` the card's audio files, and `steps` the steps in
+    log order.
+    """
+
+    fields: dict[str, str]
+    audio: list[AudioFile]
+    steps: list[CardStep]
