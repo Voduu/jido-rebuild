@@ -9,10 +9,9 @@ Run this after every JMdict or JmdictFurigana refresh (design doc
 The module is marked `full_dictionary`, so a plain `pytest` leaves it
 out (the marker is excluded in pyproject.toml's addopts).
 
-The files are $JIDO_DATA_DIR/jmdict-eng-3.6.2.json,
-$JIDO_DATA_DIR/JmdictFurigana.json and $JIDO_DATA_DIR/accents.txt,
-with the data folder at the repository root as the default, whatever
-folder pytest runs from.
+The files are jmdict.json, furigana.json and accents.txt in
+$JIDO_DATA_DIR/dictionaries/, with the data folder at the repository
+root as the default, whatever folder pytest runs from.
 They are never committed; when one is missing, the fixture that
 loads it skips the tests that use it.
 """
@@ -47,8 +46,9 @@ DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
 # This file is tests/integration/, two folders below the root.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
-DICTIONARY_FILE_NAME = "jmdict-eng-3.6.2.json"
-FURIGANA_FILE_NAME = "JmdictFurigana.json"
+DICTIONARIES_FOLDER_NAME = "dictionaries"
+DICTIONARY_FILE_NAME = "jmdict.json"
+FURIGANA_FILE_NAME = "furigana.json"
 ACCENTS_FILE_NAME = "accents.txt"
 ACCENTS_ENCODING = "utf-8-sig"
 
@@ -72,15 +72,15 @@ def data_dir() -> Path:
 
 
 def dictionary_path() -> Path:
-    return data_dir() / DICTIONARY_FILE_NAME
+    return data_dir() / DICTIONARIES_FOLDER_NAME / DICTIONARY_FILE_NAME
 
 
 def furigana_path() -> Path:
-    return data_dir() / FURIGANA_FILE_NAME
+    return data_dir() / DICTIONARIES_FOLDER_NAME / FURIGANA_FILE_NAME
 
 
 def accents_path() -> Path:
-    return data_dir() / ACCENTS_FILE_NAME
+    return data_dir() / DICTIONARIES_FOLDER_NAME / ACCENTS_FILE_NAME
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +91,7 @@ def full_dictionary() -> Dictionary:
     if not path.is_file():
         pytest.skip(
             f"the full JMdict file is not at {path} "
-            f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
+            f"(set {DATA_DIR_VARIABLE} to the folder that holds dictionaries/)"
         )
     return load_jmdict(path)
 
@@ -103,7 +103,7 @@ def full_furigana() -> FuriganaIndex:
     if not path.is_file():
         pytest.skip(
             f"the JmdictFurigana file is not at {path} "
-            f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
+            f"(set {DATA_DIR_VARIABLE} to the folder that holds dictionaries/)"
         )
     return load_furigana(path)
 
@@ -120,7 +120,7 @@ def full_pitch() -> PitchIndex:
     if not path.is_file():
         pytest.skip(
             f"Kanjium's accents.txt is not at {path} "
-            f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
+            f"(set {DATA_DIR_VARIABLE} to the folder that holds dictionaries/)"
         )
     return load_pitch(path)
 
