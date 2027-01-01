@@ -67,6 +67,7 @@ CORE_PACKAGES = (
 # both the shared and the language-specific side.
 WIRING_MODULES = (
     "jido.pipeline",
+    "jido.startup",
     "jido.server",
     "jido.cli",
 )
@@ -82,7 +83,6 @@ OTHER_MODULES = (
 # test_every_top_level_name_is_classified fails until the name is
 # removed from this list; the package is scanned either way.
 NOT_YET_BUILT = (
-    "jido.server",  # slice 6
     "jido.cli",  # slice 8
 )
 

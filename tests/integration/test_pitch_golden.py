@@ -3,8 +3,8 @@
 The entries and the spelling owner counts come from the pinned JMdict
 extract, which keeps every entry with the spellings these cases need
 (scripts/cut_jmdict_extract.py). The pitch rows come from
-$JIDO_DATA_DIR/accents.txt, with the data folder at the repository
-root as the default, whatever folder pytest runs from.
+$JIDO_DATA_DIR/dictionaries/accents.txt, with the data folder at the
+repository root as the default, whatever folder pytest runs from.
 The file is never committed, so these tests are skipped when it is
 missing (as in CI).
 """
@@ -22,6 +22,7 @@ DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
 # This file is tests/integration/, two folders below the root.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
+DICTIONARIES_FOLDER_NAME = "dictionaries"
 ACCENTS_FILE_NAME = "accents.txt"
 
 GOMIBAKO_ID = "1005010"
@@ -38,11 +39,11 @@ HANE_ID = "1171680"
 @pytest.fixture(scope="module")
 def real_pitch() -> PitchIndex:
     data_dir = Path(os.environ.get(DATA_DIR_VARIABLE, DEFAULT_DATA_DIR))
-    path = data_dir / ACCENTS_FILE_NAME
+    path = data_dir / DICTIONARIES_FOLDER_NAME / ACCENTS_FILE_NAME
     if not path.is_file():
         pytest.skip(
             f"Kanjium's accents.txt is not at {path} "
-            f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
+            f"(set {DATA_DIR_VARIABLE} to the folder that holds dictionaries/)"
         )
     return load_pitch(path)
 

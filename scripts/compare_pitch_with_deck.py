@@ -26,7 +26,7 @@ Usage:
     python scripts/compare_pitch_with_deck.py EXPORT ACCENTS [OLD_PITCH]
         [--dictionary JMDICT_FILE]
 
-The dictionary defaults to jmdict-eng-3.6.2.json in the data folder
+The dictionary defaults to dictionaries/jmdict.json in the data folder
 ($JIDO_DATA_DIR, with ./data as the development default).
 """
 
@@ -40,6 +40,7 @@ from pathlib import Path
 from types import ModuleType
 
 from parity_check import (
+    DICTIONARIES_FOLDER_NAME,
     DICTIONARY_FILE_NAME,
     EXPRESSION,
     READING,
@@ -446,7 +447,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the comparison and print the report."""
     arguments = parse_arguments(argv)
     dictionary_path = (
-        arguments.dictionary or resolve_data_dir() / DICTIONARY_FILE_NAME
+        arguments.dictionary
+        or resolve_data_dir() / DICTIONARIES_FOLDER_NAME / DICTIONARY_FILE_NAME
     )
     try:
         notes = parse_export(read_export(arguments.export))

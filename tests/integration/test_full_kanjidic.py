@@ -10,7 +10,7 @@ out (the marker is excluded in pyproject.toml's addopts). The counts
 are printed (run with -s to see them) next to the design's figures
 and are not pinned, so a refresh does not fail the run.
 
-The file is $JIDO_DATA_DIR/kanjidic2-en-3.6.2.json, with the data
+The file is $JIDO_DATA_DIR/dictionaries/kanjidic2.json, with the data
 folder at the repository root as the default, whatever folder pytest
 runs from. It is never committed; when it is missing, the fixture
 skips the tests.
@@ -34,7 +34,8 @@ DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
 # This file is tests/integration/, two folders below the root.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
-KANJIDIC_FILE_NAME = "kanjidic2-en-3.6.2.json"
+DICTIONARIES_FOLDER_NAME = "dictionaries"
+KANJIDIC_FILE_NAME = "kanjidic2.json"
 
 # Design doc 9's figures: 10,384 characters with English meanings,
 # 2,136 jōyō kanji, and 158 of them with a line longer than 35
@@ -55,11 +56,11 @@ def coverage() -> KanjidicCoverage:
     # The skip lives here, not at import: a plain pytest deselects
     # the module by its marker and never reaches this fixture.
     data_dir = Path(os.environ.get(DATA_DIR_VARIABLE, DEFAULT_DATA_DIR))
-    path = data_dir / KANJIDIC_FILE_NAME
+    path = data_dir / DICTIONARIES_FOLDER_NAME / KANJIDIC_FILE_NAME
     if not path.is_file():
         pytest.skip(
             f"the KANJIDIC2 file is not at {path} "
-            f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
+            f"(set {DATA_DIR_VARIABLE} to the folder that holds dictionaries/)"
         )
     return measure_kanjidic(
         load_kanjidic(path),

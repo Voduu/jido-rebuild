@@ -51,6 +51,16 @@ from .pitch_diagram import pitch_svg, pitch_type, split_morae
 # ---------------------------------------------------------------------
 
 
+class InvalidCardInputError(ValueError):
+    """A resolved word does not fit the dictionary or the pitch data.
+
+    build_card_data raises it for the values of a Resolved that a
+    client can get wrong: the entry id, the reading, the sense number
+    and the manual downstep. The generate route answers it with 422,
+    so no other failure may use this class (design doc 4.4).
+    """
+
+
 @dataclass(frozen=True, slots=True)
 class CardSources:
     """The loaded data sets the card-data steps read.
@@ -162,14 +172,15 @@ def build_card_data(
     A Resolved from the add-on (Resolved.from_dict) has only its
     types checked, so this is where a wrong reading is caught.
 
-    Raises KeyError when the entry id is not in the dictionary, and
-    ValueError when the reading is not one of the entry's kana
-    texts, when a chosen sense number is not a sense of the entry,
-    when a manual downstep is given although the lookup found a row,
-    when it does not fit the reading's mora count, or when
-    max_meanings is below 1.
+    Raises InvalidCardInputError when the entry id is not in the
+    dictionary, when the reading is not one of the entry's kana
+    texts, when the sense number is not a sense of the entry, when a
+    manual downstep is given although the lookup found a row, or when
+    it does not fit the reading's mora count. Raises a plain
+    ValueError when max_meanings is below 1, which is a mistake of
+    the caller and not of the resolved word.
     """
-    entry = sources.dictionary.entry(str(resolved.entry_id))
+    entry = chosen_entry(sources.dictionary, resolved.entry_id)
     check_reading(entry, resolved.reading)
     sense = chosen_sense(entry.senses, resolved.sense_number)
     expression = resolved.user_input
@@ -203,8 +214,21 @@ def build_card_data(
     )
 
 
+def chosen_entry(dictionary: Dictionary, entry_id: int) -> Entry:
+    """Return the entry with the id of the resolved word.
+
+    Raises InvalidCardInputError when the dictionary has no such
+    entry.
+    """
+    try:
+        return dictionary.entry(str(entry_id))
+    except KeyError as error:
+        message = f"no JMdict entry with id {entry_id}"
+        raise InvalidCardInputError(message) from error
+
+
 def check_reading(entry: Entry, reading: str) -> None:
-    """Raise ValueError when the reading is not an entry kana text.
+    """Raise InvalidCardInputError unless the entry has the reading.
 
     The comparison is exact: a katakana spelling of a hiragana
     reading is another text, and the prompts only offer the entry's
@@ -216,20 +240,20 @@ def check_reading(entry: Entry, reading: str) -> None:
             f"entry {entry.id} has no reading {reading!r}; "
             f"its readings are {readings}"
         )
-        raise ValueError(message)
+        raise InvalidCardInputError(message)
 
 
 def chosen_sense(senses: tuple[Sense, ...], sense_number: int) -> Sense:
     """Return the sense with the chosen number.
 
-    Raises ValueError when the number is not a sense of the entry,
-    since the card would then have no labels to show.
+    Raises InvalidCardInputError when the number is not a sense of
+    the entry, since the card would then have no labels to show.
     """
     for sense in senses:
         if sense.number == sense_number:
             return sense
     message = f"the entry has no sense numbered {sense_number}"
-    raise ValueError(message)
+    raise InvalidCardInputError(message)
 
 
 # ---------------------------------------------------------------------
@@ -265,7 +289,9 @@ def pitch_result(
     """Return the pitch fields for a lookup result.
 
     A row found by the lookup is used; then the manual downstep;
-    with neither, the pitch is skipped.
+    with neither, the pitch is skipped. Raises InvalidCardInputError
+    for a manual downstep that is given although a row was found, or
+    that does not fit the reading's mora count.
     """
     if match is not None:
         if manual_downstep is not None:
@@ -273,7 +299,7 @@ def pitch_result(
                 "a manual downstep is only used when the lookup finds "
                 f"no row, and a row from {match.source_form} was found"
             )
-            raise ValueError(message)
+            raise InvalidCardInputError(message)
         return PitchResult(
             accent=pitch_svg(reading, match.downstep),
             type=type_of(reading, match.downstep),
@@ -282,9 +308,10 @@ def pitch_result(
             step=found_step(match),
         )
     if manual_downstep is not None:
-        # type_of validates the downstep before the SVG is drawn.
         return PitchResult(
-            type=type_of(reading, manual_downstep),
+            # The type is first: it checks the downstep before the SVG
+            # is drawn.
+            type=manual_type(reading, manual_downstep),
             accent=pitch_svg(reading, manual_downstep),
             manual=True,
             source=None,
@@ -306,6 +333,19 @@ def type_of(reading: str, downstep: int) -> int:
     mora count (see pitch_type).
     """
     return pitch_type(downstep, len(split_morae(reading)))
+
+
+def manual_type(reading: str, manual_downstep: int) -> int:
+    """Return the Pitch Type for a downstep the user entered.
+
+    Raises InvalidCardInputError when it does not fit the reading's
+    mora count. Only this value comes from a client; a downstep of
+    the pitch data keeps the plain ValueError of pitch_type.
+    """
+    try:
+        return type_of(reading, manual_downstep)
+    except ValueError as error:
+        raise InvalidCardInputError(str(error)) from error
 
 
 def found_step(match: PitchMatch) -> StepOutcome:

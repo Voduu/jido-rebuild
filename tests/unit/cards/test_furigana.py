@@ -1,7 +1,7 @@
 """Tests for jido.cards.furigana: loader, lookup, Reading field.
 
 All data is made up in this file and written to a temporary file;
-the real JmdictFurigana.json is never read here.
+the real furigana.json is never read here.
 """
 
 import json

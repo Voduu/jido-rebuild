@@ -6,10 +6,10 @@ with max_meanings 3. The expected values are the accepted values of
 the Task 21 table, written out here, not copied from the code.
 
 The real-data goldens load the full JMdict, JmdictFurigana,
-accents.txt and KANJIDIC2 from $JIDO_DATA_DIR (the data folder at
-the repository root by default), which takes about 10 s and 1.25
-GiB. They are marked `full_dictionary`, so a plain `pytest` leaves
-them out; run them by hand:
+accents.txt and KANJIDIC2 from $JIDO_DATA_DIR/dictionaries/ (the data
+folder at the repository root by default), which takes about 10 s
+and 1.25 GiB. They are marked `full_dictionary`, so a plain `pytest`
+leaves them out; run them by hand:
 
     pytest -m full_dictionary tests/integration/test_card_data_golden.py
 
@@ -57,10 +57,11 @@ DATA_DIR_VARIABLE = "JIDO_DATA_DIR"
 # This file is tests/integration/, two folders below the root.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
-JMDICT_FILE_NAME = "jmdict-eng-3.6.2.json"
-FURIGANA_FILE_NAME = "JmdictFurigana.json"
+DICTIONARIES_FOLDER_NAME = "dictionaries"
+JMDICT_FILE_NAME = "jmdict.json"
+FURIGANA_FILE_NAME = "furigana.json"
 ACCENTS_FILE_NAME = "accents.txt"
-KANJIDIC_FILE_NAME = "kanjidic2-en-3.6.2.json"
+KANJIDIC_FILE_NAME = "kanjidic2.json"
 
 # Design doc 9: at most 3 meanings per kanji (kanji_meanings).
 MAX_MEANINGS = 3
@@ -148,11 +149,11 @@ SEISHUN_SVG = (
 def data_file(name: str) -> Path:
     """Return the path of a data file, or skip when it is missing."""
     data_dir = Path(os.environ.get(DATA_DIR_VARIABLE, DEFAULT_DATA_DIR))
-    path = data_dir / name
+    path = data_dir / DICTIONARIES_FOLDER_NAME / name
     if not path.is_file():
         pytest.skip(
             f"{name} is not at {path} "
-            f"(set {DATA_DIR_VARIABLE} to the folder that holds it)"
+            f"(set {DATA_DIR_VARIABLE} to the folder that holds dictionaries/)"
         )
     return path
 
