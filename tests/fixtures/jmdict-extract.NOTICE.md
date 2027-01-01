@@ -9,7 +9,7 @@ file, so a dictionary refresh never changes a test result (design doc
 
 | Item | Value |
 |---|---|
-| Source file | JMdict-simplified English JSON (`jmdict-eng-3.6.2.json`) |
+| Source file | JMdict-simplified English JSON (`jmdict.json`) |
 | Release | 3.6.2 |
 | dictDate | 2026-11-23 |
 | Entries in the source file | 219,205 |
@@ -35,7 +35,7 @@ With the full file in the data folder (`$JIDO_DATA_DIR`, with `./data`
 as the development default), run from the project root:
 
     python scripts/cut_jmdict_extract.py \
-        "${JIDO_DATA_DIR:-./data}/jmdict-eng-3.6.2.json"
+        "${JIDO_DATA_DIR:-./data}/dictionaries/jmdict.json"
 
 The output goes to `tests/fixtures/jmdict-extract.json` by default. A
 second argument names another output path. The script stops without
