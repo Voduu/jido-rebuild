@@ -1,8 +1,13 @@
 """The request and response bodies of the routes (design doc 11.5)."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from ..resolution.decisions import JsonObject
+
+# The setting of every model that reads a body: an unknown key or a
+# value of the wrong type gives 422. A nested model does not take it
+# from the outer one, so each model sets it.
+REQUEST_CONFIG = ConfigDict(extra="forbid", strict=True)
 
 
 class RawKnownWord(BaseModel):
@@ -12,6 +17,8 @@ class RawKnownWord(BaseModel):
     11.2). `expression`, `reading` and `meaning` are the fields as
     Anki stores them; the sync route converts them.
     """
+
+    model_config = REQUEST_CONFIG
 
     note_id: int
     note_type: str
@@ -23,6 +30,8 @@ class RawKnownWord(BaseModel):
 
 class KnownWordsRequest(BaseModel):
     """A full snapshot of the notes of the configured note types."""
+
+    model_config = REQUEST_CONFIG
 
     rows: list[RawKnownWord]
 
@@ -42,6 +51,8 @@ class ResolveRequest(BaseModel):
     that the duplicate check leaves out, or None.
     """
 
+    model_config = REQUEST_CONFIG
+
     word: str
     choices: JsonObject
     regenerating_note_id: int | None = None
@@ -54,6 +65,8 @@ class GenerateRequest(BaseModel):
     value is used as sent; build_card_data checks the ones that must
     fit the dictionary and the pitch data.
     """
+
+    model_config = REQUEST_CONFIG
 
     user_input: str
     entry_id: int

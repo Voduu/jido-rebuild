@@ -13,7 +13,12 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 from support.fake_anthropic import FakeClient, Handler
-from support.fake_speech import CLIP, SameResultSynthesizer, success
+from support.fake_speech import (
+    CLIP,
+    FakeSynthesizer,
+    SameResultSynthesizer,
+    success,
+)
 
 from jido.audio.names import expression_audio_name, sentence_audio_name
 from jido.cards.card_data import CardSources
@@ -168,10 +173,14 @@ def client(database_path: Path, sources: CardSources) -> Iterator[TestClient]:
 
 
 def generating_client(
-    database_path: Path, sources: CardSources, handler: Handler
+    database_path: Path,
+    sources: CardSources,
+    handler: Handler,
+    synthesizer: FakeSynthesizer | None = None,
 ) -> TestClient:
     # The model answers through the handler, and every synthesis
-    # returns CLIP. The caller enters the client, which runs the
+    # returns CLIP. A test that counts the speech calls passes its
+    # own synthesizer. The caller enters the client, which runs the
     # lifespan.
     deps = Deps(
         client=cast(Any, FakeClient(handler)),
@@ -184,7 +193,7 @@ def generating_client(
         audio_dir=database_path.parent,
         audio_retries=0,
         audio_first_wait_seconds=0.0,
-        synthesizer=cast(Any, SameResultSynthesizer(success())),
+        synthesizer=cast(Any, synthesizer or SameResultSynthesizer(success())),
     )
     parts = make_parts(database_path, sources, deps, WORKER_COUNT)
     return TestClient(create_app(parts))
@@ -195,6 +204,15 @@ def saved_reply(user_message: str) -> str:
     content = json.loads(REPLY_PATH.read_text(encoding="utf-8"))["content"]
     (text,) = [block["text"] for block in content if block["type"] == "text"]
     return text
+
+
+def recording_handler(user_messages: list[str]) -> Handler:
+    # Answers with the saved reply and records each model call.
+    def handler(user_message: str) -> str:
+        user_messages.append(user_message)
+        return saved_reply(user_message)
+
+    return handler
 
 
 def attempt_words(database_path: Path) -> list[str]:
@@ -252,6 +270,33 @@ def test_repeated_note_id_is_refused_and_keeps_the_old_rows(
     response = client.post("/known-words", json={"rows": rows})
 
     assert response.status_code == 422
+    assert stored_rows(database_path) == OLD_STORED
+
+
+@pytest.mark.parametrize(
+    ("wrong", "error_type", "key"),
+    [
+        pytest.param(
+            {"deck": "Mining"}, "extra_forbidden", "deck", id="unknown-key"
+        ),
+        pytest.param({"note_id": "2"}, "int_type", "note_id", id="wrong-type"),
+    ],
+)
+def test_malformed_row_is_refused_and_keeps_the_old_rows(
+    client: TestClient,
+    database_path: Path,
+    wrong: dict[str, object],
+    error_type: str,
+    key: str,
+) -> None:
+    # The first row is good, so the whole snapshot must be refused.
+    rows = [raw_row(1), raw_row(2) | wrong]
+    response = client.post("/known-words", json={"rows": rows})
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["type"] == error_type
+    assert error["loc"] == ["body", "rows", 1, key]
     assert stored_rows(database_path) == OLD_STORED
 
 
@@ -452,6 +497,22 @@ def test_choices_that_do_not_fit_are_refused(
     assert message in response.json()["detail"]
 
 
+def test_resolve_refuses_an_unknown_key(client: TestClient) -> None:
+    # If the misspelled key were dropped, the note being regenerated
+    # would be reported as its own duplicate.
+    body = {
+        "word": "上る",
+        "choices": {},
+        "regenerating_noteid": NOBORU_NOTE_ID,
+    }
+    response = client.post("/resolve", json=body)
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["type"] == "extra_forbidden"
+    assert error["loc"] == ["body", "regenerating_noteid"]
+
+
 def test_generate_returns_the_card_and_stores_the_attempt(
     database_path: Path, sources: CardSources
 ) -> None:
@@ -529,6 +590,47 @@ def test_generate_refuses_a_word_that_does_not_fit_the_entry(
 
     assert response.status_code == 422
     assert message in response.json()["detail"]
+
+
+def test_generate_refuses_an_unknown_key_before_any_paid_call(
+    database_path: Path, sources: CardSources
+) -> None:
+    # If the key were dropped, the card would get a skipped pitch.
+    body: dict[str, object] = dict(RESOLVED)
+    body["downstep"] = 2
+    del body["manual_downstep"]
+    user_messages: list[str] = []
+    synthesizer = FakeSynthesizer([success(), success()])
+    with generating_client(
+        database_path, sources, recording_handler(user_messages), synthesizer
+    ) as client:
+        response = client.post("/generate", json=body)
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["type"] == "extra_forbidden"
+    assert error["loc"] == ["body", "downstep"]
+    assert len(user_messages) == 0
+    assert len(synthesizer.texts) == 0
+
+
+def test_generate_refuses_a_boolean_downstep_before_the_model_call(
+    database_path: Path, sources: CardSources
+) -> None:
+    # Python counts True as 1, which would be a downstep.
+    user_messages: list[str] = []
+    with generating_client(
+        database_path, sources, recording_handler(user_messages)
+    ) as client:
+        response = client.post(
+            "/generate", json=RESOLVED | {"manual_downstep": True}
+        )
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["type"] == "int_type"
+    assert error["loc"] == ["body", "manual_downstep"]
+    assert len(user_messages) == 0
 
 
 def test_twelve_generate_requests_run_ten_at_a_time(
