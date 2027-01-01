@@ -67,6 +67,7 @@ CORE_PACKAGES = (
 # both the shared and the language-specific side.
 WIRING_MODULES = (
     "jido.pipeline",
+    "jido.startup",
     "jido.server",
     "jido.cli",
 )
