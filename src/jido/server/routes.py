@@ -12,6 +12,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
+from ..cards.pitch import PitchDataCheck
 from ..db.connection import open_connection
 from ..db.known_words import (
     EmptySnapshotError,
@@ -20,8 +21,16 @@ from ..db.known_words import (
 )
 from ..field_text import field_text
 from ..kana import reading_to_kana
+from ..resolution.decisions import Choices, InvalidChoicesError, JsonObject
+from ..resolution.deck_mirror import DeckMirror
+from ..resolution.resolver import resolve
 from ..startup import AppParts
-from .schemas import KnownWordsRequest, KnownWordsResponse, RawKnownWord
+from .schemas import (
+    KnownWordsRequest,
+    KnownWordsResponse,
+    RawKnownWord,
+    ResolveRequest,
+)
 
 # The 422 messages of a refused snapshot.
 EMPTY_SNAPSHOT_MESSAGE = "the snapshot holds no rows"
@@ -55,6 +64,38 @@ def sync_known_words(
         except sqlite3.IntegrityError as error:
             raise refused(BAD_ROW_MESSAGE) from error
     return KnownWordsResponse(stored=stored)
+
+
+@router.post("/resolve")
+def resolve_raw_word(
+    body: ResolveRequest, parts: Annotated[AppParts, Depends(app_parts)]
+) -> JsonObject:
+    """Return the next decision for the word, or its final result.
+
+    The route keeps nothing between calls: the add-on sends all the
+    choices made so far with every call (design doc 4.4). The word is
+    converted here, once, so the resolver sees clean text. Choices
+    that do not fit the word give 422 with the resolver's message.
+    Any other error gives 500.
+    """
+    word = field_text(body.word)
+    sources = parts.sources
+    pitch_check = PitchDataCheck(
+        sources.pitch, sources.dictionary, sources.lookup_indexes
+    )
+    with closing(open_connection(parts.database_path)) as connection:
+        try:
+            result = resolve(
+                word,
+                Choices.from_dict(body.choices),
+                sources.lookup_indexes,
+                DeckMirror(connection),
+                body.regenerating_note_id,
+                pitch_check,
+            )
+        except InvalidChoicesError as error:
+            raise refused(str(error)) from error
+    return result.to_dict()
 
 
 def refused(message: str) -> HTTPException:

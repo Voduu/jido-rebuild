@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel
 
+from ..resolution.decisions import JsonObject
+
 
 class RawKnownWord(BaseModel):
     """One note of a known-word snapshot, as the add-on sends it.
@@ -29,3 +31,17 @@ class KnownWordsResponse(BaseModel):
     """The number of rows that the sync stored."""
 
     stored: int
+
+
+class ResolveRequest(BaseModel):
+    """One word with the choices the user made so far (4.4).
+
+    `word` is the field as Anki stores it; the route converts it.
+    `choices` stays a plain object here, because Choices.from_dict
+    checks its keys and values. `regenerating_note_id` is the note
+    that the duplicate check leaves out, or None.
+    """
+
+    word: str
+    choices: JsonObject
+    regenerating_note_id: int | None = None
