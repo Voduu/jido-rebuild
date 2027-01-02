@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 31 · 2027-01-01 · Basis for the rebuild of Jido (自動)
+Draft 32 · 2027-01-02 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -8,6 +8,30 @@ Status tags used throughout:
 - **Open**: unresolved.
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes in Draft 32
+
+Dated 2027-01-02.
+
+- The match rule of the vocabulary checker is decided. A word is known when its written form equals the written form of a deck word. For a word written in kana, the reading is also compared, and a kanji lemma also matches a deck word written in kana. The target word is found with the same rule. Of 2,080 deck sentences, 1,543 pass this rule, 1,561 pass the any-form rule of the prototype, and 1,405 pass a rule that requires written form and reading together (6.5, 6.6).
+- The checker compares readings in hiragana. The tokenizer wrapper and the vocabulary builder convert them, the stored reading stays unchanged, and the sync stores readings and compares nothing (6.5, 11.2, 14.3).
+- The vocabulary builder removes 〜, and brackets with their contents, from a stored expression before matching. It does not clean stored readings (6.5).
+- A suffix that directly follows a numeral, such as a counter, is checked like any other word. Every other suffix is skipped (6.6, 14.3).
+- The checker replaces each stem of `checker_stems.txt` with 、 before it tokenizes, where the earlier text deleted it (6.5).
+- Generation is refused when the deck has no known word, and `extra_known_words.txt` does not count. The server checks this on every `/generate` request and answers 422 with a string `detail`, and it still starts with an empty table. The CLI makes the same check at its start, and the slice 8 list has a bullet for it (4.4, 6.7, 11.5, 13.1, 14.3).
+- A retry continues the conversation with all earlier turns of the word, so `generate_reply` also takes a list of messages (6.6, 6.14, 14.3).
+- Each worker thread uses its own fugashi tagger, because one shared tagger gave wrong tokens with 10 threads (6.6, 14.3).
+- A reply cut off by `max_tokens` counts as `invalid_json` and uses a retry, which resolves item 39 (6.14, 15).
+- An invalid API key stays an accepted gap, item 47. The loop ends at the first API error, so the key costs one failed call for each word (15).
+- Prompt v6 names a third list, the recent words, in a second system block that is left out when it holds no words. The words of an import file are a parameter of the vocabulary builder. The CLI passes them, and `/generate` sends none (6.5, 6.8, 6.13, 14.3).
+- `extra_known_words.txt`, `checker_stems.txt` and `avoid_words.txt` are optional and read at startup, after the grammar list (6.5, 11.8, 11.10, 14.3).
+- Each `/generate` request builds the prompt blocks and the checker lists, the phrase index included, from the database and the files loaded at startup. The lists have a fixed order, so equal inputs give an identical first block (6.6, 6.8, 11.5, 14.3).
+- A kept sentence with the problem `no_span` is listed only in the group "Sentence highlight problem", with its unknown words on the same line. A card appears in every group that one of its steps names. The Sentences line has a part `kept with a highlight problem`, and each part after the first two prints only when its count is above 0 (12.2).
+- When an API error ends the loop and an earlier attempt is kept, the main sentence line describes the kept attempt, and the API error is a line under it (12.3).
+- The table of the generate response has a new row for a sentence kept with unknown words, and its API error row covers a kept earlier attempt. The lines under a step stay in the detailed log of the CLI and are not in the response (4.4).
+- A script fills the deck mirror from the Anki export until the add-on exists (6.7, 11.10, 14.3).
+- The pass-rate check uses Quartet 12 seed 2 and a new, saved draw of 30 Quartet 11 words. It is a script that Devonte runs by hand (11.10, 14.3, 15).
+- Item 45 states that a call that times out leaves the sentence fields empty only when no earlier attempt is kept (15).
 
 ## Changes in Draft 31
 
@@ -1896,7 +1920,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 31: 26 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). 9 are accepted gaps (43, 44, 46 to 52). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 32: 27 items are resolved. 3 are checked during the build (27, 28, 34). 13 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 40, 41). 9 are accepted gaps (43, 44, 46 to 52). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
