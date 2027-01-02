@@ -1,0 +1,40 @@
+# The Dockerfile copies pyproject.toml, src/ and migrations/ only.
+# A pattern without **/ matches at the repository root only.
+
+# Git, CI, editor and Claude Code folders
+.git
+.gitignore
+.github
+.claude
+.vscode
+.idea
+
+# Secrets (.env.example is not needed either)
+**/.env
+**/.env.*
+
+# User data, databases and backups
+data/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.db-journal
+**/*.bak
+
+# Virtual environment, caches and build output
+.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+build/
+dist/
+**/*.egg-info
+
+# Repository files that the image does not use
+tests/
+docs/
+scripts/
+CLAUDE.md
+Dockerfile
+.dockerignore
