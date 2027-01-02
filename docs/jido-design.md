@@ -1,6 +1,6 @@
 # Jido Design Document
 
-Draft 30 · 2026-12-31 · Basis for the rebuild of Jido (自動)
+Draft 31 · 2027-01-01 · Basis for the rebuild of Jido (自動)
 
 Status tags used throughout:
 - **Decided**: stated by Devonte.
@@ -8,6 +8,20 @@ Status tags used throughout:
 - **Open**: unresolved.
 
 Reference implementation: github.com/Voduu/jido at commit `65acd37`, written entirely by hand. It serves as a behavior reference only (section 3).
+
+## Changes in Draft 31
+
+Dated 2027-01-01.
+
+- Slice 6b is recorded as finished. The suite stands at 3809 passed and 158 deselected, and the image is built and was run on Unraid (11.8, 14.3).
+- The startup order is recorded as built: the four dictionary files load first, then `kanji_overrides.txt` when it exists, then the grammar list. A `known_grammar.txt` with no grammar point stops the start (11.10, 14.3).
+- An edit to a file that startup reads takes effect after the container restarts. This covers `jido.toml`, the grammar list, the override file and the dictionary files (6.2, 9, 11.7, 11.10, 14.3).
+- The route contract is written out: the two forms of a 422, the strict request models, the option fields of each decision kind, the status codes of each route, and the plain-text body of a 500 (4.4, 11.5).
+- The server always sends `this_run` as `false` and keeps no list of the words made in the current run. The same-run check belongs to the CLI. A note whose Reading is empty in the mirror is not found as a duplicate, and this is accepted (4.4, 4.6).
+- The old-note conversion gets a step that adds the tag `old-note`, the order of the note type change first and then the cleanup on the Expression field, and "Sync known words now" before the browser button (10, 14.3).
+- The image is no longer described as Proposed, the UniDic version is kept in three places that change together, and the data folder must be owned by `99:100`. The database on the `/mnt/user` path gave no lock error, and `/mnt/cache/appdata/jido-data` is the fallback. The Dockerfile and `.dockerignore` are in the repository tree (11.4, 11.8, 11.10).
+- The backup check of slice 6b was done with a manual Appdata Backup, and the scheduled backup does not hold the slice open (14.3).
+- Two encoding cases are an accepted gap, item 52 (15).
 
 ## Changes in Draft 30
 
@@ -1848,7 +1862,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 30: 26 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). 9 are accepted gaps (43, 44, 46 to 52). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 31: 26 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). 9 are accepted gaps (43, 44, 46 to 52). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
