@@ -1848,7 +1848,7 @@ The settings and hook files are created in slice 1 with the repository setup, an
 
 ## 15. Open questions
 
-Status as of Draft 30: 26 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). 8 are accepted gaps (43, 44, 46 to 51). Item numbers stay fixed because other sections refer to them.
+Status as of Draft 30: 26 items are resolved. 3 are checked during the build (27, 28, 34). 14 wait for later or are optional (1, 2, 6, 9, 10, 11, 17, 18, 32, 37, 38, 39, 40, 41). 9 are accepted gaps (43, 44, 46 to 52). Item numbers stay fixed because other sections refer to them.
 
 1. **[Later]** Maximum retries: 3 as a setting, supported by the tests in 14.5. Revisit with real runs.
 2. **[Later]** Kanji info: whether it moves to a separate field later. The styling is settled as the inline markup of section 9.
@@ -1901,6 +1901,7 @@ Status as of Draft 30: 26 items are resolved. 3 are checked during the build (27
 49. **[Accepted gap]** An `OSError` from `write_audio` (for example a full disk) ends the run, and the attempt row of that word is not written (11.2) (Decided 2026-12-23).
 50. **[Accepted gap]** A word entered twice with a する or な suffix is not counted as a repeat when one entry creates a card and the other is skipped (12.2). The created card logs the word without the suffix (勉強), and the skipped entry logs the typed text (勉強する), so each form counts once and no Repeats line prints. The skipped entry can come before or after the created one. Two entries of the same typed word that both find no match log the same text and are counted as a repeat. Only that summary line is affected, not the cards or the database rows. A fix would record the typed text on `WordRecord` for counting repeats, with a failing test first (Decided 2026-12-23).
 51. **[Accepted gap]** The pool keeps every finished future until the server restarts. The futures hold text and paths, not audio, and the nightly restart for Appdata Backup clears them (11.5, 11.9) (Decided 2026-12-31).
+52. **[Accepted gap]** Two encoding cases end with an unclear error. A `kanji_overrides.txt` saved in another encoding than UTF-8 stops the start with a plain `UnicodeDecodeError` that names neither the file nor the line, because the error with the file and the line number covers format errors only (9). A `user_input` whose text cannot be encoded as UTF-8 makes `/generate` fail with a 500 (`UnicodeEncodeError`). The Anthropic SDK raises the error before it sends the request, so no call is paid for. The sync route gives the same 500 for such text (11.5). Both are accepted, because Anki fields are ordinary UTF-8 text and Devonte edits the override file in a UTF-8 editor on Unraid (Decided 2027-01-01).
 
 ---
 
